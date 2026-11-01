@@ -1,0 +1,229 @@
+/* Design tokens.
+
+   One set of `--ca-*` custom properties drives the whole shell, light and
+   dark. The Superlens design system reads its own `--sl-*` names, so those are
+   re-pointed at ours below instead of being restyled one rule at a time.
+
+   Theme selection: the root carries no attribute for "follow the system",
+   `data-theme="light"` or `data-theme="dark"` for an explicit choice. The dark
+   palette is declared twice — once for the media query, once for the
+   attribute — so an explicit choice wins in both directions. */
+
+:root {
+  /* ---- colour: surfaces ---- */
+  --ca-canvas: #ebebee;
+  --ca-pane: #fafafa;
+  --ca-surface: #ffffff;
+  --ca-raised: #ffffff;
+  --ca-sunken: #f4f4f5;
+  --ca-hover: #f1f1f3;
+  --ca-active: #e8e8eb;
+  --ca-border: #e4e4e7;
+  --ca-border-strong: #d4d4d8;
+  --ca-scrim: rgba(9, 9, 11, 0.55);
+
+  /* ---- colour: text ---- */
+  --ca-fg: #18181b;
+  --ca-fg-2: #52525b;
+  --ca-fg-3: #71717a;
+  --ca-fg-4: #a1a1aa;
+
+  /* Inverse is the "ink" plate: selected rows, primary buttons, tooltips. */
+  --ca-inverse: #18181b;
+  --ca-inverse-hover: #27272a;
+  --ca-on-inverse: #fafafa;
+  --ca-on-inverse-2: #a1a1aa;
+
+  /* Selected rows. Light uses the ink plate; dark lifts a grey one, since a
+     near-white plate on a dark pane is louder than anything else on screen. */
+  --ca-selected-bg: #18181b;
+  --ca-selected-fg: #fafafa;
+  --ca-selected-fg-2: #a1a1aa;
+
+  /* ---- colour: intent ---- */
+  --ca-accent: #6d4fe0;
+  --ca-accent-soft: #f1edfd;
+  --ca-accent-fg: #5b3fd0;
+  /* Scenario variants: the same screen in another state. */
+  --ca-scenario: #0e8a83;
+  --ca-scenario-soft: #e3f4f2;
+  --ca-scenario-fg: #0b6b66;
+  --ca-focus: #2563eb;
+  --ca-ok: #16a34a;
+  --ca-ok-soft: #e8f7ee;
+  --ca-ok-fg: #166534;
+  --ca-warn: #d97706;
+  --ca-warn-soft: #fdf4e3;
+  --ca-warn-fg: #92400e;
+  --ca-danger: #dc2626;
+  --ca-danger-soft: #fdecec;
+  --ca-danger-fg: #991b1b;
+
+  /* Plate behind a harness mark. */
+  --ca-logo-plate: #ffffff;
+  --ca-logo-ring: rgba(24, 24, 27, 0.1);
+
+  /* ---- type ---- */
+  --ca-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --ca-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
+  --ca-fs-2xs: 10px;
+  --ca-fs-xs: 11px;
+  --ca-fs-sm: 12px;
+  --ca-fs-md: 13px;
+  --ca-fs-lg: 15px;
+  --ca-fs-xl: 18px;
+  --ca-fs-2xl: 22px;
+  --ca-lh-tight: 1.25;
+  --ca-lh: 1.45;
+  --ca-lh-loose: 1.6;
+  --ca-fw-regular: 400;
+  --ca-fw-medium: 500;
+  --ca-fw-semibold: 600;
+  --ca-tracking-caps: 0.05em;
+
+  /* ---- space (4px grid, with a 2px and 6px step for dense rows) ---- */
+  --ca-space-0: 2px;
+  --ca-space-1: 4px;
+  --ca-space-1h: 6px;
+  --ca-space-2: 8px;
+  --ca-space-3: 12px;
+  --ca-space-4: 16px;
+  --ca-space-5: 20px;
+  --ca-space-6: 24px;
+  --ca-space-8: 32px;
+
+  /* ---- radii ---- */
+  --ca-radius-xs: 4px;
+  --ca-radius-sm: 6px;
+  --ca-radius-md: 8px;
+  --ca-radius-lg: 12px;
+  --ca-radius-xl: 16px;
+  --ca-radius-full: 999px;
+
+  /* ---- elevation ---- */
+  --ca-shadow-xs: 0 1px 2px rgba(24, 24, 27, 0.06);
+  --ca-shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.06), 0 2px 6px rgba(24, 24, 27, 0.05);
+  --ca-shadow-md: 0 4px 16px rgba(24, 24, 27, 0.08), 0 1px 3px rgba(24, 24, 27, 0.06);
+  --ca-shadow-lg: 0 12px 40px rgba(24, 24, 27, 0.14), 0 2px 6px rgba(24, 24, 27, 0.06);
+
+  /* ---- motion ---- */
+  --ca-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ca-dur-fast: 120ms;
+  --ca-dur: 220ms;
+
+  /* ---- layout ---- */
+  --ca-left-width: 272px;
+  --ca-right-width: 380px;
+
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --ca-canvas: #0d0d0f;
+    --ca-pane: #151517;
+    --ca-surface: #1b1b1e;
+    --ca-raised: #222226;
+    --ca-sunken: #111113;
+    --ca-hover: #232327;
+    --ca-active: #2b2b30;
+    --ca-border: #28282d;
+    --ca-border-strong: #38383f;
+    --ca-scrim: rgba(0, 0, 0, 0.6);
+    --ca-fg: #ededef;
+    --ca-fg-2: #b9b9c0;
+    --ca-fg-3: #8f8f98;
+    --ca-fg-4: #66666e;
+    --ca-inverse: #ededef;
+    --ca-inverse-hover: #d4d4d8;
+    --ca-on-inverse: #18181b;
+    --ca-on-inverse-2: #52525b;
+    --ca-selected-bg: #2c2c32;
+    --ca-selected-fg: #f4f4f5;
+    --ca-selected-fg-2: #9a9aa3;
+    --ca-accent: #8f78f5;
+    --ca-accent-soft: rgba(143, 120, 245, 0.14);
+    --ca-accent-fg: #b6a7fa;
+    --ca-scenario: #3cc4b9;
+    --ca-scenario-soft: rgba(60, 196, 185, 0.14);
+    --ca-scenario-fg: #7fdcd3;
+    --ca-focus: #60a5fa;
+    --ca-ok: #22c55e;
+    --ca-ok-soft: rgba(34, 197, 94, 0.13);
+    --ca-ok-fg: #86efac;
+    --ca-warn: #f59e0b;
+    --ca-warn-soft: rgba(245, 158, 11, 0.13);
+    --ca-warn-fg: #fcd34d;
+    --ca-danger: #f05252;
+    --ca-danger-soft: rgba(240, 82, 82, 0.13);
+    --ca-danger-fg: #fca5a5;
+    --ca-logo-plate: #26262b;
+    --ca-logo-ring: rgba(255, 255, 255, 0.08);
+    --ca-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --ca-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --ca-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --ca-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --ca-canvas: #0d0d0f;
+  --ca-pane: #151517;
+  --ca-surface: #1b1b1e;
+  --ca-raised: #222226;
+  --ca-sunken: #111113;
+  --ca-hover: #232327;
+  --ca-active: #2b2b30;
+  --ca-border: #28282d;
+  --ca-border-strong: #38383f;
+  --ca-scrim: rgba(0, 0, 0, 0.6);
+  --ca-fg: #ededef;
+  --ca-fg-2: #b9b9c0;
+  --ca-fg-3: #8f8f98;
+  --ca-fg-4: #66666e;
+  --ca-inverse: #ededef;
+  --ca-inverse-hover: #d4d4d8;
+  --ca-on-inverse: #18181b;
+  --ca-on-inverse-2: #52525b;
+  --ca-selected-bg: #2c2c32;
+  --ca-selected-fg: #f4f4f5;
+  --ca-selected-fg-2: #9a9aa3;
+  --ca-accent: #8f78f5;
+  --ca-accent-soft: rgba(143, 120, 245, 0.14);
+  --ca-accent-fg: #b6a7fa;
+  --ca-scenario: #3cc4b9;
+  --ca-scenario-soft: rgba(60, 196, 185, 0.14);
+  --ca-scenario-fg: #7fdcd3;
+  --ca-focus: #60a5fa;
+  --ca-ok: #22c55e;
+  --ca-ok-soft: rgba(34, 197, 94, 0.13);
+  --ca-ok-fg: #86efac;
+  --ca-warn: #f59e0b;
+  --ca-warn-soft: rgba(245, 158, 11, 0.13);
+  --ca-warn-fg: #fcd34d;
+  --ca-danger: #f05252;
+  --ca-danger-soft: rgba(240, 82, 82, 0.13);
+  --ca-danger-fg: #fca5a5;
+  --ca-logo-plate: #26262b;
+  --ca-logo-ring: rgba(255, 255, 255, 0.08);
+  --ca-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --ca-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --ca-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);
+  --ca-shadow-lg: 0 12px 40px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.4);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ca-dur-fast: 0ms;
+    --ca-dur: 0ms;
+  }
+}
+
+html,
+body {
+  background: var(--ca-pane);
+  color: var(--ca-fg);
+}
+

@@ -1,0 +1,5 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["bun"] },
+  "include": [".", "../src/params.ts", "../src/protocol.ts", "../src/presets.ts", "../src/embed.ts"]
+}

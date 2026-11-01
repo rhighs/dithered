@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "dither-studio": {
+      "command": "/Users/rhighs/.local/share/mise/installs/bun/1.4.2/bin/bun",
+      "args": ["run", "/Users/rhighs/repos/dither-avatar/mcp/server.ts"]
+    }
+  }
+}

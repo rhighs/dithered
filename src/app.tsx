@@ -1,0 +1,856 @@
+import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type BridgeStatus, blobToBase64, useBridge } from "./bridge.ts";
+import { Ic, type IconName, Segmented } from "./controls.tsx";
+import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
+import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, paletteFromImage } from "./image.ts";
+import {
+  AdvancedPanel,
+  AspectGlyph,
+  EmbedPanel,
+  FormatPanel,
+  ImagePanel,
+  InteractionPanel,
+  ParamsPanel,
+  PresetsPanel,
+  VideoPanel,
+} from "./panels.tsx";
+import {
+  BACKGROUND_DEFAULTS,
+  DEFAULTS,
+  DEFAULT_DESIGN,
+  DITHERS,
+  type Design,
+  type DitherId,
+  FORMATS,
+  IMAGE_NEUTRAL,
+  type InteractionId,
+  type Mode,
+  PATTERNS,
+  type Params,
+  type PatternId,
+  decode,
+  encode,
+  formatOf,
+  randomize,
+  rng,
+  sanitize,
+} from "./params.ts";
+import type { DesignResult, HtmlResult, Request, Result } from "./protocol.ts";
+import { type Placement, buildEmbed, buildPage } from "./embed.ts";
+import { PRESETS, applyPreset } from "./presets.ts";
+import { NO_POINTER, Renderer, phaseAt, pointerIn, setSourceImage } from "./shader.ts";
+import { Thumb, fit } from "./thumb.tsx";
+import { type ThemePreference, useTheme } from "./theme.ts";
+
+/* Exports get a WebGL context of their own. A video encode awaits between
+   frames, and a thumbnail drawn in that gap must not resize the canvas under
+   the encoder. */
+
+let exporter: Renderer | null = null;
+const exportRenderer = (): Renderer => {
+  exporter ??= new Renderer(document.createElement("canvas"));
+  return exporter;
+};
+
+// One export at a time, whether a click or an agent asked for it.
+let queue: Promise<unknown> = Promise.resolve();
+function exclusive<T>(job: () => Promise<T>): Promise<T> {
+  const run = queue.then(job, job);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+const AVATAR_SIZES = ["native", "256", "512", "1024", "2048"] as const;
+type AvatarSize = (typeof AVATAR_SIZES)[number];
+
+const VARIATIONS = 8;
+
+function initial(): Design {
+  return (location.hash.length > 1 && decode(location.hash)) || DEFAULT_DESIGN;
+}
+
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+}
+
+function shareUrl(design: Design): string {
+  return `${location.origin}${location.pathname}#${encode(design)}`;
+}
+
+export function App(): ReactElement {
+  const theme = useTheme();
+  const [design, setDesign] = useState<Design>(initial);
+  const [history, setHistory] = useState<Design[]>([]);
+  const [avatarSize, setAvatarSize] = useState<AvatarSize>("1024");
+  const [video, setVideo] = useState<VideoOptions>(VIDEO_DEFAULTS);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [variationSeed, setVariationSeed] = useState(1);
+  const [toast, setToast] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [box, setBox] = useState({ width: 640, height: 480 });
+  const [image, setImage] = useState<LoadedImage | null>(null);
+  // Bumped on every image change: the image lives outside React state the renderers read.
+  const [imageVersion, setImageVersion] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const picker = useRef<HTMLInputElement>(null);
+  const [placement, setPlacement] = useState<Record<Mode, Placement>>({ avatar: "inline", background: "page" });
+  // Pointer over the preview: target (t*) and eased position, in frame units.
+  const pointer = useRef({ x: 0, y: 0, on: 0, tx: 0, ty: 0, ton: 0 });
+  // Wheel travel over the preview, standing in for page scroll when motion is scroll-driven.
+  const scrub = useRef(0);
+  const dirty = useRef(true);
+  const [focus, setFocus] = useState(false);
+  // What the quick toggles restore when switched back on.
+  const lastInteract = useRef<Record<Mode, InteractionId>>({ avatar: "lens", background: "lens" });
+  const lastDither = useRef<Record<Mode, DitherId>>({ avatar: "bayer4", background: "bayer8" });
+  const stage = useRef<HTMLCanvasElement>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const renderer = useRef<Renderer | null>(null);
+  const started = useRef(performance.now());
+  const abort = useRef<AbortController | null>(null);
+
+  const mode = design.mode;
+  const params = design[mode];
+
+  // The bridge answers between renders, so it reads and writes through a ref
+  // that is always the newest design, not the one from the last render.
+  const latest = useRef(design);
+  latest.current = design;
+
+  /** Replace the whole design, remembering the old one for undo. */
+  const commit = useCallback((next: Design) => {
+    const prev = latest.current;
+    latest.current = next;
+    setHistory((h) => [...h.slice(-49), prev]);
+    setDesign(next);
+  }, []);
+
+  const set = useCallback(<K extends keyof Params>(key: K, value: Params[K]) => {
+    setDesign((d) => ({ ...d, [d.mode]: { ...d[d.mode], [key]: value } }));
+  }, []);
+
+  const setMode = useCallback((next: Mode) => setDesign((d) => ({ ...d, mode: next })), []);
+
+  const undo = useCallback(() => {
+    const prev = history.at(-1);
+    if (!prev) return;
+    setDesign(prev);
+    setHistory((h) => h.slice(0, -1));
+  }, [history]);
+
+  const shuffle = useCallback(() => {
+    const d = latest.current;
+    const p = d[d.mode];
+    // With an image in play, randomize restyles it rather than replacing it.
+    const keep: Partial<Params> = p.pattern === "image" ? { pattern: "image", fit: p.fit } : {};
+    commit({ ...d, [d.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, d.mode) });
+    setVariationSeed((s) => s + 1);
+  }, [commit]);
+
+  /**
+   * Make `blob` the source image and switch the tab to it. The palette stays
+   * unless `extract` asks for one taken from the image.
+   */
+  const acceptImage = useCallback(
+    async (blob: Blob, name: string, opts: { mode?: Mode; extract?: number; patch?: Partial<Params> } = {}): Promise<Design> => {
+      const loaded = await loadImage(blob, name);
+      setImage((old) => {
+        old?.bitmap.close();
+        return loaded;
+      });
+      setSourceImage(loaded.bitmap);
+      setImageVersion((v) => v + 1);
+      const d = latest.current;
+      const m = opts.mode ?? d.mode;
+      const palette = opts.extract ? paletteFromImage(loaded.bitmap, opts.extract) : [];
+      const next: Design = {
+        ...d,
+        mode: m,
+        [m]: { ...d[m], ...IMAGE_NEUTRAL, ...(palette.length >= 2 ? { palette } : {}), ...opts.patch },
+      };
+      commit(next);
+      return next;
+    },
+    [commit],
+  );
+
+  const clearImage = useCallback(() => {
+    setImage((old) => {
+      old?.bitmap.close();
+      return null;
+    });
+    setSourceImage(null);
+    setImageVersion((v) => v + 1);
+  }, []);
+
+  const pick = useCallback(() => picker.current?.click(), []);
+
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => setToast((t) => (t === message ? null : t)), 2200);
+  }, []);
+
+  /** The pixel size an export of `d` comes out at. */
+  const outputSize = useCallback(
+    (d: Design): { width: number; height: number } => {
+      if (d.mode === "background") return { width: d.format.width, height: d.format.height };
+      const side = avatarSize === "native" ? d.avatar.cells : Number(avatarSize);
+      return { width: side, height: side };
+    },
+    [avatarSize],
+  );
+
+  // How much room the stage has; the preview is fitted inside it.
+  useLayoutEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      setBox({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const out = outputSize(design);
+  const square = Math.max(64, Math.min(480, box.width, box.height));
+  const view =
+    mode === "avatar" ? { width: square, height: square } : fit(out.width, out.height, Math.max(64, Math.min(box.width, 960)), Math.max(64, Math.min(box.height, 640)));
+
+  // The stage runs one frame loop and only paints when something moved: the
+  // recipe, the clock (when time-driven), the eased pointer, or the wheel scrub.
+  useEffect(() => {
+    const canvas = stage.current;
+    if (!canvas) return;
+    try {
+      renderer.current ??= new Renderer(canvas);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      return;
+    }
+    const r = renderer.current;
+    const w = Math.round(view.width * devicePixelRatio);
+    const h = Math.round(view.height * devicePixelRatio);
+    const interactive = params.interact !== "none";
+    const clocked = params.animate && params.drive === "time";
+    dirty.current = true;
+    let frame = 0;
+    let last = performance.now();
+    const tick = (now: number): void => {
+      frame = requestAnimationFrame(tick);
+      const pt = pointer.current;
+      const ease = 1 - params.interactEase ** (Math.min(0.1, (now - last) / 1000) * 60);
+      last = now;
+      if (interactive && Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4) {
+        pt.x += (pt.tx - pt.x) * ease;
+        pt.y += (pt.ty - pt.y) * ease;
+        pt.on += (pt.ton - pt.on) * ease;
+        dirty.current = true;
+      }
+      if (!clocked && !dirty.current) return;
+      dirty.current = false;
+      const scrolled = params.animate && params.drive === "scroll" ? scrub.current * params.speed : 0;
+      r.render(params, w, h, phaseAt(params, (now - started.current) / 1000) + scrolled, interactive ? pt : NO_POINTER);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [params, view.width, view.height, imageVersion]);
+
+  const toggleAnimate = useCallback(() => {
+    const p = latest.current[latest.current.mode];
+    set("animate", !p.animate);
+  }, [set]);
+
+  const togglePointer = useCallback(() => {
+    const d = latest.current;
+    const p = d[d.mode];
+    if (p.interact === "none") set("interact", lastInteract.current[d.mode]);
+    else {
+      lastInteract.current[d.mode] = p.interact;
+      set("interact", "none");
+    }
+  }, [set]);
+
+  const toggleDither = useCallback(() => {
+    const d = latest.current;
+    const p = d[d.mode];
+    if (p.ditherMode === "none") set("ditherMode", lastDither.current[d.mode]);
+    else {
+      lastDither.current[d.mode] = p.ditherMode;
+      set("ditherMode", "none");
+    }
+  }, [set]);
+
+  const onStagePointer = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
+    const at = pointerIn(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY);
+    Object.assign(pointer.current, { tx: at.x, ty: at.y, ton: 1 });
+  }, []);
+
+  // Keep the design in the URL, so a reload or a shared link lands on the same thing.
+  useEffect(() => {
+    const id = window.setTimeout(() => window.history.replaceState(null, "", `#${encode(design)}`), 200);
+    return () => window.clearTimeout(id);
+  }, [design]);
+
+  const savePng = useCallback(async () => {
+    const d = latest.current;
+    const { width, height } = outputSize(d);
+    const p = d[d.mode];
+    const blob = await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase));
+    download(blob, fileName(p, width, height, "png"));
+    notify(`Saved ${width}×${height} PNG`);
+  }, [outputSize, notify]);
+
+  const saveVideo = useCallback(async () => {
+    const d = latest.current;
+    const { width, height } = outputSize(d);
+    const p = d[d.mode];
+    const controller = new AbortController();
+    abort.current = controller;
+    setProgress(0);
+    try {
+      const blob = await exclusive(() => renderVideo(exportRenderer(), p, width, height, video, setProgress, controller.signal));
+      download(blob, fileName(p, width, height, video.format));
+      notify(`Saved ${width}×${height} ${video.format.toUpperCase()}`);
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) notify(e instanceof Error ? e.message : String(e));
+    } finally {
+      setProgress(null);
+      abort.current = null;
+    }
+  }, [outputSize, video, notify]);
+
+  /** The current design as an embed snippet, with the image inlined when it is the source. */
+  const embedFor = useCallback(
+    async (d: Design, where: Placement): Promise<HtmlResult> => {
+      const p = d[d.mode];
+      const { width, height } = outputSize(d);
+      const img = p.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
+      return { html: buildEmbed(p, { placement: where, width, height, image: img }), placement: where, width, height };
+    },
+    [outputSize, image],
+  );
+
+  const copyHtml = useCallback(async () => {
+    const d = latest.current;
+    const { html } = await embedFor(d, placement[d.mode]);
+    navigator.clipboard.writeText(html).then(
+      () => notify(`HTML copied · ${(html.length / 1024).toFixed(0)} KB, paste it into any page`),
+      () => notify("Clipboard unavailable"),
+    );
+  }, [embedFor, placement, notify]);
+
+  const downloadHtml = useCallback(async () => {
+    const d = latest.current;
+    const where = placement[d.mode];
+    const { html } = await embedFor(d, where);
+    const p = d[d.mode];
+    download(new Blob([buildPage(html, where)], { type: "text/html" }), `dither-${p.pattern}-${p.seed}.html`);
+  }, [embedFor, placement]);
+
+  const copyLink = useCallback(() => {
+    navigator.clipboard.writeText(shareUrl(latest.current)).then(
+      () => notify("Link copied"),
+      () => notify("Clipboard unavailable"),
+    );
+  }, [notify]);
+
+  const stepPattern = useCallback(
+    (dir: number) => {
+      const i = PATTERNS.findIndex((p) => p.id === params.pattern);
+      const next = PATTERNS[(i + dir + PATTERNS.length) % PATTERNS.length];
+      if (next) set("pattern", next.id);
+    },
+    [params.pattern, set],
+  );
+
+  // ---- agent bridge ----
+
+  const handle = useCallback(
+    async (req: Request): Promise<Result> => {
+      const d = latest.current;
+      const m = ("mode" in req && req.mode) || d.mode;
+      const result = (next: Design): DesignResult => ({ design: next, url: shareUrl(next) });
+
+      switch (req.type) {
+        case "get_design":
+          return result(d);
+        case "set_design": {
+          const preset = req.preset ? PRESETS.find((x) => x.id === req.preset) : undefined;
+          if (req.preset && !preset) throw new Error(`Unknown preset "${req.preset}". Known: ${PRESETS.map((x) => x.id).join(", ")}`);
+          const base = preset ? applyPreset(preset) : req.reset ? (m === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS) : d[m];
+          const format = req.format
+            ? formatOf(req.format.id, { width: req.format.width ?? d.format.width, height: req.format.height ?? d.format.height })
+            : d.format;
+          const next: Design = { ...d, mode: m, [m]: sanitize(req.params ?? {}, base), format };
+          commit(next);
+          return result(next);
+        }
+        case "set_image": {
+          const patch: Partial<Params> = {};
+          if (req.fit) patch.fit = req.fit;
+          if (req.colorMap) patch.colorMap = req.colorMap;
+          const next = await acceptImage(base64ToBlob(req.data, req.mime), req.name, { mode: m, extract: req.extractPalette, patch });
+          return result(next);
+        }
+        case "randomize": {
+          const keep = Object.fromEntries((req.keep ?? []).map((k) => [k, d[m][k]])) as Partial<Params>;
+          const next: Design = { ...d, mode: m, [m]: randomize(req.seed ?? Math.floor(Math.random() * 2 ** 31), keep, m) };
+          commit(next);
+          return result(next);
+        }
+        case "export_html": {
+          const where = req.placement ?? (m === "avatar" ? "inline" : "page");
+          const r = await embedFor({ ...d, mode: m }, where);
+          return req.page ? { ...r, html: buildPage(r.html, where) } : r;
+        }
+        case "render_image":
+        case "render_video": {
+          const size = outputSize({ ...d, mode: m });
+          const width = Math.round(req.width ?? size.width);
+          const height = Math.round(req.height ?? (m === "avatar" && req.width ? req.width : size.height));
+          if (width < 8 || height < 8 || width > 4096 || height > 4096) throw new Error("width and height must be between 8 and 4096");
+          const p = d[m];
+          const blob =
+            req.type === "render_image"
+              ? await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase))
+              : await exclusive(() =>
+                  renderVideo(exportRenderer(), p, width, height, { format: req.format, seconds: req.seconds, fps: req.fps, cycles: req.cycles }),
+                );
+          return { mime: blob.type, data: await blobToBase64(blob), width, height, bytes: blob.size };
+        }
+      }
+    },
+    [commit, outputSize, acceptImage, embedFor],
+  );
+
+  const bridge = useBridge(handle);
+
+  const onFile = useCallback(
+    (file: File | null) => {
+      if (!file) return;
+      acceptImage(file, file.name).then(
+        () => notify(`Dithering ${file.name}`),
+        (e: unknown) => notify(e instanceof Error ? e.message : "That image could not be read"),
+      );
+    },
+    [acceptImage, notify],
+  );
+
+  // Drop an image anywhere, or paste one.
+  useEffect(() => {
+    const hasFiles = (e: DragEvent): boolean => [...(e.dataTransfer?.types ?? [])].includes("Files");
+    const over = (e: DragEvent): void => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDragging(true);
+    };
+    const leave = (e: DragEvent): void => {
+      if (e.relatedTarget === null) setDragging(false);
+    };
+    const drop = (e: DragEvent): void => {
+      if (!hasFiles(e)) return;
+      e.preventDefault();
+      setDragging(false);
+      onFile(firstImage(e.dataTransfer?.files));
+    };
+    const paste = (e: ClipboardEvent): void => {
+      const file = firstImage(e.clipboardData?.files);
+      if (!file || isTyping(e.target)) return;
+      e.preventDefault();
+      onFile(file);
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("drop", drop);
+    window.addEventListener("paste", paste);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("drop", drop);
+      window.removeEventListener("paste", paste);
+    };
+  }, [onFile]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (isTyping(e.target)) return;
+      if ((e.metaKey || e.ctrlKey) && e.key === "z") {
+        e.preventDefault();
+        undo();
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "r") shuffle();
+      else if (e.key === "s") void savePng();
+      else if (e.key === "v" && progress === null) void saveVideo();
+      else if (e.key === "1") setMode("avatar");
+      else if (e.key === "2") setMode("background");
+      else if (e.key === "p") togglePointer();
+      else if (e.key === "d") toggleDither();
+      else if (e.key === "i") set("invert", !params.invert);
+      else if (e.key === "f") setFocus((f) => !f);
+      else if (e.key === "Escape") setFocus(false);
+      else if (e.key === " ") {
+        e.preventDefault();
+        toggleAnimate();
+      } else if (e.key === "ArrowRight") stepPattern(1);
+      else if (e.key === "ArrowLeft") stepPattern(-1);
+      else if (e.key === "]") set("seed", (params.seed + 1) % 1000);
+      else if (e.key === "[") set("seed", (params.seed + 999) % 1000);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shuffle, savePng, saveVideo, undo, set, setMode, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+
+  // Each pattern tile previews with the current look, so picking one is what-you-see.
+  const tiles = useMemo(
+    () => [...PATTERNS].sort((a, b) => Number(b.id === "image") - Number(a.id === "image")).map((p) => ({ ...p, params: { ...params, pattern: p.id as PatternId, shape: "square" as const, cells: Math.min(params.cells, 32) } })),
+    [params],
+  );
+
+  // Variations keep the palette and dither, and roll the shape of the pattern.
+  const variations = useMemo(() => {
+    const r = rng(variationSeed * 7919 + params.seed);
+    return Array.from({ length: VARIATIONS }, () =>
+      randomize(
+        Math.floor(r() * 2 ** 31),
+        {
+          palette: params.palette,
+          ditherMode: params.ditherMode,
+          ditherAmount: params.ditherAmount,
+          shape: params.shape,
+          background: params.background,
+          transparent: params.transparent,
+          cells: params.cells,
+          ...(r() < 0.5 ? { pattern: params.pattern } : {}),
+        },
+        mode,
+      ),
+    );
+  }, [variationSeed, params, mode]);
+
+  const vthumb = mode === "avatar" ? { width: 64, height: 64 } : fit(out.width, out.height, 96, 64);
+  const formatLabel = FORMATS.find((f) => f.id === design.format.id)?.label ?? "Custom";
+  const pixel = Math.min(out.width, out.height) / params.cells;
+
+  return (
+    <div className={focus ? "app focus" : "app"}>
+      <aside className="pane left">
+        <header className="ph">
+          <span className="mark" aria-hidden="true">
+            <i />
+            <i />
+            <i />
+            <i />
+          </span>
+          <span className="t">Dither Studio</span>
+          <span className="p">{PATTERNS.length} patterns</span>
+        </header>
+        <div className="scroll">
+          <div className="tiles" role="listbox" aria-label="Pattern">
+            {tiles.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="option"
+                aria-selected={t.id === params.pattern}
+                className="tile"
+                onClick={() => {
+                  if (t.id === "image") {
+                    set("pattern", "image");
+                    if (!image) pick();
+                  } else set("pattern", t.id);
+                }}
+              >
+                <span className="tthumb">
+                  <Thumb params={t.params} width={96} height={96} version={imageVersion} />
+                  {t.id === "image" && !image ? (
+                    <span className="tile-ic">
+                      <Ic name="upload" size={24} />
+                    </span>
+                  ) : null}
+                </span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      </aside>
+
+      <main className="stage">
+        <div className="toolbar">
+          <div className="tabs">
+            <Segmented
+              label="Mode"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: "avatar", label: "Avatar" },
+                { value: "background", label: "Background" },
+              ]}
+            />
+          </div>
+          <button type="button" className="go" onClick={shuffle} data-tip="Randomize (R)">
+            <Ic name="dice" /> Randomize
+          </button>
+          <button type="button" className="go ghost icon" onClick={undo} disabled={history.length === 0} data-tip="Undo (⌘Z)" aria-label="Undo">
+            <Ic name="undo" />
+          </button>
+          <div className="seed">
+            <span>Seed</span>
+            <input
+              type="number"
+              min={0}
+              max={999}
+              value={params.seed}
+              onChange={(e) => set("seed", Math.max(0, Math.min(999, Number(e.target.value) || 0)))}
+            />
+          </div>
+          <div className="quick" role="toolbar" aria-label="Quick toggles">
+            <QuickToggle on={params.animate} icon={params.animate ? "pause" : "play"} label={params.animate ? "Pause" : "Animate"} keyHint="Space" onClick={toggleAnimate} />
+            <QuickToggle
+              on={params.interact !== "none"}
+              icon={params.interact !== "none" ? "pointer" : "pointerOff"}
+              label={params.interact !== "none" ? "Pointer on" : "Pointer off"}
+              keyHint="P"
+              onClick={togglePointer}
+            />
+            <QuickToggle on={params.ditherMode !== "none"} icon="dither" label={params.ditherMode !== "none" ? "Dither on" : "Dither off"} keyHint="D" onClick={toggleDither} />
+            <QuickToggle on={params.invert} icon="invert" label="Invert" keyHint="I" onClick={() => set("invert", !params.invert)} />
+            <QuickToggle on={focus} icon="focus" label={focus ? "Show panels" : "Focus"} keyHint="F" onClick={() => setFocus((f) => !f)} />
+          </div>
+          <span className="grow" />
+          <AgentBadge status={bridge} />
+          <ThemeToggle value={theme.preference} onChange={theme.setPreference} />
+        </div>
+
+        <div className="frame" ref={area}>
+          {error ? (
+            <div className="error">{error}</div>
+          ) : (
+            <canvas
+              ref={stage}
+              className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
+              style={{ width: view.width, height: view.height }}
+              aria-label={`${params.pattern} ${mode}`}
+              onPointerMove={onStagePointer}
+              onPointerDown={onStagePointer}
+              onPointerLeave={() => {
+                pointer.current.ton = 0;
+              }}
+              onWheel={(e) => {
+                if (!params.animate || params.drive !== "scroll") return;
+                scrub.current += e.deltaY * 0.004;
+                dirty.current = true;
+              }}
+            />
+          )}
+          {params.pattern === "image" && !image && !error ? (
+            <button type="button" className="empty" onClick={pick}>
+              <Ic name="upload" size={26} />
+              <strong>Drop an image</strong>
+              <span>or paste it, or click to choose a file</span>
+            </button>
+          ) : null}
+        </div>
+        <div className="meta mono">
+          {mode === "background" ? `${formatLabel} · ` : ""}
+          {out.width}×{out.height} · {pixel >= 1 ? `${Number(pixel.toFixed(1))}px pixels` : `${params.cells} cells`} · {params.palette.length} colours ·{" "}
+          {DITHERS.find((x) => x.id === params.ditherMode)?.label}
+        </div>
+
+        <div className="variations">
+          <div className="vh">
+            <span className="cap">Variations</span>
+            <button type="button" className="go ghost sm" onClick={() => setVariationSeed((s) => s + 1)}>
+              <Ic name="shuffle" size={12} /> Reroll
+            </button>
+          </div>
+          <div className="vrow">
+            {variations.map((v) => (
+              <button key={encode(v)} type="button" className="vtile" onClick={() => commit({ ...design, [mode]: v })} aria-label={`Use ${v.pattern} variation`}>
+                <Thumb params={v} width={vthumb.width} height={vthumb.height} version={imageVersion} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="exportbar">
+          {mode === "avatar" ? (
+            <Segmented
+              label="Export size"
+              value={avatarSize}
+              onChange={setAvatarSize}
+              options={AVATAR_SIZES.map((s) => ({
+                value: s,
+                label: s === "native" ? "1:1" : s,
+                tip: s === "native" ? `One pixel per cell (${params.cells}px)` : `${s}px`,
+              }))}
+            />
+          ) : (
+            <span className="outsize">
+              <AspectGlyph width={out.width} height={out.height} />
+              <span className="mono">
+                {out.width}×{out.height}
+              </span>
+            </span>
+          )}
+          <button type="button" className="go" onClick={() => void savePng()} data-tip="Save PNG (S)">
+            <Ic name="download" /> PNG
+          </button>
+          {progress === null ? (
+            <button type="button" className="go" onClick={() => void saveVideo()} data-tip="Save looping video (V)">
+              <Ic name="film" /> {video.format.toUpperCase()}
+            </button>
+          ) : (
+            <button type="button" className="go ghost progress" onClick={() => abort.current?.abort()} data-tip="Cancel">
+              <i style={{ width: `${Math.round(progress * 100)}%` }} />
+              <span className="mono">{Math.round(progress * 100)}%</span>
+            </button>
+          )}
+          <button type="button" className="go ghost" onClick={() => void copyHtml()} data-tip="Live snippet for any web page">
+            <Ic name="code" /> HTML
+          </button>
+          <button type="button" className="go ghost icon" onClick={copyLink} data-tip="Copy share link" aria-label="Copy share link">
+            <Ic name="link" />
+          </button>
+        </div>
+      </main>
+
+      <aside className="pane right">
+        <header className="ph">
+          <span className="t">{mode === "avatar" ? "Avatar" : "Background"}</span>
+          <span className="p mono">{params.pattern}</span>
+          <button
+            type="button"
+            className="go ghost sm"
+            onClick={() => commit({ ...design, [mode]: { ...(mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS), pattern: params.pattern } })}
+          >
+            Reset
+          </button>
+        </header>
+        <div className="scroll">
+          {params.pattern === "image" ? (
+            <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} />
+          ) : null}
+          {mode === "background" ? (
+            <>
+              <PresetsPanel
+                format={design.format}
+                current={params}
+                version={imageVersion}
+                onApply={(preset) => commit({ ...design, background: applyPreset(preset) })}
+              />
+              <FormatPanel format={design.format} onChange={(format) => setDesign((d) => ({ ...d, format }))} />
+            </>
+          ) : null}
+          <ParamsPanel
+            mode={mode}
+            params={params}
+            set={set}
+            onExtract={image ? () => set("palette", paletteFromImage(image.bitmap, params.palette.length)) : undefined}
+          />
+          {mode === "background" ? <InteractionPanel params={params} set={set} /> : null}
+          <AdvancedPanel params={params} set={set} />
+          <EmbedPanel
+            placement={placement[mode]}
+            onPlacement={(next) => setPlacement((pl) => ({ ...pl, [mode]: next }))}
+            onCopy={() => void copyHtml()}
+            onDownload={() => void downloadHtml()}
+          />
+          <VideoPanel options={video} onChange={setVideo} />
+          <p className="keys">
+            <kbd>1</kbd>
+            <kbd>2</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
+            <kbd>→</kbd> pattern · <kbd>[</kbd>
+            <kbd>]</kbd> seed · <kbd>P</kbd> pointer · <kbd>D</kbd> dither · <kbd>I</kbd> invert · <kbd>F</kbd> focus · <kbd>⌘Z</kbd> undo
+          </p>
+        </div>
+      </aside>
+
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        onChange={(e) => {
+          onFile(firstImage(e.target.files));
+          e.target.value = "";
+        }}
+      />
+      {dragging ? (
+        <div className="drop">
+          <div>
+            <Ic name="upload" size={32} />
+            <strong>Drop to dither</strong>
+            <span>The image is mapped onto the current palette</span>
+          </div>
+        </div>
+      ) : null}
+
+      {toast ? (
+        <div className="toast" role="status">
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function QuickToggle({
+  on,
+  icon,
+  label,
+  keyHint,
+  onClick,
+}: {
+  on: boolean;
+  icon: IconName;
+  label: string;
+  keyHint: string;
+  onClick: () => void;
+}): ReactElement {
+  return (
+    <button type="button" className="qt" aria-pressed={on} aria-label={label} data-tip={`${label} (${keyHint})`} onClick={onClick}>
+      <Ic name={icon} size={15} />
+    </button>
+  );
+}
+
+function AgentBadge({ status }: { status: BridgeStatus }): ReactElement | null {
+  if (status === "offline") return null;
+  return (
+    <span className={`agent ${status}`} data-tip={status === "busy" ? "An agent is rendering" : "MCP agent connected"}>
+      <i />
+      Agent
+    </span>
+  );
+}
+
+const THEMES: { value: ThemePreference; label: string; icon: "sun" | "system" | "moon" }[] = [
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "system", label: "Match system", icon: "system" },
+  { value: "dark", label: "Dark", icon: "moon" },
+];
+
+/** Light, system, dark: a three-way radio group, icon only. */
+function ThemeToggle({ value, onChange }: { value: ThemePreference; onChange: (next: ThemePreference) => void }): ReactElement {
+  return (
+    <div className="ca-theme" role="radiogroup" aria-label="Theme">
+      {THEMES.map((choice) => (
+        <button
+          key={choice.value}
+          type="button"
+          role="radio"
+          aria-checked={value === choice.value}
+          aria-label={choice.label}
+          data-tip={choice.label}
+          onClick={() => onChange(choice.value)}
+        >
+          <Ic name={choice.icon} size={13} />
+        </button>
+      ))}
+    </div>
+  );
+}
