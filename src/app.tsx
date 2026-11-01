@@ -1,5 +1,6 @@
 import { type ReactElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { type BridgeStatus, blobToBase64, useBridge } from "./bridge.ts";
+import { AgentView } from "./agentview.tsx";
+import { type Activity, type BridgeStatus, type Job, blobToBase64, useBridge } from "./bridge.ts";
 import { Ic, type IconName, Segmented } from "./controls.tsx";
 import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
 import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, paletteFromImage } from "./image.ts";
@@ -35,8 +36,21 @@ import {
   rng,
   sanitize,
 } from "./params.ts";
-import type { DesignResult, HtmlResult, Request, Result } from "./protocol.ts";
+import type { DesignResult, HtmlResult, LandingResult, Request, Result } from "./protocol.ts";
 import { type Placement, buildEmbed, buildPage } from "./embed.ts";
+import {
+  LANDING_DEFAULTS,
+  LANDING_PRESETS,
+  type Landing,
+  type LandingPatch,
+  type LandingPreset,
+  applyLandingPreset,
+  buildLanding,
+  patchLanding,
+  tokensFromPalette,
+} from "./landing.ts";
+import { LandingPanel } from "./landingpanel.tsx";
+import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
 import { PRESETS, applyPreset } from "./presets.ts";
 import { NO_POINTER, Renderer, phaseAt, pointerIn, setSourceImage } from "./shader.ts";
 import { Thumb, fit } from "./thumb.tsx";
@@ -73,6 +87,18 @@ function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
+const LANDING_KEY = "dither.landing";
+
+function savedLanding(): Landing {
+  try {
+    const raw = localStorage.getItem(LANDING_KEY);
+    if (raw) return patchLanding(LANDING_DEFAULTS, JSON.parse(raw));
+  } catch {
+    // A broken save falls back to the defaults.
+  }
+  return LANDING_DEFAULTS;
+}
+
 function shareUrl(design: Design): string {
   return `${location.origin}${location.pathname}#${encode(design)}`;
 }
@@ -100,6 +126,16 @@ export function App(): ReactElement {
   const scrub = useRef(0);
   const dirty = useRef(true);
   const [focus, setFocus] = useState(false);
+  // The third tab: a one-screen landing page over the background design.
+  const [landingOn, setLandingOn] = useState(false);
+  const [landing, setLanding] = useState<Landing>(savedLanding);
+  const [landingHtml, setLandingHtml] = useState("");
+  const [device, setDevice] = useState<DeviceId>("desktop");
+  const latestLanding = useRef(landing);
+  latestLanding.current = landing;
+  // Watching the agent: its canvas alone, full window, read-only.
+  const [watching, setWatching] = useState(false);
+  const stopWatching = useCallback(() => setWatching(false), []);
   // What the quick toggles restore when switched back on.
   const lastInteract = useRef<Record<Mode, InteractionId>>({ avatar: "lens", background: "lens" });
   const lastDither = useRef<Record<Mode, DitherId>>({ avatar: "bayer4", background: "bayer8" });
@@ -154,12 +190,7 @@ export function App(): ReactElement {
   const acceptImage = useCallback(
     async (blob: Blob, name: string, opts: { mode?: Mode; extract?: number; patch?: Partial<Params> } = {}): Promise<Design> => {
       const loaded = await loadImage(blob, name);
-      setImage((old) => {
-        old?.bitmap.close();
-        return loaded;
-      });
-      setSourceImage(loaded.bitmap);
-      setImageVersion((v) => v + 1);
+      setImage(loaded);
       const d = latest.current;
       const m = opts.mode ?? d.mode;
       const palette = opts.extract ? paletteFromImage(loaded.bitmap, opts.extract) : [];
@@ -174,14 +205,18 @@ export function App(): ReactElement {
     [commit],
   );
 
-  const clearImage = useCallback(() => {
-    setImage((old) => {
-      old?.bitmap.close();
-      return null;
-    });
-    setSourceImage(null);
+  const clearImage = useCallback(() => setImage(null), []);
+
+  // Hand the image to the renderers from an effect, not where it is set: hot
+  // reloading shader.ts empties its module state, and this re-runs on every
+  // refresh to fill it again. The bump then redraws the stage and thumbnails.
+  const shownImage = useRef<LoadedImage | null>(null);
+  useEffect(() => {
+    setSourceImage(image?.bitmap ?? null);
     setImageVersion((v) => v + 1);
-  }, []);
+    if (shownImage.current && shownImage.current !== image) shownImage.current.bitmap.close();
+    shownImage.current = image;
+  }, [image]);
 
   const pick = useCallback(() => picker.current?.click(), []);
 
@@ -221,7 +256,7 @@ export function App(): ReactElement {
   // recipe, the clock (when time-driven), the eased pointer, or the wheel scrub.
   useEffect(() => {
     const canvas = stage.current;
-    if (!canvas) return;
+    if (!canvas || landingOn) return;
     try {
       renderer.current ??= new Renderer(canvas);
     } catch (e) {
@@ -254,7 +289,7 @@ export function App(): ReactElement {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [params, view.width, view.height, imageVersion]);
+  }, [params, view.width, view.height, imageVersion, landingOn]);
 
   const toggleAnimate = useCallback(() => {
     const p = latest.current[latest.current.mode];
@@ -331,6 +366,87 @@ export function App(): ReactElement {
     [outputSize, image],
   );
 
+  /** The landing page as one HTML file, over the background tab's design. */
+  const landingFor = useCallback(
+    async (l: Landing, d: Design): Promise<string> => {
+      // The art only follows the pointer when the page asks for it there.
+      const bg: Params = l.tokens.pointer === "background" ? d.background : { ...d.background, interact: "none" };
+      const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
+      return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img }), bg.palette);
+    },
+    [image],
+  );
+
+  const changeLanding = useCallback((patch: LandingPatch) => setLanding((l) => patchLanding(l, patch)), []);
+
+  /** A landing preset: its background goes to the background tab, its look over the current copy. */
+  const landingPreset = useCallback(
+    (preset: LandingPreset): Design => {
+      const d = latest.current;
+      const bgPreset = PRESETS.find((x) => x.id === preset.background);
+      const background = bgPreset ? applyPreset(bgPreset) : d.background;
+      const next: Design = { ...d, mode: "background", background };
+      commit(next);
+      const l = applyLandingPreset(latestLanding.current, preset, background.palette);
+      latestLanding.current = l;
+      setLanding(l);
+      return next;
+    },
+    [commit],
+  );
+  const landingTokensFromPalette = useCallback(
+    () => setLanding((l) => patchLanding(l, { tokens: tokensFromPalette(latest.current.background.palette) })),
+    [],
+  );
+
+  // Keep the page saved, and its preview rebuilt, a beat after edits settle.
+  useEffect(() => {
+    const id = window.setTimeout(() => localStorage.setItem(LANDING_KEY, JSON.stringify(landing)), 300);
+    return () => window.clearTimeout(id);
+  }, [landing]);
+  useEffect(() => {
+    if (!landingOn && !watching) return;
+    let live = true;
+    const id = window.setTimeout(() => {
+      void landingFor(landing, design).then((html) => {
+        if (live) setLandingHtml(html);
+      });
+    }, 150);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [landingOn, watching, landing, design, landingFor]);
+
+  const downloadLanding = useCallback(async () => {
+    const html = await landingFor(latestLanding.current, latest.current);
+    const name = latestLanding.current.brand.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "landing";
+    download(new Blob([html], { type: "text/html" }), `${name}.html`);
+    notify(`Saved ${name}.html · ${(html.length / 1024).toFixed(0)} KB, one file, no dependencies`);
+  }, [landingFor, notify]);
+
+  const copyLanding = useCallback(async () => {
+    const html = await landingFor(latestLanding.current, latest.current);
+    navigator.clipboard.writeText(html).then(
+      () => notify(`Page HTML copied · ${(html.length / 1024).toFixed(0)} KB`),
+      () => notify("Clipboard unavailable"),
+    );
+  }, [landingFor, notify]);
+
+  const openLanding = useCallback(async () => {
+    const html = await landingFor(latestLanding.current, latest.current);
+    window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank", "noopener");
+  }, [landingFor]);
+
+  /** Switch tabs; the landing tab works on the background design. */
+  const showTab = useCallback(
+    (tab: Mode | "landing") => {
+      setLandingOn(tab === "landing");
+      setMode(tab === "landing" ? "background" : tab);
+    },
+    [setMode],
+  );
+
   const copyHtml = useCallback(async () => {
     const d = latest.current;
     const { html } = await embedFor(d, placement[d.mode]);
@@ -367,14 +483,17 @@ export function App(): ReactElement {
   // ---- agent bridge ----
 
   const handle = useCallback(
-    async (req: Request): Promise<Result> => {
+    async (req: Request, job: Job): Promise<Result> => {
       const d = latest.current;
       const m = ("mode" in req && req.mode) || d.mode;
-      const result = (next: Design): DesignResult => ({ design: next, url: shareUrl(next) });
+      const result = (next: Design): DesignResult => {
+        job.detail(changes(d, next));
+        return { design: next, url: shareUrl(next) };
+      };
 
       switch (req.type) {
         case "get_design":
-          return result(d);
+          return { design: d, url: shareUrl(d) };
         case "set_design": {
           const preset = req.preset ? PRESETS.find((x) => x.id === req.preset) : undefined;
           if (req.preset && !preset) throw new Error(`Unknown preset "${req.preset}". Known: ${PRESETS.map((x) => x.id).join(", ")}`);
@@ -391,7 +510,9 @@ export function App(): ReactElement {
           if (req.fit) patch.fit = req.fit;
           if (req.colorMap) patch.colorMap = req.colorMap;
           const next = await acceptImage(base64ToBlob(req.data, req.mime), req.name, { mode: m, extract: req.extractPalette, patch });
-          return result(next);
+          const r = result(next);
+          job.detail([`${req.name} in`, changes(d, next)].filter(Boolean).join(" · "));
+          return r;
         }
         case "randomize": {
           const keep = Object.fromEntries((req.keep ?? []).map((k) => [k, d[m][k]])) as Partial<Params>;
@@ -399,9 +520,37 @@ export function App(): ReactElement {
           commit(next);
           return result(next);
         }
+        case "get_landing":
+        case "export_landing": {
+          const l = latestLanding.current;
+          const html = await landingFor(l, d);
+          job.detail(`${l.layout} layout, ${(html.length / 1024).toFixed(0)} KB`);
+          return { landing: l, html, background: { pattern: d.background.pattern, width: d.format.width, height: d.format.height } } satisfies LandingResult;
+        }
+        case "set_landing": {
+          const before = latestLanding.current;
+          let base = d;
+          if (req.preset) {
+            const preset = LANDING_PRESETS.find((x) => x.id === req.preset);
+            if (!preset) throw new Error(`Unknown landing preset "${req.preset}". Known: ${LANDING_PRESETS.map((x) => x.id).join(", ")}`);
+            if (req.reset) latestLanding.current = LANDING_DEFAULTS;
+            base = landingPreset(preset);
+          }
+          let next = req.reset && !req.preset ? LANDING_DEFAULTS : latestLanding.current;
+          if (req.tokensFromPalette) next = patchLanding(next, { tokens: tokensFromPalette(base.background.palette) });
+          if (req.patch) next = patchLanding(next, req.patch);
+          latestLanding.current = next;
+          setLanding(next);
+          setLandingOn(true);
+          if (base.mode !== "background") commit({ ...base, mode: "background" });
+          job.detail([req.preset ? `preset ${req.preset}` : "", landingChanges(before, next)].filter(Boolean).join(" · "));
+          const html = await landingFor(next, base);
+          return { landing: next, html, background: { pattern: base.background.pattern, width: base.format.width, height: base.format.height } } satisfies LandingResult;
+        }
         case "export_html": {
           const where = req.placement ?? (m === "avatar" ? "inline" : "page");
           const r = await embedFor({ ...d, mode: m }, where);
+          job.detail(`${where} placement, ${r.width}×${r.height}`);
           return req.page ? { ...r, html: buildPage(r.html, where) } : r;
         }
         case "render_image":
@@ -411,20 +560,30 @@ export function App(): ReactElement {
           const height = Math.round(req.height ?? (m === "avatar" && req.width ? req.width : size.height));
           if (width < 8 || height < 8 || width > 4096 || height > 4096) throw new Error("width and height must be between 8 and 4096");
           const p = d[m];
+          job.detail(
+            req.type === "render_image" ? `${width}×${height}` : `${width}×${height}, ${req.seconds}s at ${req.fps}fps${req.cycles > 1 ? `, ${req.cycles} loops` : ""}`,
+          );
           const blob =
             req.type === "render_image"
               ? await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase))
               : await exclusive(() =>
-                  renderVideo(exportRenderer(), p, width, height, { format: req.format, seconds: req.seconds, fps: req.fps, cycles: req.cycles }),
+                  renderVideo(
+                    exportRenderer(),
+                    p,
+                    width,
+                    height,
+                    { format: req.format, seconds: req.seconds, fps: req.fps, cycles: req.cycles },
+                    job.progress,
+                  ),
                 );
           return { mime: blob.type, data: await blobToBase64(blob), width, height, bytes: blob.size };
         }
       }
     },
-    [commit, outputSize, acceptImage, embedFor],
+    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset],
   );
 
-  const bridge = useBridge(handle);
+  const bridge = useBridge(handle, describe);
 
   const onFile = useCallback(
     (file: File | null) => {
@@ -484,8 +643,9 @@ export function App(): ReactElement {
       if (e.key === "r") shuffle();
       else if (e.key === "s") void savePng();
       else if (e.key === "v" && progress === null) void saveVideo();
-      else if (e.key === "1") setMode("avatar");
-      else if (e.key === "2") setMode("background");
+      else if (e.key === "1") showTab("avatar");
+      else if (e.key === "2") showTab("background");
+      else if (e.key === "3") showTab("landing");
       else if (e.key === "p") togglePointer();
       else if (e.key === "d") toggleDither();
       else if (e.key === "i") set("invert", !params.invert);
@@ -501,7 +661,7 @@ export function App(): ReactElement {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shuffle, savePng, saveVideo, undo, set, setMode, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+  }, [shuffle, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
 
   // Each pattern tile previews with the current look, so picking one is what-you-see.
   const tiles = useMemo(
@@ -581,13 +741,14 @@ export function App(): ReactElement {
       <main className="stage">
         <div className="toolbar">
           <div className="tabs">
-            <Segmented
+            <Segmented<Mode | "landing">
               label="Mode"
-              value={mode}
-              onChange={setMode}
+              value={landingOn ? "landing" : mode}
+              onChange={showTab}
               options={[
                 { value: "avatar", label: "Avatar" },
                 { value: "background", label: "Background" },
+                { value: "landing", label: "Landing" },
               ]}
             />
           </div>
@@ -621,18 +782,18 @@ export function App(): ReactElement {
             <QuickToggle on={focus} icon="focus" label={focus ? "Show panels" : "Focus"} keyHint="F" onClick={() => setFocus((f) => !f)} />
           </div>
           <span className="grow" />
-          <AgentBadge status={bridge} />
+          <AgentBadge status={bridge.status} log={bridge.log} onWatch={() => setWatching(true)} />
           <ThemeToggle value={theme.preference} onChange={theme.setPreference} />
         </div>
 
-        <div className="frame" ref={area}>
+        <div className={`frame${bridge.status === "busy" ? " working" : ""}`} ref={area}>
           {error ? (
             <div className="error">{error}</div>
           ) : (
             <canvas
               ref={stage}
               className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
-              style={{ width: view.width, height: view.height }}
+              style={{ width: view.width, height: view.height, display: landingOn ? "none" : undefined }}
               aria-label={`${params.pattern} ${mode}`}
               onPointerMove={onStagePointer}
               onPointerDown={onStagePointer}
@@ -646,7 +807,9 @@ export function App(): ReactElement {
               }}
             />
           )}
-          {params.pattern === "image" && !image && !error ? (
+          {landingOn && !error ? <LandingFrame html={landingHtml} device={device} boxWidth={box.width} boxHeight={box.height} /> : null}
+          <ActivityFeed log={bridge.log} />
+          {params.pattern === "image" && !image && !error && !landingOn ? (
             <button type="button" className="empty" onClick={pick}>
               <Ic name="upload" size={26} />
               <strong>Drop an image</strong>
@@ -654,11 +817,18 @@ export function App(): ReactElement {
             </button>
           ) : null}
         </div>
-        <div className="meta mono">
-          {mode === "background" ? `${formatLabel} · ` : ""}
-          {out.width}×{out.height} · {pixel >= 1 ? `${Number(pixel.toFixed(1))}px pixels` : `${params.cells} cells`} · {params.palette.length} colours ·{" "}
-          {DITHERS.find((x) => x.id === params.ditherMode)?.label}
-        </div>
+        {landingOn ? (
+          <div className="meta devices">
+            <Segmented label="Device" value={device} onChange={setDevice} options={DEVICES.map((d) => ({ value: d.id, label: d.label, tip: `${d.width}×${d.height}` }))} />
+          </div>
+        ) : null}
+        {landingOn ? null : (
+          <div className="meta mono">
+            {mode === "background" ? `${formatLabel} · ` : ""}
+            {out.width}×{out.height} · {pixel >= 1 ? `${Number(pixel.toFixed(1))}px pixels` : `${params.cells} cells`} · {params.palette.length} colours ·{" "}
+            {DITHERS.find((x) => x.id === params.ditherMode)?.label}
+          </div>
+        )}
 
         <div className="variations">
           <div className="vh">
@@ -676,51 +846,68 @@ export function App(): ReactElement {
           </div>
         </div>
 
-        <div className="exportbar">
-          {mode === "avatar" ? (
-            <Segmented
-              label="Export size"
-              value={avatarSize}
-              onChange={setAvatarSize}
-              options={AVATAR_SIZES.map((s) => ({
-                value: s,
-                label: s === "native" ? "1:1" : s,
-                tip: s === "native" ? `One pixel per cell (${params.cells}px)` : `${s}px`,
-              }))}
-            />
-          ) : (
+        {landingOn ? (
+          <div className="exportbar">
             <span className="outsize">
-              <AspectGlyph width={out.width} height={out.height} />
-              <span className="mono">
-                {out.width}×{out.height}
-              </span>
+              <span className="mono">one file · no scroll</span>
             </span>
-          )}
-          <button type="button" className="go" onClick={() => void savePng()} data-tip="Save PNG (S)">
-            <Ic name="download" /> PNG
-          </button>
-          {progress === null ? (
-            <button type="button" className="go" onClick={() => void saveVideo()} data-tip="Save looping video (V)">
-              <Ic name="film" /> {video.format.toUpperCase()}
+            <button type="button" className="go" onClick={() => void downloadLanding()} data-tip="Save the page as one HTML file">
+              <Ic name="download" /> Page HTML
             </button>
-          ) : (
-            <button type="button" className="go ghost progress" onClick={() => abort.current?.abort()} data-tip="Cancel">
-              <i style={{ width: `${Math.round(progress * 100)}%` }} />
-              <span className="mono">{Math.round(progress * 100)}%</span>
+            <button type="button" className="go ghost" onClick={() => void copyLanding()} data-tip="Copy the page's HTML">
+              <Ic name="code" /> Copy
             </button>
-          )}
-          <button type="button" className="go ghost" onClick={() => void copyHtml()} data-tip="Live snippet for any web page">
-            <Ic name="code" /> HTML
-          </button>
-          <button type="button" className="go ghost icon" onClick={copyLink} data-tip="Copy share link" aria-label="Copy share link">
-            <Ic name="link" />
-          </button>
-        </div>
+            <button type="button" className="go ghost icon" onClick={() => void openLanding()} data-tip="Open in a new tab" aria-label="Open in a new tab">
+              <Ic name="link" />
+            </button>
+          </div>
+        ) : (
+          <div className="exportbar">
+            {mode === "avatar" ? (
+              <Segmented
+                label="Export size"
+                value={avatarSize}
+                onChange={setAvatarSize}
+                options={AVATAR_SIZES.map((s) => ({
+                  value: s,
+                  label: s === "native" ? "1:1" : s,
+                  tip: s === "native" ? `One pixel per cell (${params.cells}px)` : `${s}px`,
+                }))}
+              />
+            ) : (
+              <span className="outsize">
+                <AspectGlyph width={out.width} height={out.height} />
+                <span className="mono">
+                  {out.width}×{out.height}
+                </span>
+              </span>
+            )}
+            <button type="button" className="go" onClick={() => void savePng()} data-tip="Save PNG (S)">
+              <Ic name="download" /> PNG
+            </button>
+            {progress === null ? (
+              <button type="button" className="go" onClick={() => void saveVideo()} data-tip="Save looping video (V)">
+                <Ic name="film" /> {video.format.toUpperCase()}
+              </button>
+            ) : (
+              <button type="button" className="go ghost progress" onClick={() => abort.current?.abort()} data-tip="Cancel">
+                <i style={{ width: `${Math.round(progress * 100)}%` }} />
+                <span className="mono">{Math.round(progress * 100)}%</span>
+              </button>
+            )}
+            <button type="button" className="go ghost" onClick={() => void copyHtml()} data-tip="Live snippet for any web page">
+              <Ic name="code" /> HTML
+            </button>
+            <button type="button" className="go ghost icon" onClick={copyLink} data-tip="Copy share link" aria-label="Copy share link">
+              <Ic name="link" />
+            </button>
+          </div>
+        )}
       </main>
 
       <aside className="pane right">
         <header className="ph">
-          <span className="t">{mode === "avatar" ? "Avatar" : "Background"}</span>
+          <span className="t">{landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}</span>
           <span className="p mono">{params.pattern}</span>
           <button
             type="button"
@@ -731,6 +918,18 @@ export function App(): ReactElement {
           </button>
         </header>
         <div className="scroll">
+          {landingOn ? (
+            <>
+              <LandingPanel
+                landing={landing}
+                version={imageVersion}
+                onPreset={landingPreset}
+                onChange={changeLanding}
+                onTokensFromPalette={landingTokensFromPalette}
+              />
+              <p className="hint pad">Everything below shapes the background behind the page.</p>
+            </>
+          ) : null}
           {params.pattern === "image" ? (
             <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} />
           ) : null}
@@ -762,7 +961,8 @@ export function App(): ReactElement {
           <VideoPanel options={video} onChange={setVideo} />
           <p className="keys">
             <kbd>1</kbd>
-            <kbd>2</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
+            <kbd>2</kbd>
+            <kbd>3</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
             <kbd>→</kbd> pattern · <kbd>[</kbd>
             <kbd>]</kbd> seed · <kbd>P</kbd> pointer · <kbd>D</kbd> dither · <kbd>I</kbd> invert · <kbd>F</kbd> focus · <kbd>⌘Z</kbd> undo
           </p>
@@ -787,6 +987,20 @@ export function App(): ReactElement {
             <span>The image is mapped onto the current palette</span>
           </div>
         </div>
+      ) : null}
+
+      {watching ? (
+        <AgentView
+          params={params}
+          width={out.width}
+          height={out.height}
+          label={mode === "background" ? formatLabel : "avatar"}
+          status={bridge.status}
+          log={bridge.log}
+          version={imageVersion}
+          html={landingOn ? landingHtml : undefined}
+          onClose={stopWatching}
+        />
       ) : null}
 
       {toast ? (
@@ -818,13 +1032,146 @@ function QuickToggle({
   );
 }
 
-function AgentBadge({ status }: { status: BridgeStatus }): ReactElement | null {
+// ---- agent activity ----
+
+/** A request in words, for the feed. */
+function describe(req: Request): string {
+  const tab = "mode" in req && req.mode ? ` (${req.mode})` : "";
+  switch (req.type) {
+    case "get_design":
+      return "Reading the design";
+    case "set_design": {
+      const preset = req.preset ? PRESETS.find((x) => x.id === req.preset) : undefined;
+      if (req.preset) return `Applying preset ${preset?.name ?? req.preset}${tab}`;
+      return `${req.reset ? "Starting over" : "Changing the design"}${tab}`;
+    }
+    case "randomize":
+      return `Rolling a random design${tab}`;
+    case "set_image":
+      return `Loading ${req.name}${tab}`;
+    case "export_html":
+      return `Exporting HTML${req.page ? " page" : ""}${tab}`;
+    case "get_landing":
+      return "Reading the landing page";
+    case "set_landing":
+      return req.reset ? "Starting a new landing page" : "Designing the landing page";
+    case "export_landing":
+      return "Exporting the landing page";
+    case "render_image":
+      return `Rendering PNG${tab}`;
+    case "render_video":
+      return `Encoding ${req.format.toUpperCase()}${tab}`;
+  }
+}
+
+const SHOWN_CHANGES = 4;
+
+function show(value: unknown): string {
+  if (typeof value === "number") return String(Number(value.toFixed(2)));
+  if (Array.isArray(value)) return `${value.length} colours`;
+  return String(value);
+}
+
+/** What moved between two designs, e.g. "pattern noise → image, cells 64 → 96". */
+function changes(before: Design, after: Design): string {
+  const out: string[] = [];
+  if (before.mode !== after.mode) out.push(`tab ${after.mode}`);
+  if (before.format.id !== after.format.id || before.format.width !== after.format.width || before.format.height !== after.format.height) {
+    out.push(`format ${after.format.width}×${after.format.height}`);
+  }
+  const a = before[after.mode];
+  const b = after[after.mode];
+  for (const key of Object.keys(b) as (keyof Params)[]) {
+    if (JSON.stringify(a[key]) === JSON.stringify(b[key])) continue;
+    out.push(key === "palette" ? `palette ${b.palette.join(" ")}` : `${key} ${show(a[key])} → ${show(b[key])}`);
+  }
+  if (out.length > SHOWN_CHANGES) return `${out.slice(0, SHOWN_CHANGES).join(", ")} +${out.length - SHOWN_CHANGES} more`;
+  return out.length ? out.join(", ") : "no change";
+}
+
+/** What moved between two landing recipes, e.g. "layout left → split, headline, accent #f271de". */
+function landingChanges(before: Landing, after: Landing): string {
+  const out: string[] = [];
+  for (const key of Object.keys(after) as (keyof Landing)[]) {
+    if (key === "tokens" || key === "fonts") continue;
+    if (JSON.stringify(before[key]) === JSON.stringify(after[key])) continue;
+    const v = after[key];
+    out.push(typeof v === "string" && v.length <= 24 && key !== "css" && key !== "html" ? `${key} ${v || "(none)"}` : key);
+  }
+  for (const key of Object.keys(after.fonts) as (keyof Landing["fonts"])[]) {
+    if (before.fonts[key] !== after.fonts[key]) out.push(`${key} font ${after.fonts[key]}`);
+  }
+  for (const key of Object.keys(after.tokens) as (keyof Landing["tokens"])[]) {
+    if (before.tokens[key] !== after.tokens[key]) out.push(`${key} ${show(after.tokens[key])}`);
+  }
+  if (out.length > SHOWN_CHANGES + 2) return `${out.slice(0, SHOWN_CHANGES + 2).join(", ")} +${out.length - SHOWN_CHANGES - 2} more`;
+  return out.length ? out.join(", ") : "no change";
+}
+
+// Finished steps linger this long before the feed folds away.
+const LINGER_MS = 6000;
+const FEED_ROWS = 6;
+
+/** Whether the feed has something fresh to show: a step running, or one just done. */
+function useFresh(log: Activity[]): boolean {
+  const [now, setNow] = useState(() => Date.now());
+  const last = log.at(-1);
+  const running = log.some((a) => a.state === "running");
+  const endsAt = last ? last.started + (last.ms ?? 0) + LINGER_MS : 0;
+  useEffect(() => {
+    const wait = endsAt - Date.now();
+    if (running || wait <= 0) return;
+    const id = window.setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => window.clearTimeout(id);
+  }, [endsAt, running]);
+  return running || endsAt > now;
+}
+
+function AgentBadge({ status, log, onWatch }: { status: BridgeStatus; log: Activity[]; onWatch: () => void }): ReactElement | null {
   if (status === "offline") return null;
+  const current = [...log].reverse().find((a) => a.state === "running");
+  const failed = log.at(-1)?.state === "error";
   return (
-    <span className={`agent ${status}`} data-tip={status === "busy" ? "An agent is rendering" : "MCP agent connected"}>
+    <button
+      type="button"
+      className={`agent ${status}${failed ? " failed" : ""}`}
+      data-tip="Watch the agent's canvas"
+      onClick={onWatch}
+    >
       <i />
-      Agent
-    </span>
+      <span className="l">{current ? current.title : "Agent"}</span>
+      {log.length ? <span className="n mono">{log.length}</span> : null}
+    </button>
+  );
+}
+
+/** The agent's recent steps, over the preview: what it is doing, why, and what came of it. */
+function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null {
+  const fresh = useFresh(log);
+  if (!log.length || !fresh) return null;
+  return (
+    <ol className="feed" aria-live="polite" aria-label="Agent activity">
+      {log.slice(-FEED_ROWS).map((a) => (
+        <li key={a.id} className={a.state}>
+          <i aria-hidden="true" />
+          <div>
+            <div className="t">
+              <span>{a.title}</span>
+              <span className="mono">
+                {a.state === "running" ? (a.progress !== undefined ? `${Math.round(a.progress * 100)}%` : "…") : a.ms ? `${(a.ms / 1000).toFixed(1)}s` : ""}
+              </span>
+            </div>
+            {a.note ? <div className="why">{a.note}</div> : null}
+            {a.detail ? <div className="d mono">{a.detail}</div> : null}
+            {a.state === "running" && a.progress !== undefined ? (
+              <div className="bar">
+                <b style={{ width: `${a.progress * 100}%` }} />
+              </div>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ol>
   );
 }
 

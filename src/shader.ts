@@ -132,6 +132,135 @@ mat2 rot(float a) {
   return mat2(c, -s, s, c);
 }
 
+// A twinkling point: at most one per grid cell, exactly one pixel-art cell in
+// size (a grid cell holds 3×3 of them). Returns brightness, or -1 for none.
+float star(vec2 q, float density, float t) {
+  vec2 sg = q * uCells / (6.0 * uScale);
+  vec2 id = floor(sg);
+  vec2 h = hash2(id + 7.0);
+  if (h.x < 1.0 - density || floor(fract(sg) * 3.0) != floor(hash2(id + 31.0) * 3.0)) return -1.0;
+  // A whole number of blinks per loop keeps exported videos seamless.
+  return 0.5 + 0.5 * sin(t * floor(12.0 + h.y * 24.0) + h.y * TAU);
+}
+
+// Deep space: a nebula sky over a ridge line, twinkling stars, a ringed
+// planet turning once per loop, and a moon orbiting it.
+float space(vec2 q, float t, vec2 so) {
+  vec2 c = vec2(0.85, 0.32);
+  float R = 0.52;
+
+  float v = 0.5 + 0.08 * clamp(-q.y, -1.0, 1.0);
+  float band = exp(-pow((q.y - q.x * 0.3 - 0.15) * 1.5, 2.0));
+  v += smoothstep(0.45, 0.85, fbm(q * 0.8 + so + dr(0.25))) * 0.2 * band;
+  float s = star(q, 0.16, t);
+  if (s >= 0.0) v = mix(0.72, 1.0, s);
+
+  vec2 d = (q - c) / R;
+  float r2 = dot(d, d);
+  float glow = 1.0 - (sqrt(r2) - 1.0) / 0.08;
+  if (r2 > 1.0 && glow > 0.0) v = max(v, 0.62 * glow);
+
+  // The ring is a tilted ellipse; its upper half passes behind the planet.
+  vec2 rq = rot(0.35) * d;
+  vec2 e = vec2(rq.x, rq.y / 0.22);
+  float rd = length(e);
+  float ring = step(1.35, rd) * step(rd, 2.1) * step(0.0, sin(rd * 26.0) + 0.5) * step(0.32, noise(e * 9.0 + so));
+  float ringV = 0.78 + 0.12 * sin(rd * 9.0);
+
+  float ma = t * 2.0 + 1.0;
+  vec2 mc = c + rot(-0.35) * vec2(cos(ma) * 2.3, sin(ma) * 0.5) * R;
+  vec2 md = (q - mc) / (R * 0.15);
+  float mr2 = dot(md, md);
+  vec3 L = normalize(vec3(-0.55, 0.45, 0.7));
+  float moon = mr2 < 1.0 ? 0.3 + 0.48 * max(dot(vec3(md, sqrt(1.0 - mr2)), L), 0.0) : -1.0;
+  bool moonBehind = sin(ma) > 0.0;
+
+  if (moon >= 0.0 && moonBehind) v = moon;
+  if (ring > 0.0 && rq.y >= 0.0) v = ringV;
+  if (r2 < 1.0) {
+    vec3 n = vec3(d, sqrt(1.0 - r2));
+    // Turning about the planet's axis: one whole turn per loop.
+    vec2 xz = rot(t) * n.xz;
+    vec3 sp = vec3(xz.x, n.y, xz.y);
+    float tex = 0.5 * (fbm(sp.xy * 2.2 + so) + fbm(sp.zy * 2.2 + so + 3.1));
+    float lam = max(dot(n, L), 0.0);
+    v = mix(0.26, 0.98, lam) - smoothstep(0.48, 0.58, tex) * 0.3 * lam;
+    v *= 0.88 + 0.12 * n.z;
+  }
+  if (ring > 0.0 && rq.y < 0.0) v = ringV * (r2 < 1.0 ? 1.0 : 0.94);
+  if (moon >= 0.0 && !moonBehind) v = moon;
+
+  // A ridge line along the bottom, with a few beacons on it.
+  float ridge = -0.74 + 0.18 * fbm(vec2(q.x * 1.4, 3.7) + so) + 0.05 * noise(vec2(q.x * 7.0, 1.3) + so);
+  if (q.y < ridge) {
+    v = 0.1 + 0.16 * fbm(q * 5.0 + so);
+    if (q.y > ridge - 0.025) v = 0.42;
+    float b = star(q, 0.05, t);
+    if (b >= 0.0 && q.y > ridge - 0.3) v = b > 0.5 ? 0.92 : 0.3;
+  }
+  return clamp(v, 0.0, 1.0);
+}
+
+// A spiral galaxy seen at a tilt: a bright core, log-spiral arms (one per
+// two detail steps) laced with dust, over a sparse starfield. The disc turns
+// once per loop.
+float galaxy(vec2 q, float t, vec2 so, float k) {
+  float v = 0.03 + 0.05 * smoothstep(0.5, 0.9, fbm(q * 0.7 + so));
+  float s = star(q, 0.08, t);
+  if (s >= 0.0) v = mix(0.45, 1.0, s);
+
+  vec2 g = rot(0.45) * q;
+  g.y /= 0.45;
+  float r = length(g);
+  float a = atan(g.y, g.x);
+  float arms = max(2.0, floor(k * 0.5));
+  float spiral = pow(0.5 + 0.5 * cos(arms * (a - t) + log(r + 0.04) * arms * 2.4), 2.5);
+  float dust = fbm(rot(-t) * g * 2.2 + so);
+  float disc = exp(-r * 1.5);
+  float lum = disc * (0.15 + 0.85 * spiral) * (0.45 + 0.8 * dust) + exp(-r * r * 40.0) + exp(-r * 5.0) * 0.3;
+  // Dust lanes cut dark gaps through the arms.
+  lum *= 1.0 - smoothstep(0.55, 0.75, dust) * 0.6 * disc;
+  return clamp(max(v, lum), 0.0, 1.0);
+}
+
+// A planet rising from the bottom edge, its lit limb wrapped in atmosphere,
+// under a starfield and a small moon running through its phases. The top of
+// the frame stays dark and quiet: room for a headline.
+float horizon(vec2 q, float t, vec2 so) {
+  float v = 0.03 + 0.08 * smoothstep(0.3, -0.7, q.y);
+  v += smoothstep(0.55, 0.85, fbm(q * 0.9 + so + dr(0.2))) * 0.1;
+  float s = star(q, 0.08, t);
+  if (s >= 0.0) v = mix(0.5, 1.0, s);
+
+  // The moon stays put; its light comes round once per loop.
+  vec2 md = (q - vec2(1.15, 0.45)) / 0.11;
+  float mr2 = dot(md, md);
+  if (mr2 < 1.0) {
+    vec3 n = vec3(md, sqrt(1.0 - mr2));
+    v = 0.04 + 0.86 * smoothstep(0.0, 0.15, dot(n, vec3(cos(t), 0.15, sin(t))));
+  }
+
+  vec2 c = vec2(0.15, -3.2);
+  float R = 2.65;
+  vec2 d = (q - c) / R;
+  float r = length(d);
+  if (r > 1.0) {
+    float glow = exp(-(r - 1.0) * R / 0.09);
+    v = max(v, 0.85 * glow);
+    return clamp(v, 0.0, 1.0);
+  }
+  vec3 n = vec3(d, sqrt(1.0 - r * r));
+  vec2 xz = rot(t) * n.xz;
+  vec3 sp = vec3(xz.x, n.y, xz.y);
+  float tex = 0.5 * (fbm(sp.xy * 3.0 + so) + fbm(sp.zy * 3.0 + so + 3.1));
+  float bands = 0.5 + 0.5 * sin(n.y * 40.0 + tex * 7.0);
+  // Lit from the upper right, so a terminator crosses the disc.
+  vec3 L = normalize(vec3(0.75, 0.55, 0.2));
+  float lam = max(dot(n, L), 0.0);
+  float rim = pow(1.0 - n.z, 4.0) * lam;
+  return clamp(mix(0.02, 0.8, lam * lam) * (0.55 + 0.45 * bands) + rim * 0.35, 0.0, 1.0);
+}
+
 float pattern(vec2 q, vec2 p) {
   float t = uTime;
   vec2 so = vec2(hash1(1.0), hash1(2.0)) * 50.0;
@@ -237,6 +366,9 @@ float pattern(vec2 q, vec2 p) {
     float c = mod(g, 2.0);
     return mix(c, fbm(q + so + dr(0.3)), 0.35);
   }
+  if (uPattern == 21) return space(q, t, so);
+  if (uPattern == 22) return galaxy(q, t, so, k);
+  if (uPattern == 23) return horizon(q, t, so);
   return 0.0;
 }
 
@@ -551,6 +683,11 @@ export class Renderer {
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source.bitmap);
     gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
+  /** Give the context back now rather than at GC: browsers cap how many are live. */
+  dispose(): void {
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 
   private loc(name: string): WebGLUniformLocation | null {

@@ -22,8 +22,11 @@ export const PATTERNS = [
   { id: "aurora", label: "Aurora" },
   { id: "kaleido", label: "Kaleidoscope" },
   { id: "checker", label: "Checker" },
-  // Last, so the shader's pattern indices above stay put.
+  // From here on, new patterns are appended, so the shader's indices stay put.
   { id: "image", label: "Image" },
+  { id: "space", label: "Space" },
+  { id: "galaxy", label: "Galaxy" },
+  { id: "horizon", label: "Planet rise" },
 ] as const;
 
 export const FITS = [
@@ -158,6 +161,8 @@ export type Params = {
 };
 
 export const PALETTES: { name: string; colors: string[] }[] = [
+  { name: "Midnight", colors: ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"] },
+  { name: "Pitch", colors: ["#000000", "#ffffff"] },
   { name: "Sunset", colors: ["#1a0b2e", "#5b1e5f", "#b5306b", "#f2665a", "#ffb35c", "#ffe9a8"] },
   { name: "Vapor", colors: ["#120458", "#7a04eb", "#ff00a0", "#fe75fe", "#00d4ff", "#e0fffd"] },
   { name: "Lagoon", colors: ["#03142b", "#0b3c5d", "#11698e", "#19a7ce", "#7fe7dc", "#f6f7d7"] },

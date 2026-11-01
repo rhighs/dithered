@@ -1,5 +1,6 @@
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 import type { Placement } from "./embed.ts";
+import type { Landing, LandingPatch } from "./landing.ts";
 import type { VideoFormat } from "./export.ts";
 
 /* The bridge between the MCP server and an open app tab.
@@ -38,6 +39,18 @@ export type Request =
       colorMap?: ColorMapId;
     }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
+  | { type: "get_landing" }
+  | {
+      type: "set_landing";
+      patch?: LandingPatch;
+      /** Start from the defaults instead of the current page. */
+      reset?: boolean;
+      /** A landing preset (see LANDING_PRESETS): sets the background and the look, keeps the copy; `patch` applies after. */
+      preset?: string;
+      /** Take text, accent and shade colours from the background palette, before `patch`. */
+      tokensFromPalette?: boolean;
+    }
+  | { type: "export_landing" }
   | { type: "render_image"; mode?: Mode; width?: number; height?: number }
   | {
       type: "render_video";
@@ -53,8 +66,13 @@ export type Request =
 export type DesignResult = { design: Design; url: string };
 export type FileResult = { mime: string; data: string; width: number; height: number; bytes: number };
 export type HtmlResult = { html: string; placement: Placement; width: number; height: number };
-export type Result = DesignResult | FileResult | HtmlResult;
+/** The page recipe and the full HTML it builds, background included. */
+export type LandingResult = { landing: Landing; html: string; background: { pattern: string; width: number; height: number } };
+export type Result = DesignResult | FileResult | HtmlResult | LandingResult;
 
-export type Envelope = { id: number; request: Request };
+/** `note` is the agent's own one-line account of why, shown beside the step in the app. */
+export type Envelope = { id: number; request: Request; note?: string };
+/** Server-side news for the activity feed: work the tab never sees, like saving a file. */
+export type Notice = { notice: string; level: "ok" | "error" };
 export type Reply = { id: number; ok: true; result: Result } | { id: number; ok: false; error: string };
 export type Hello = { hello: "dither"; url: string };

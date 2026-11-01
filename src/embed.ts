@@ -107,7 +107,7 @@ export function buildPage(snippet: string, placement: Placement): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dither background</title>
-<style>html,body{margin:0;background:#0b0b0d}</style>
+<style>html{background:#0b0b0d}body{margin:0}</style>
 </head>
 <body>
 ${body}

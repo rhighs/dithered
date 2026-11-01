@@ -6,6 +6,11 @@ import { BACKGROUND_DEFAULTS, type Params } from "./params.ts";
 
 export type Preset = { id: string; name: string; params: Partial<Params> };
 
+// Deep and dark: near-black teal through ultramarine and violet to pink.
+const MIDNIGHT = ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"];
+// Pitch black and white, nothing between but the dither.
+const INK = ["#000000", "#ffffff"];
+
 export const PRESETS: Preset[] = [
   {
     id: "northern-lights",
@@ -37,6 +42,106 @@ export const PRESETS: Preset[] = [
       vignette: 0.3,
       interact: "lens",
       interactRadius: 0.5,
+    },
+  },
+  {
+    id: "outer-space",
+    name: "Outer Space",
+    params: {
+      pattern: "space",
+      palette: MIDNIGHT,
+      background: "#050507",
+      cells: 180,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      bias: -0.18,
+      gamma: 1.9,
+      vignette: 0.3,
+      ditherMode: "ign",
+      ditherMotion: "flow",
+      interact: "lens",
+      interactRadius: 0.4,
+      interactStrength: 0.8,
+      speed: 0.05,
+    },
+  },
+  {
+    id: "spiral-galaxy",
+    name: "Spiral Galaxy",
+    params: {
+      pattern: "galaxy",
+      palette: MIDNIGHT,
+      background: "#050507",
+      cells: 170,
+      scale: 1,
+      detail: 6,
+      warp: 0,
+      contrast: 1.1,
+      vignette: 0.35,
+      ditherMode: "ign",
+      interact: "swirl",
+      interactRadius: 0.5,
+      interactStrength: 0.6,
+      speed: 0.08,
+    },
+  },
+  {
+    id: "planet-rise",
+    name: "Planet Rise",
+    params: {
+      pattern: "horizon",
+      palette: MIDNIGHT,
+      background: "#050507",
+      cells: 170,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      vignette: 0.2,
+      ditherMode: "ign",
+      interact: "push",
+      interactRadius: 0.5,
+      interactStrength: 0.5,
+      speed: 0.06,
+    },
+  },
+  {
+    id: "ink-galaxy",
+    name: "Ink Galaxy",
+    params: {
+      pattern: "galaxy",
+      palette: INK,
+      background: "#000000",
+      cells: 200,
+      scale: 1,
+      detail: 6,
+      warp: 0,
+      contrast: 1.1,
+      vignette: 0.35,
+      ditherMode: "bayer4",
+      interact: "swirl",
+      interactRadius: 0.5,
+      interactStrength: 0.6,
+      speed: 0.08,
+    },
+  },
+  {
+    id: "ink-planet",
+    name: "Ink Planet",
+    params: {
+      pattern: "horizon",
+      palette: INK,
+      background: "#000000",
+      cells: 200,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      vignette: 0.2,
+      ditherMode: "bayer4",
+      interact: "push",
+      interactRadius: 0.5,
+      interactStrength: 0.5,
+      speed: 0.06,
     },
   },
   {
