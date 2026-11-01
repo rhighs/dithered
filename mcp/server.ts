@@ -8,7 +8,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { ServerWebSocket } from "bun";
 import { z } from "zod";
 import { PLACEMENTS } from "../src/embed.ts";
-import { ACCENTS, BUTTON_STYLES, FONTS, LANDING_PRESETS, LAYOUTS, POINTERS, SHADES, SOCIALS, WORDMARKS } from "../src/landing.ts";
+import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, POINTERS, SHADES, SOCIALS, WORDMARKS } from "../src/landing.ts";
 import {
   CELL_STYLES,
   COLOR_MAPS,
@@ -528,6 +528,21 @@ const landingPatch = z
       .describe(
         "Replaces the generated content (inside .page, a full-viewport grid with rows auto/1fr/auto) while keeping the background, shade, fonts and tokens. '' goes back to generated. Classes .btn.primary/.btn.secondary, .pill, .eyebrow, .note>.dot, .soc are styled",
       ),
+    hidden: z.array(z.enum(ids(COMPONENTS))).describe("Parts not shown; their copy is kept, so removing one from the list brings it back"),
+    place: z
+      .record(
+        z.enum(ids(COMPONENTS)),
+        z.object({
+          x: z.number().min(-0.2).max(1.2),
+          y: z.number().min(-0.2).max(1.2),
+          ax: z.number().min(0).max(1),
+          ay: z.number().min(0).max(1),
+          w: z.number().min(0.05).max(1).optional(),
+        }),
+      )
+      .describe(
+        "Parts pulled out of the layout and pinned (wide screens only; phones stack): x, y in 0..1 of the content box, ax, ay which point of the part sits there (1,0 = its top-right), w its width as a share. {} unpins all",
+      ),
     title: z.string().max(120),
     description: z.string().max(300),
   })
@@ -632,12 +647,18 @@ server.registerTool(
         .enum(LANDING_PRESETS.map((p) => p.id) as [string, ...string[]])
         .optional()
         .describe(`A whole look (background, layout, type, colour, effects) that keeps the copy; patch applies after. ${LANDING_PRESETS.map((p) => `${p.id}: ${p.name}`).join(", ")}`),
+      randomize: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe("A new random composition from this seed: layout, which parts show and where, type, buttons, effects, a background preset. Keeps the copy; patch applies after"),
       tokens_from_palette: z.boolean().optional().describe("Derive colour tokens from the background palette, before patch"),
       note,
     },
   },
-  async ({ patch, reset, preset, tokens_from_palette, note: why }) => {
-    const r = await ask<LandingResult>({ type: "set_landing", patch, reset, preset, tokensFromPalette: tokens_from_palette }, undefined, why);
+  async ({ patch, reset, preset, randomize, tokens_from_palette, note: why }) => {
+    const r = await ask<LandingResult>({ type: "set_landing", patch, reset, preset, randomize, tokensFromPalette: tokens_from_palette }, undefined, why);
     return { content: [{ type: "text", text: landingSummary(r) }] };
   },
 );

@@ -8,6 +8,7 @@ import {
   TelegramIcon,
   YoutubeIcon,
 } from "@hugeicons/core-free-icons";
+import { rng } from "./params.ts";
 
 /* Landing pages: one screen, no scroll. A dithered background fills the
    viewport (the background tab's design, as its live embed), and over it
@@ -110,6 +111,29 @@ export const FONTS: Record<string, string> = {
 };
 export const SYSTEM_FONT = "system";
 
+/* The page's parts. Any can be hidden (the copy is kept, so it can come
+   back), and any can be placed: pulled out of the layout's flow and pinned at
+   a point of the content box. Placement applies on wide screens; phones
+   stack everything in flow. */
+export const COMPONENTS = [
+  { id: "brand", label: "Brand" },
+  { id: "nav", label: "Top links" },
+  { id: "eyebrow", label: "Eyebrow" },
+  { id: "headline", label: "Headline" },
+  { id: "sub", label: "Copy" },
+  { id: "ctas", label: "Buttons" },
+  { id: "note", label: "Status note" },
+  { id: "wordmark", label: "Wordmark" },
+  { id: "footer", label: "Footer" },
+  { id: "socials", label: "Socials" },
+  { id: "corner1", label: "Corner, top" },
+  { id: "corner2", label: "Corner, bottom" },
+] as const;
+export type ComponentId = (typeof COMPONENTS)[number]["id"];
+
+/** Where a placed part sits: (x, y) in 0..1 of the content box, and which of its own points goes there (ax, ay in 0..1). `w` fixes its width as a share of the box. */
+export type Place = { x: number; y: number; ax: number; ay: number; w?: number };
+
 export type Link = { label: string; href: string };
 export type Cta = Link & { kind: "primary" | "secondary" };
 export type Social = { kind: SocialId; href: string };
@@ -168,6 +192,8 @@ export type Landing = {
   corners: [string, string];
   fonts: { display: string; body: string; mono: string };
   tokens: Tokens;
+  hidden: ComponentId[];
+  place: Partial<Record<ComponentId, Place>>;
   /** Appended after the generated stylesheet. */
   css: string;
   /** Replaces the generated content (not the background), when set. */
@@ -221,6 +247,8 @@ export const LANDING_DEFAULTS: Landing = {
     pointer: "footer",
     sky: true,
   },
+  hidden: [],
+  place: {},
   css: "",
   html: "",
   title: "Orbital",
@@ -238,6 +266,17 @@ const str = (v: unknown, fallback: string, max = 2000): string => (typeof v === 
 const hex = (v: unknown, fallback: string): string => (typeof v === "string" && HEX.test(v) ? v : fallback);
 
 export type LandingPatch = Partial<Omit<Landing, "tokens" | "fonts">> & { tokens?: Partial<Tokens>; fonts?: Partial<Landing["fonts"]> };
+
+const isComponent = (v: unknown): v is ComponentId => COMPONENTS.some((c) => c.id === v);
+
+function cleanPlace(v: unknown): Place | undefined {
+  if (!v || typeof v !== "object") return undefined;
+  const o = v as Record<string, unknown>;
+  const n = (k: string, lo: number, hi: number, d: number): number => clamp(o[k], lo, hi, d);
+  const place: Place = { x: n("x", -0.2, 1.2, 0), y: n("y", -0.2, 1.2, 0), ax: n("ax", 0, 1, 0), ay: n("ay", 0, 1, 0) };
+  if (typeof o.w === "number") place.w = n("w", 0.05, 1, 0.5);
+  return place;
+}
 
 /** `patch` over `base`, every field checked; tokens and fonts merge key by key. */
 export function patchLanding(base: Landing, patch: LandingPatch): Landing {
@@ -283,6 +322,16 @@ export function patchLanding(base: Landing, patch: LandingPatch): Landing {
       pointer: oneOf(POINTERS, t.pointer, base.tokens.pointer),
       sky: typeof t.sky === "boolean" ? t.sky : base.tokens.sky,
     },
+    hidden: Array.isArray(patch.hidden) ? [...new Set(patch.hidden.filter(isComponent))] : base.hidden,
+    place:
+      patch.place && typeof patch.place === "object"
+        ? Object.fromEntries(
+            Object.entries(patch.place)
+              .filter(([k]) => isComponent(k))
+              .map(([k, v]) => [k, cleanPlace(v)])
+              .filter(([, v]) => v),
+          )
+        : base.place,
     css: str(patch.css, base.css, 40000),
     html: str(patch.html, base.html, 80000),
     title: str(patch.title, base.title, 120),
@@ -438,7 +487,7 @@ const LAYOUT_CSS: Record<LayoutId, string> = {
 .sub{max-width:520px}`,
   center: `.hero{align-self:center;justify-self:center;text-align:center;max-width:min(980px,100%);display:flex;flex-direction:column;align-items:center}
 .sub{max-width:560px}
-.act{justify-content:center}`,
+.act,.ctas{justify-content:center}`,
   bottom: `.hero{align-self:end;max-width:min(1100px,100%);padding-bottom:2vh}
 h1{font-size:calc(var(--hs) * clamp(52px,7.4vw,140px))}
 .sub{max-width:540px}`,
@@ -461,21 +510,29 @@ h1{font-size:calc(var(--hs) * clamp(56px,10.5vw,220px));line-height:.92}
 };
 
 function heroHtml(l: Landing): string {
-  const eyebrow = l.eyebrow ? `<p class="eyebrow"><span class="pip"></span>${esc(l.eyebrow)}</p>` : "";
-  const h1 = `<h1>${headlineHtml(l.headline)}</h1>`;
-  const sub = l.sub ? `<p class="sub">${esc(l.sub)}</p>` : "";
-  const buttons = l.ctas
-    .filter((c) => c.label)
-    .map((c) => `<a class="btn ${c.kind}" href="${attr(c.href)}">${esc(c.label)}${c.kind === "primary" ? ' <span class="arr" aria-hidden="true">↗</span>' : ""}</a>`)
-    .join("");
-  // A satellite circling a pip, and the line typing itself out in mono.
-  const note = l.note
-    ? `<span class="note"><span class="orbit" aria-hidden="true"><i></i></span><span class="type" style="--n:${[...l.note].length}">${esc(l.note)}</span></span>`
+  const on = (c: ComponentId): boolean => !l.hidden.includes(c);
+  const eyebrow = l.eyebrow && on("eyebrow") ? `<p class="eyebrow" data-c="eyebrow"><span class="pip"></span><span data-edit="eyebrow">${esc(l.eyebrow)}</span></p>` : "";
+  const h1 = l.headline && on("headline") ? `<h1 data-c="headline" data-edit="headline">${headlineHtml(l.headline)}</h1>` : "";
+  const sub = l.sub && on("sub") ? `<p class="sub" data-c="sub" data-edit="sub">${esc(l.sub)}</p>` : "";
+  const buttons = on("ctas")
+    ? l.ctas
+        .map((c, i) =>
+          c.label
+            ? `<a class="btn ${c.kind}" href="${attr(c.href)}" data-item="cta:${i}"><span data-edit="cta:${i}">${esc(c.label)}</span>${c.kind === "primary" ? ' <span class="arr" aria-hidden="true">↗</span>' : ""}</a>`
+            : "",
+        )
+        .join("")
     : "";
-  const act = buttons || note ? `<div class="act">${buttons}${note}</div>` : "";
+  const ctas = buttons ? `<div class="ctas" data-c="ctas">${buttons}</div>` : "";
+  // A satellite circling a pip, and the line typing itself out in mono.
+  const note =
+    l.note && on("note")
+      ? `<span class="note" data-c="note"><span class="orbit" aria-hidden="true"><i></i></span><span class="type" data-edit="note" style="--n:${[...l.note].length}">${esc(l.note)}</span></span>`
+      : "";
+  const act = ctas || note ? `<div class="act">${ctas}${note}</div>` : "";
   if (l.layout === "split") return `<section class="hero"><div class="copy">${eyebrow}${h1}</div><div class="side">${sub}${act}</div></section>`;
   if (l.layout === "poster") {
-    const act2 = buttons ? `<div class="act">${buttons}</div>` : "";
+    const act2 = ctas ? `<div class="act">${ctas}</div>` : "";
     return `<section class="hero"><div class="copy">${eyebrow}${h1}</div><div class="lower">${note || "<span></span>"}<div class="pitch">${sub}${act2}</div></div></section>`;
   }
   if (l.layout === "stack") return `<section class="hero"><div class="copy">${eyebrow}${h1}</div><div class="lower">${sub}${act}</div></section>`;
@@ -483,25 +540,42 @@ function heroHtml(l: Landing): string {
 }
 
 function contentHtml(l: Landing): string {
+  const on = (c: ComponentId): boolean => !l.hidden.includes(c);
   const mark = l.mark === "none" ? "" : l.mark.trim().startsWith("<svg") ? l.mark : PIXEL_MARK;
-  const nav = l.nav
-    .filter((n) => n.label)
-    .map((n) => `<a class="pill" href="${attr(n.href)}">${esc(n.label)}</a>`)
-    .join("");
-  const socials = l.socials
-    .map((s) => {
-      const def = SOCIALS.find((x) => x.id === s.kind);
-      if (!def) return "";
-      const href = s.kind === "email" && s.href && !s.href.startsWith("mailto:") && s.href.includes("@") ? `mailto:${s.href}` : s.href;
-      return `<a class="soc" href="${attr(href)}" aria-label="${def.label}">${iconSvg(def.icon as IconNode, 18)}</a>`;
-    })
-    .join("");
+  const nav = on("nav")
+    ? l.nav
+        .map((n, i) => (n.label ? `<a class="pill" href="${attr(n.href)}" data-item="nav:${i}"><span data-edit="nav:${i}">${esc(n.label)}</span></a>` : ""))
+        .join("")
+    : "";
+  const socials = on("socials")
+    ? l.socials
+        .map((s, i) => {
+          const def = SOCIALS.find((x) => x.id === s.kind);
+          if (!def) return "";
+          const href = s.kind === "email" && s.href && !s.href.startsWith("mailto:") && s.href.includes("@") ? `mailto:${s.href}` : s.href;
+          return `<a class="soc" href="${attr(href)}" aria-label="${def.label}" data-item="social:${i}">${iconSvg(def.icon as IconNode, 18)}</a>`;
+        })
+        .join("")
+    : "";
   const [c1, c2] = l.corners;
-  return `<header class="top"><a class="brand" href="#">${mark}<span>${esc(l.brand)}</span></a><nav class="nav" aria-label="Main">${nav}</nav></header>
+  const brand = on("brand") && (l.brand || mark) ? `<a class="brand" href="#" data-c="brand">${mark}<span data-edit="brand">${esc(l.brand)}</span></a>` : "<span></span>";
+  const wordmark = l.tokens.wordmark !== "none" && on("wordmark") && l.brand;
+  return `<header class="top">${brand}${nav ? `<nav class="nav" aria-label="Main" data-c="nav">${nav}</nav>` : ""}</header>
 <main class="mid">${heroHtml(l)}</main>
-${l.tokens.wordmark !== "none" ? `<div class="wm" data-fill="${l.tokens.wordmark}" aria-hidden="true"><span>${esc(l.brand)}</span></div>` : ""}
-<footer class="bottom"><span class="foot">${esc(l.footer)}</span><nav class="socials" aria-label="Social">${socials}</nav></footer>
-${c1 ? `<div class="corner c1" aria-hidden="true">${esc(c1)}</div>` : ""}${c2 ? `<div class="corner c2" aria-hidden="true">${esc(c2)}</div>` : ""}`;
+${wordmark ? `<div class="wm" data-c="wordmark" data-fill="${l.tokens.wordmark}" aria-hidden="true"><span>${esc(l.brand)}</span></div>` : ""}
+<footer class="bottom">${l.footer && on("footer") ? `<span class="foot" data-c="footer" data-edit="footer">${esc(l.footer)}</span>` : "<span></span>"}${socials ? `<nav class="socials" aria-label="Social" data-c="socials">${socials}</nav>` : ""}</footer>
+${c1 && on("corner1") ? `<div class="corner c1" data-c="corner1" data-edit="corner1">${esc(c1)}</div>` : ""}${c2 && on("corner2") ? `<div class="corner c2" data-c="corner2" data-edit="corner2">${esc(c2)}</div>` : ""}`;
+}
+
+/** Placed parts: out of flow and pinned, on screens wide enough for a composition. */
+function placeCss(l: Landing): string {
+  const rules = (Object.entries(l.place) as [ComponentId, Place][]).map(([id, p]) => {
+    const w = p.w !== undefined ? `width:calc(${p.w} * (100% - 2 * var(--px)));max-width:none;` : "";
+    return `[data-c="${id}"]{position:absolute;left:calc(var(--px) + ${p.x} * (100% - 2 * var(--px)));top:calc(var(--py) + ${p.y} * (100% - 2 * var(--py)));right:auto;bottom:auto;transform:translate(${-p.ax * 100}%,${-p.ay * 100}%);margin:0;z-index:2;${w}}`;
+  });
+  return rules.length ? `@media (min-width:761px){
+${rules.join("\n")}
+}` : "";
 }
 
 /** The palette's brighter half there and back, for the scan wordmark's rolling fill. */
@@ -529,7 +603,7 @@ a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 ::selection{background:var(--accent);color:var(--accent-fg)}
 .shade{position:fixed;inset:0;z-index:-1;pointer-events:none;background:${shadeCss(t, l.layout)}}
-.page{position:relative;height:100vh;height:100svh;display:grid;grid-template-rows:auto 1fr auto auto;grid-template-columns:minmax(0,1fr);padding:clamp(18px,3vw,40px) clamp(20px,5.5vw,96px);gap:16px}
+.page{position:relative;height:100vh;height:100svh;display:grid;grid-template-rows:auto 1fr auto auto;grid-template-columns:minmax(0,1fr);--px:clamp(20px,5.5vw,96px);--py:clamp(18px,3vw,40px);padding:var(--py) var(--px);gap:16px}
 .top,.bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
 .brand{display:inline-flex;align-items:center;gap:12px;font:600 22px/1 var(--display);letter-spacing:-.03em}
 .brand svg{display:block;width:28px;height:28px}
@@ -550,6 +624,7 @@ h1 em{white-space:nowrap;font-style:${t.italicAccent ? "italic" : "normal"};${ac
 @keyframes sweep{from{background-position:150% 0}to{background-position:-50% 0}}
 .sub{margin:24px 0 0;font-size:clamp(16px,1.3vw,20px);line-height:1.65;color:color-mix(in srgb,var(--fg) 80%,var(--muted));text-shadow:0 0 2px var(--ink),0 1px 18px var(--ink),0 0 42px var(--ink);text-wrap:pretty}
 .act{display:flex;align-items:center;flex-wrap:wrap;gap:14px 22px;margin-top:30px}
+.ctas{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
 .note{display:inline-flex;align-items:center;gap:12px;font:500 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--fg)}
 .orbit{position:relative;flex-shrink:0;width:22px;height:22px;border:1px dashed color-mix(in srgb,var(--accent) 55%,transparent);border-radius:50%;animation:spin 3.2s linear infinite}
 .orbit::before{content:"";position:absolute;inset:7px;background:var(--accent);box-shadow:0 0 12px var(--accent)}
@@ -569,6 +644,7 @@ h1 em{white-space:nowrap;font-style:${t.italicAccent ? "italic" : "normal"};${ac
 .c2{bottom:clamp(64px,10vh,110px);right:clamp(20px,5.5vw,96px)}
 ${buttonCss(t)}
 ${LAYOUT_CSS[l.layout]}
+${placeCss(l)}
 @media (max-width:760px){
 .page{padding:18px 20px}
 .nav .pill:not(:last-child){display:none}
@@ -584,7 +660,7 @@ h1{font-size:calc(var(--hs) * clamp(38px,11vw,64px))!important;line-height:1.02!
 }
 
 /** The page: `background` is the dithered canvas snippet (see buildEmbed, placement "page"). */
-export function buildLanding(l: Landing, background: string, palette: string[] = []): string {
+export function buildLanding(l: Landing, background: string, palette: string[] = [], opts: { editor?: boolean } = {}): string {
   const content = l.html.trim() ? l.html : contentHtml(l);
   return `<!doctype html>
 <html lang="en">
@@ -607,6 +683,7 @@ ${fxOn(l) ? '<canvas class="fx" aria-hidden="true"></canvas>' : ""}
 ${content}
 </div>
 ${fxOn(l) ? `<script>${fxScript(l, palette)}</script>` : ""}
+${opts.editor && !l.html.trim() ? `<style>${EDITOR_CSS}</style><script>${EDITOR_RUNTIME}</script>` : ""}
 </body>
 </html>
 `;
@@ -714,7 +791,7 @@ export type LandingPreset = {
   /** A background preset id (see PRESETS). */
   background: string;
   fromPalette?: boolean;
-  style: Pick<LandingPatch, "layout" | "fonts" | "tokens" | "corners">;
+  style: Pick<LandingPatch, "layout" | "fonts" | "tokens" | "corners" | "hidden" | "place">;
 };
 
 export const LANDING_PRESETS: LandingPreset[] = [
@@ -723,6 +800,7 @@ export const LANDING_PRESETS: LandingPreset[] = [
     name: "Mission Control",
     background: "planet-rise",
     style: {
+      hidden: ["eyebrow", "corner1", "corner2"],
       layout: "left",
       fonts: { display: "Space Grotesk", body: "Inter", mono: "JetBrains Mono" },
       tokens: {
@@ -850,6 +928,7 @@ export const LANDING_PRESETS: LandingPreset[] = [
     background: "deep-sea",
     fromPalette: true,
     style: {
+      hidden: ["eyebrow", "nav", "corner1", "corner2"],
       layout: "center",
       fonts: { display: "Instrument Serif", body: "Inter", mono: "IBM Plex Mono" },
       tokens: {
@@ -910,6 +989,85 @@ export const LANDING_PRESETS: LandingPreset[] = [
       },
     },
   },
+  {
+    id: "minimal",
+    name: "Minimal",
+    background: "ink-planet",
+    style: {
+      layout: "center",
+      hidden: ["eyebrow", "nav", "note", "socials", "footer", "corner1", "corner2"],
+      fonts: { display: "Geist", body: "Geist", mono: "Geist Mono" },
+      tokens: {
+        fg: "#ffffff",
+        muted: "#b5b5b5",
+        accent: "#ffffff",
+        accentFg: "#000000",
+        ink: "#000000",
+        shade: "vignette",
+        shadeStrength: 0.9,
+        radius: 40,
+        buttonStyle: "solid",
+        headlineScale: 1.1,
+        headlineWeight: 600,
+        tracking: -0.055,
+        accentStyle: "outline",
+        pointer: "none",
+        sky: false,
+      },
+    },
+  },
+  {
+    id: "coordinates",
+    name: "Coordinates",
+    background: "spiral-galaxy",
+    style: {
+      layout: "bottom",
+      corners: ["+ 41.9028° N, 12.4964° E", "T-minus 30 days ↗"],
+      place: { eyebrow: { x: 0, y: 0.12, ax: 0, ay: 0 }, note: { x: 1, y: 0.12, ax: 1, ay: 0 } },
+      hidden: ["nav"],
+      fonts: { display: "Space Grotesk", body: "Inter", mono: "IBM Plex Mono" },
+      tokens: {
+        fg: "#f7f3ee",
+        muted: "#b9b4c4",
+        accent: "#f271de",
+        accentFg: "#12071a",
+        ink: "#050507",
+        shade: "bottom",
+        shadeStrength: 0.85,
+        radius: 2,
+        buttonStyle: "outline",
+        headlineScale: 1,
+        headlineWeight: 500,
+        tracking: -0.05,
+        pointer: "footer",
+        sky: true,
+      },
+    },
+  },
+  {
+    id: "billboard",
+    name: "Billboard",
+    background: "lava-lamp",
+    fromPalette: true,
+    style: {
+      layout: "stack",
+      hidden: ["sub", "eyebrow", "corner1", "corner2"],
+      place: { note: { x: 1, y: 0.82, ax: 1, ay: 1 } },
+      fonts: { display: "Syne", body: "Inter", mono: "Space Mono" },
+      tokens: {
+        shade: "bottom",
+        shadeStrength: 0.8,
+        radius: 0,
+        buttonStyle: "solid",
+        headlineScale: 0.95,
+        headlineWeight: 800,
+        tracking: -0.04,
+        uppercase: true,
+        pointer: "none",
+        sky: false,
+      },
+    },
+  },
 ];
 
 /** `preset`'s look over `current`'s copy. `palette` is the preset background's. */
@@ -920,7 +1078,219 @@ export function applyLandingPreset(current: Landing, preset: LandingPreset, pale
     fonts: { ...LANDING_DEFAULTS.fonts, ...preset.style.fonts },
     tokens,
     corners: preset.style.corners ?? current.corners,
+    hidden: preset.style.hidden ?? [],
+    place: preset.style.place ?? {},
     css: "",
     html: "",
   });
+}
+
+// ---- in-preview editing ----
+
+/* Only in the app's preview, never in an export. The page tells the app what
+   the person did, through postMessage: the app owns the recipe and rebuilds.
+     { dither: "move", id, place }   a part dragged to a new spot
+     { dither: "text", key, value }  text edited in place (key: field, or cta:i / nav:i)
+     { dither: "remove", id }        a part deleted (or an item: cta:i, nav:i, social:i) */
+
+export type EditorMessage =
+  | { dither: "move"; id: ComponentId; place: Place }
+  | { dither: "text"; key: string; value: string }
+  | { dither: "remove"; id: string };
+
+const EDITOR_CSS = `[data-c]{cursor:grab}
+[data-c].hov{outline:1px dashed color-mix(in srgb,var(--accent) 80%,transparent);outline-offset:6px}
+[data-c].drag{cursor:grabbing;outline-style:solid;opacity:.9}
+[data-edit][contenteditable]{cursor:text;outline:1px solid var(--accent);outline-offset:4px;animation:none!important;width:auto!important;overflow:visible!important}
+.ed-bar{position:fixed;z-index:99;display:none;gap:2px;padding:2px;border-radius:6px;background:#0b0b0d;box-shadow:0 4px 16px #0008;font:500 11px/1 ui-monospace,Menlo,monospace}
+.ed-bar button{all:unset;padding:5px 7px;border-radius:4px;color:#e8e8ec;cursor:pointer}
+.ed-bar button:hover{background:#2a2a30}
+.ed-bar span{padding:5px 7px;color:#8c8c94}`;
+
+const EDITOR_RUNTIME = `(function(){
+var page=document.querySelector(".page"),bar=document.createElement("div"),hov=null,item=null,drag=null,editing=null;
+bar.className="ed-bar";bar.innerHTML='<span></span><button data-a="del" title="Delete">✕</button>';document.body.append(bar);
+function send(m){parent.postMessage(m,"*")}
+function box(){var r=page.getBoundingClientRect(),cs=getComputedStyle(page),px=parseFloat(cs.paddingLeft),py=parseFloat(cs.paddingTop);return{l:r.left+px,t:r.top+py,w:r.width-2*px,h:r.height-2*py}}
+function showBar(){if(!hov||drag||editing){bar.style.display="none";return}var r=(item||hov).getBoundingClientRect();bar.style.display="flex";bar.firstChild.textContent=item?item.dataset.item.split(":")[0]:hov.dataset.c;
+bar.style.left=Math.max(4,Math.min(innerWidth-120,r.left))+"px";bar.style.top=Math.max(4,r.top-34)+"px"}
+addEventListener("pointerover",function(e){if(drag||editing)return;var c=e.target.closest&&e.target.closest("[data-c]");if(e.target.closest&&e.target.closest(".ed-bar"))return;
+if(hov&&hov!==c)hov.classList.remove("hov");hov=c;item=e.target.closest&&e.target.closest("[data-item]");if(hov)hov.classList.add("hov");showBar()});
+bar.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||!hov)return;send({dither:"remove",id:item?item.dataset.item:hov.dataset.c});bar.style.display="none"});
+addEventListener("click",function(e){if(e.target.closest("a"))e.preventDefault()},true);
+addEventListener("pointerdown",function(e){if(editing||e.button!==0||e.target.closest(".ed-bar"))return;var c=e.target.closest("[data-c]");if(!c)return;
+var r=c.getBoundingClientRect();drag={el:c,x0:e.clientX,y0:e.clientY,r:r,moved:false};e.preventDefault()});
+addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
+if(!drag.moved&&Math.abs(dx)+Math.abs(dy)<4)return;if(!drag.moved){drag.moved=true;drag.el.classList.add("drag");drag.base=drag.el.style.translate||"";showBar()}
+drag.el.style.translate=dx+"px "+dy+"px"});
+addEventListener("pointerup",function(e){if(!drag)return;var d=drag;drag=null;d.el.classList.remove("drag");if(!d.moved)return;
+var b=box(),r=d.el.getBoundingClientRect(),id=d.el.dataset.c,wide=id==="headline"||id==="sub"||id==="eyebrow"||id==="wordmark";
+var place={x:+((r.left-b.l)/b.w).toFixed(4),y:+((r.top-b.t)/b.h).toFixed(4),ax:0,ay:0};if(wide)place.w=+Math.max(.1,Math.min(r.width/b.w,1-place.x)).toFixed(4);
+send({dither:"move",id:id,place:place})});
+function serial(el){var out="";el.childNodes.forEach(function(n){if(n.nodeType===3)out+=n.textContent;else if(n.nodeName==="BR")out+="\\n";
+else if(n.nodeName==="EM")out+="*"+serial(n)+"*";else if(n.nodeName==="DIV"||n.nodeName==="P")out+=(out?"\\n":"")+serial(n);else out+=serial(n)});return out}
+addEventListener("dblclick",function(e){var t=e.target.closest("[data-edit]");if(!t)return;e.preventDefault();editing=t;t.dataset.before=t.innerHTML;t.contentEditable="true";t.focus();
+var sel=getSelection(),rg=document.createRange();rg.selectNodeContents(t);sel.removeAllRanges();sel.addRange(rg);bar.style.display="none"});
+addEventListener("keydown",function(e){if(!editing)return;if(e.key==="Escape"){editing.innerHTML=editing.dataset.before;editing.blur()}
+else if(e.key==="Enter"&&!(editing.dataset.edit==="headline"&&e.shiftKey)){e.preventDefault();editing.blur()}},true);
+addEventListener("focusout",function(e){if(!editing||e.target!==editing)return;var t=editing;editing=null;t.removeAttribute("contenteditable");
+var v=t.dataset.edit==="headline"?serial(t):t.textContent;if(t.innerHTML!==t.dataset.before)send({dither:"text",key:t.dataset.edit,value:v.replace(/\\u00a0/g," ").trim()})});
+})();`;
+
+const TEXT_FIELDS = ["headline", "sub", "eyebrow", "note", "footer", "brand"] as const;
+
+/** A preview edit applied to the recipe. Unknown or malformed edits change nothing. */
+export function applyEdit(l: Landing, m: EditorMessage): Landing {
+  if (m.dither === "move") return isComponent(m.id) ? patchLanding(l, { place: { ...l.place, [m.id]: m.place } }) : l;
+  if (m.dither === "text") {
+    const value = String(m.value);
+    if ((TEXT_FIELDS as readonly string[]).includes(m.key)) {
+      const key = m.key as (typeof TEXT_FIELDS)[number];
+      return patchLanding(l, { [key]: value, ...(key === "brand" && l.title === l.brand ? { title: value } : {}) });
+    }
+    if (m.key === "corner1") return patchLanding(l, { corners: [value, l.corners[1]] });
+    if (m.key === "corner2") return patchLanding(l, { corners: [l.corners[0], value] });
+    const [list, at] = m.key.split(":");
+    const i = Number(at);
+    if (list === "cta" && l.ctas[i]) return patchLanding(l, { ctas: l.ctas.map((c, j) => (j === i ? { ...c, label: value } : c)) });
+    if (list === "nav" && l.nav[i]) return patchLanding(l, { nav: l.nav.map((n, j) => (j === i ? { ...n, label: value } : n)) });
+    return l;
+  }
+  if (m.dither === "remove") {
+    const [list, at] = m.id.split(":");
+    const i = Number(at);
+    if (list === "cta") return patchLanding(l, { ctas: l.ctas.filter((_, j) => j !== i) });
+    if (list === "nav") return patchLanding(l, { nav: l.nav.filter((_, j) => j !== i) });
+    if (list === "social") return patchLanding(l, { socials: l.socials.filter((_, j) => j !== i) });
+    return isComponent(m.id) ? patchLanding(l, { hidden: [...l.hidden, m.id] }) : l;
+  }
+  return l;
+}
+
+export function isEditorMessage(v: unknown): v is EditorMessage {
+  if (!v || typeof v !== "object") return false;
+  const m = v as Record<string, unknown>;
+  if (m.dither === "move") return typeof m.id === "string" && typeof m.place === "object" && m.place !== null;
+  if (m.dither === "text") return typeof m.key === "string" && typeof m.value === "string";
+  if (m.dither === "remove") return typeof m.id === "string";
+  return false;
+}
+
+// ---- randomize ----
+
+/* Type pairings that hold together, with the weight the display face wants
+   and how it likes to be set. */
+const PAIRINGS: { display: string; body: string; mono: string; weight: number; tracking: number; caps?: boolean; serif?: boolean; scale?: number }[] = [
+  { display: "Space Grotesk", body: "Inter", mono: "JetBrains Mono", weight: 500, tracking: -0.05 },
+  { display: "Sora", body: "Instrument Sans", mono: "JetBrains Mono", weight: 700, tracking: -0.045 },
+  { display: "Syne", body: "Inter", mono: "Space Mono", weight: 700, tracking: -0.03, caps: true },
+  { display: "Unbounded", body: "Inter", mono: "JetBrains Mono", weight: 600, tracking: -0.04, scale: 0.85 },
+  { display: "Archivo Black", body: "Inter", mono: "Space Mono", weight: 400, tracking: -0.02, caps: true, scale: 0.9 },
+  { display: "Instrument Serif", body: "Inter", mono: "IBM Plex Mono", weight: 400, tracking: -0.02, serif: true, scale: 1.2 },
+  { display: "DM Serif Display", body: "Inter", mono: "IBM Plex Mono", weight: 400, tracking: -0.02, serif: true, scale: 1.05 },
+  { display: "Fraunces", body: "Inter", mono: "JetBrains Mono", weight: 600, tracking: -0.04, serif: true },
+  { display: "Bricolage Grotesque", body: "Inter", mono: "Geist Mono", weight: 700, tracking: -0.05 },
+  { display: "Geist", body: "Geist", mono: "Geist Mono", weight: 600, tracking: -0.05 },
+  { display: "JetBrains Mono", body: "JetBrains Mono", mono: "JetBrains Mono", weight: 700, tracking: -0.06, scale: 0.8 },
+  { display: "Press Start 2P", body: "Space Mono", mono: "VT323", weight: 400, tracking: 0, caps: true, scale: 0.55 },
+  { display: "Pixelify Sans", body: "Space Mono", mono: "Silkscreen", weight: 600, tracking: -0.02, scale: 0.95 },
+];
+
+/* Spots the layouts leave free, for small parts pulled out of the flow. */
+const SLOTS: Record<string, Place> = {
+  rightTop: { x: 1, y: 0.1, ax: 1, ay: 0 },
+  rightMid: { x: 1, y: 0.48, ax: 1, ay: 0.5 },
+  rightLow: { x: 1, y: 0.82, ax: 1, ay: 1 },
+  leftTop: { x: 0, y: 0.12, ax: 0, ay: 0 },
+  centerTop: { x: 0.5, y: 0.1, ax: 0.5, ay: 0 },
+};
+const FREE_SLOTS: Record<LayoutId, string[]> = {
+  left: ["rightTop", "rightMid", "rightLow"],
+  center: ["rightTop", "leftTop"],
+  bottom: ["rightTop", "rightMid", "centerTop"],
+  split: ["rightTop", "leftTop", "centerTop"],
+  stack: ["rightLow"],
+  poster: ["rightTop", "rightMid"],
+};
+const SHADE_FOR: Record<LayoutId, ShadeId[]> = {
+  left: ["side", "side", "bottom"],
+  center: ["vignette", "full"],
+  bottom: ["bottom"],
+  split: ["bottom", "side"],
+  stack: ["bottom", "full"],
+  poster: ["bottom"],
+};
+
+/**
+ * A fresh composition over the same copy: layout, which parts show and where
+ * the small ones sit, type, buttons, effects, and colours from the background.
+ * `backgrounds` are the preset ids to choose from, with their palettes.
+ */
+export function randomLanding(
+  current: Landing,
+  seed: number,
+  backgrounds: { id: string; palette: string[] }[],
+): { landing: Landing; background: string | null } {
+  const r = rng(seed);
+  const pick = <T>(xs: readonly T[]): T => xs[Math.floor(r() * xs.length)] as T;
+  const chance = (p: number): boolean => r() < p;
+
+  const bg = backgrounds.length ? pick(backgrounds) : null;
+  const layout = pick(LAYOUTS).id;
+  const type = pick(PAIRINGS);
+  const pixelType = type.display === "Press Start 2P" || type.display === "Pixelify Sans";
+  const buttonStyle: ButtonStyleId = pixelType ? "pixel" : pick(["solid", "solid", "outline", "glass", "pixel"] as const);
+  const wordmark: WordmarkId = chance(0.35) && layout !== "stack" ? pick(["scan", "dither", "pixel"] as const) : "none";
+
+  // Which parts show: the headline and the buttons always; the rest by taste.
+  const hidden: ComponentId[] = [];
+  if (chance(0.4)) hidden.push("eyebrow");
+  if (chance(0.3)) hidden.push("note");
+  if (chance(0.35)) hidden.push("nav");
+  if (chance(0.2)) hidden.push("socials");
+  if (chance(0.15)) hidden.push("sub");
+  if (chance(0.6)) hidden.push("corner1");
+  if (chance(0.7)) hidden.push("corner2");
+  if (wordmark !== "none" && chance(0.5)) hidden.push("footer");
+
+  // Pull one or two small parts into free spots.
+  const place: Partial<Record<ComponentId, Place>> = {};
+  const movable = (["note", "eyebrow", "socials"] as const).filter((c) => !hidden.includes(c));
+  const slots = [...FREE_SLOTS[layout]];
+  if (hidden.includes("nav")) slots.push("rightTop");
+  for (const c of movable) {
+    if (!slots.length || !chance(0.35)) continue;
+    const at = Math.floor(r() * slots.length);
+    const [slot] = slots.splice(at, 1);
+    if (slot && SLOTS[slot]) place[c] = SLOTS[slot];
+  }
+
+  const palette = bg?.palette ?? [];
+  const colours = palette.length ? tokensFromPalette(palette) : {};
+  const landing = patchLanding(current, {
+    layout,
+    hidden,
+    place,
+    css: "",
+    html: "",
+    fonts: { display: type.display, body: type.body, mono: type.mono },
+    tokens: {
+      ...LANDING_DEFAULTS.tokens,
+      ...colours,
+      shade: pick(SHADE_FOR[layout]),
+      shadeStrength: 0.7 + r() * 0.25,
+      radius: buttonStyle === "pixel" ? 0 : pick([0, 4, 8, 12, 24]),
+      buttonStyle,
+      headlineScale: (type.scale ?? 1) * (wordmark !== "none" ? 0.8 : 0.9 + r() * 0.25),
+      headlineWeight: type.weight,
+      tracking: type.tracking,
+      uppercase: Boolean(type.caps) && chance(0.6),
+      italicAccent: Boolean(type.serif) && chance(0.7),
+      accentStyle: pick(["color", "color", "outline", "gradient"] as const),
+      wordmark,
+      pointer: chance(0.6) ? "footer" : "none",
+      sky: chance(0.4),
+    },
+  });
+  return { landing, background: bg?.id ?? null };
 }

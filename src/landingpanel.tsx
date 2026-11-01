@@ -5,6 +5,7 @@ import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "./controls.
 import {
   ACCENTS,
   BUTTON_STYLES,
+  COMPONENTS,
   LANDING_PRESETS,
   type LandingPreset,
   WORDMARKS,
@@ -132,6 +133,40 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
             );
           })}
         </div>
+      </Section>
+
+      <Section title="Components" count={`${COMPONENTS.length - l.hidden.length} shown`}>
+        <p className="hint">In the preview: drag a part to move it, double-click text to edit it, ✕ to delete.</p>
+        <div className="comps">
+          {COMPONENTS.map((c) => {
+            const shown = !l.hidden.includes(c.id);
+            const placed = l.place[c.id] !== undefined;
+            return (
+              <div key={c.id} className="comp">
+                <Switch
+                  label={c.label}
+                  checked={shown}
+                  onChange={(on) => onChange({ hidden: on ? l.hidden.filter((h) => h !== c.id) : [...l.hidden, c.id] })}
+                />
+                {placed ? (
+                  <button
+                    type="button"
+                    className="go ghost sm"
+                    data-tip="Put it back in the layout"
+                    onClick={() => onChange({ place: Object.fromEntries(Object.entries(l.place).filter(([k]) => k !== c.id)) })}
+                  >
+                    Unpin
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+        {Object.keys(l.place).length ? (
+          <button type="button" className="go ghost sm" onClick={() => onChange({ place: {} })}>
+            Reset all positions
+          </button>
+        ) : null}
       </Section>
 
       <Section title="Page" count={LAYOUTS.find((x) => x.id === l.layout)?.label}>

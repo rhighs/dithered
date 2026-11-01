@@ -47,6 +47,8 @@ export type Request =
       reset?: boolean;
       /** A landing preset (see LANDING_PRESETS): sets the background and the look, keeps the copy; `patch` applies after. */
       preset?: string;
+      /** A new random composition (layout, parts, positions, type, background) over the copy, from this seed. */
+      randomize?: number;
       /** Take text, accent and shade colours from the background palette, before `patch`. */
       tokensFromPalette?: boolean;
     }

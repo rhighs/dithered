@@ -55,8 +55,13 @@ the pointer, pauses offscreen and respects reduced motion.
 One screen, no scroll: a hero over the dithered background, a few buttons,
 socials, done.
 
-- **Eight presets**, each a whole look (background, layout, type, colour,
-  effects). Your copy stays when you switch.
+- **Edit it in place.** In the preview, drag any part to move it,
+  double-click text to rewrite it, and use ✕ to delete a part. Hidden parts
+  keep their copy, so they can come back from the panel.
+- **Randomize** composes a new page: which parts show and where, layout, type
+  pairing, buttons, effects and a background. Your copy stays.
+- **Eleven presets**, each a whole look and arrangement (background, layout,
+  type, colour, effects).
 - **Six layouts**: left, center, bottom, split, stack, poster.
 - **Type and colour**: Google Fonts, tokens taken from the palette, solid,
   outline, glass or pixel buttons, outlined or gradient accent words.
@@ -87,7 +92,7 @@ read-only, full-window view of the agent's canvas.
 | `load_image` | Dither a photo or logo |
 | `render_image`, `render_video` | PNG preview or file, looping MP4/WebM |
 | `export_html` | The live snippet |
-| `set_landing`, `get_landing` | Design the landing page, presets included |
+| `set_landing`, `get_landing` | Design the landing page: presets, random compositions, hidden and pinned parts |
 | `render_landing` | Screenshot it at desktop and phone size (needs Chrome) |
 | `export_landing` | One HTML file |
 

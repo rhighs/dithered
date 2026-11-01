@@ -1644,3 +1644,17 @@ kbd {
   color: var(--ca-fg-3);
   font-size: var(--ca-fs-2xs);
 }
+
+.comps {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: var(--ca-space-1);
+}
+
+.comp {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ca-space-2);
+  min-height: 28px;
+}

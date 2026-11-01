@@ -44,8 +44,11 @@ import {
   type Landing,
   type LandingPatch,
   type LandingPreset,
+  applyEdit,
   applyLandingPreset,
   buildLanding,
+  isEditorMessage,
+  randomLanding,
   patchLanding,
   tokensFromPalette,
 } from "./landing.ts";
@@ -366,18 +369,47 @@ export function App(): ReactElement {
     [outputSize, image],
   );
 
-  /** The landing page as one HTML file, over the background tab's design. */
+  /** The landing page as one HTML file, over the background tab's design. `editor` adds in-preview editing. */
   const landingFor = useCallback(
-    async (l: Landing, d: Design): Promise<string> => {
+    async (l: Landing, d: Design, editor = false): Promise<string> => {
       // The art only follows the pointer when the page asks for it there.
       const bg: Params = l.tokens.pointer === "background" ? d.background : { ...d.background, interact: "none" };
       const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
-      return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img }), bg.palette);
+      return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img }), bg.palette, { editor });
     },
     [image],
   );
 
   const changeLanding = useCallback((patch: LandingPatch) => setLanding((l) => patchLanding(l, patch)), []);
+
+  // Edits made in the preview itself: drags, text typed in place, deletions.
+  // The sandboxed preview has an opaque origin, so trust is the message's shape.
+  useEffect(() => {
+    if (!landingOn) return;
+    const onMessage = (e: MessageEvent): void => {
+      if (e.origin !== "null" || !isEditorMessage(e.data)) return;
+      const edit = e.data;
+      setLanding((l) => applyEdit(l, edit));
+    };
+    addEventListener("message", onMessage);
+    return () => removeEventListener("message", onMessage);
+  }, [landingOn]);
+
+  /** A new landing composition over the same copy, on a random background preset. */
+  const shuffleLanding = useCallback(
+    (seed = Math.floor(Math.random() * 2 ** 31)): Design => {
+      const d = latest.current;
+      const backgrounds = PRESETS.map((p) => ({ id: p.id, palette: applyPreset(p).palette }));
+      const { landing: l, background } = randomLanding(latestLanding.current, seed, backgrounds);
+      const bgPreset = PRESETS.find((p) => p.id === background);
+      const next: Design = { ...d, mode: "background", background: bgPreset ? applyPreset(bgPreset) : d.background };
+      commit(next);
+      latestLanding.current = l;
+      setLanding(l);
+      return next;
+    },
+    [commit],
+  );
 
   /** A landing preset: its background goes to the background tab, its look over the current copy. */
   const landingPreset = useCallback(
@@ -408,7 +440,8 @@ export function App(): ReactElement {
     if (!landingOn && !watching) return;
     let live = true;
     const id = window.setTimeout(() => {
-      void landingFor(landing, design).then((html) => {
+      // The agent view is read-only; the tab's preview can be edited in place.
+      void landingFor(landing, design, !watching).then((html) => {
         if (live) setLandingHtml(html);
       });
     }, 150);
@@ -536,6 +569,7 @@ export function App(): ReactElement {
             if (req.reset) latestLanding.current = LANDING_DEFAULTS;
             base = landingPreset(preset);
           }
+          if (req.randomize !== undefined) base = shuffleLanding(req.randomize);
           let next = req.reset && !req.preset ? LANDING_DEFAULTS : latestLanding.current;
           if (req.tokensFromPalette) next = patchLanding(next, { tokens: tokensFromPalette(base.background.palette) });
           if (req.patch) next = patchLanding(next, req.patch);
@@ -543,7 +577,7 @@ export function App(): ReactElement {
           setLanding(next);
           setLandingOn(true);
           if (base.mode !== "background") commit({ ...base, mode: "background" });
-          job.detail([req.preset ? `preset ${req.preset}` : "", landingChanges(before, next)].filter(Boolean).join(" · "));
+          job.detail([req.preset ? `preset ${req.preset}` : "", req.randomize !== undefined ? `random seed ${req.randomize}` : "", landingChanges(before, next)].filter(Boolean).join(" · "));
           const html = await landingFor(next, base);
           return { landing: next, html, background: { pattern: base.background.pattern, width: base.format.width, height: base.format.height } } satisfies LandingResult;
         }
@@ -580,7 +614,7 @@ export function App(): ReactElement {
         }
       }
     },
-    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset],
+    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset, shuffleLanding],
   );
 
   const bridge = useBridge(handle, describe);
@@ -640,7 +674,10 @@ export function App(): ReactElement {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "r") shuffle();
+      if (e.key === "r") {
+        if (landingOn) shuffleLanding();
+        else shuffle();
+      }
       else if (e.key === "s") void savePng();
       else if (e.key === "v" && progress === null) void saveVideo();
       else if (e.key === "1") showTab("avatar");
@@ -661,7 +698,7 @@ export function App(): ReactElement {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shuffle, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+  }, [shuffle, shuffleLanding, landingOn, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
 
   // Each pattern tile previews with the current look, so picking one is what-you-see.
   const tiles = useMemo(
@@ -752,7 +789,12 @@ export function App(): ReactElement {
               ]}
             />
           </div>
-          <button type="button" className="go" onClick={shuffle} data-tip="Randomize (R)">
+          <button
+            type="button"
+            className="go"
+            onClick={() => (landingOn ? shuffleLanding() : shuffle())}
+            data-tip={landingOn ? "New page composition (R)" : "Randomize (R)"}
+          >
             <Ic name="dice" /> Randomize
           </button>
           <button type="button" className="go ghost icon" onClick={undo} disabled={history.length === 0} data-tip="Undo (⌘Z)" aria-label="Undo">
