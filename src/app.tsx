@@ -1648,7 +1648,7 @@ export function App(): ReactElement {
             <i />
             <i />
           </span>
-          <span className="t">Superdither</span>
+          <span className="t">Dithered</span>
           <span className="p">{PATTERNS.length} patterns</span>
         </header>
         <div className="scroll">

@@ -96,7 +96,7 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
   };
   // Escaping "<" keeps "</script>" and "<!--" inside the shader from ending the tag early.
   const json = JSON.stringify(data).replace(/</g, "\\u003c");
-  const label = `Superdither · ${params.pattern} · seed ${params.seed}`;
+  const label = `Dithered · ${params.pattern} · seed ${params.seed}`;
   const style = STYLES[options.placement](options.width, options.height);
   return `<!-- ${label}${options.placement === "fill" ? " · the parent needs position: relative" : ""} -->
 <canvas aria-hidden="true" style="${style}"></canvas>
