@@ -3,13 +3,14 @@ import { AgentView } from "./agentview.tsx";
 import { type Activity, type BridgeStatus, type Job, blobToBase64, useBridge } from "./bridge.ts";
 import { Ic, type IconName, Segmented } from "./controls.tsx";
 import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
-import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, paletteFromImage } from "./image.ts";
+import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
 import {
   AdvancedPanel,
   AspectGlyph,
   EmbedPanel,
   FormatPanel,
   ImagePanel,
+  LogoPanel,
   InteractionPanel,
   ParamsPanel,
   PresetsPanel,
@@ -25,6 +26,7 @@ import {
   FORMATS,
   IMAGE_NEUTRAL,
   type InteractionId,
+  LOGO_KEYS,
   type Mode,
   PATTERNS,
   type Params,
@@ -36,7 +38,7 @@ import {
   rng,
   sanitize,
 } from "./params.ts";
-import type { DesignResult, HtmlResult, LandingResult, Request, Result } from "./protocol.ts";
+import type { DeckResult, DesignResult, HtmlResult, LandingResult, Request, Result } from "./protocol.ts";
 import { type Placement, buildEmbed, buildPage } from "./embed.ts";
 import {
   LANDING_DEFAULTS,
@@ -53,9 +55,52 @@ import {
   tokensFromPalette,
 } from "./landing.ts";
 import { LandingPanel } from "./landingpanel.tsx";
+import {
+  DECK_DEFAULTS,
+  DECK_H,
+  DECK_TEMPLATES,
+  DECK_THEMES,
+  DECK_W,
+  type Deck,
+  type DeckArt,
+  type DeckMode,
+  type DeckPatch,
+  type DeckTemplate,
+  type DeckTheme,
+  KIND_IDS,
+  type Slide,
+  type SlideKind,
+  kindOf,
+  type SlidePatch,
+  applyDeckEdit,
+  applyDeckTemplate,
+  applyDeckTheme,
+  buildDeck,
+  cleanSlide,
+  addExtras,
+  applyDeckOp,
+  type DeckOp,
+  type Extra,
+  isDeckEdit,
+  isDeckKey,
+  isDeckOp,
+  changeExtra,
+  cleanExtra,
+  mapDeckText,
+  embedUrl,
+  patchDeck,
+  patchSlide,
+  randomDeck,
+  starterSlide,
+  stillCount,
+} from "./deck.ts";
+import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
+import { DeckPanel } from "./deckpanel.tsx";
+import { getItem, setItem } from "./store.ts";
+import { DeckFrame, Filmstrip } from "./deckpreview.tsx";
 import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
 import { PRESETS, applyPreset } from "./presets.ts";
-import { NO_POINTER, Renderer, phaseAt, pointerIn, setSourceImage } from "./shader.ts";
+import { NO_POINTER, Renderer, phaseAt, pointerIn, setLogoImage, setSourceImage } from "./shader.ts";
 import { Thumb, fit } from "./thumb.tsx";
 import { type ThemePreference, useTheme } from "./theme.ts";
 
@@ -83,7 +128,8 @@ type AvatarSize = (typeof AVATAR_SIZES)[number];
 const VARIATIONS = 8;
 
 function initial(): Design {
-  return (location.hash.length > 1 && decode(location.hash)) || DEFAULT_DESIGN;
+  // A link wins; a plain visit picks up where the last one left off, so a deck comes back over its own art.
+  return (location.hash.length > 1 && decode(location.hash)) || decode(localStorage.getItem(DESIGN_KEY) ?? "") || DEFAULT_DESIGN;
 }
 
 function isTyping(target: EventTarget | null): boolean {
@@ -102,6 +148,25 @@ function savedLanding(): Landing {
   return LANDING_DEFAULTS;
 }
 
+const DECK_KEY = "dither.deck";
+const DESIGN_KEY = "dither.design";
+const LOGO_KEY = "dither.logo";
+
+function savedDeck(): Deck {
+  try {
+    const raw = localStorage.getItem(DECK_KEY);
+    if (raw) return patchDeck(DECK_DEFAULTS, JSON.parse(raw));
+  } catch {
+    // A broken save falls back to the defaults.
+  }
+  return DECK_DEFAULTS;
+}
+
+/** A slug for file names: "Orbital Labs" → "orbital-labs". */
+const slug = (s: string, fallback: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
+
+const blobUrl = async (blob: Blob): Promise<string> => `data:${blob.type};base64,${await blobToBase64(blob)}`;
+
 function shareUrl(design: Design): string {
   return `${location.origin}${location.pathname}#${encode(design)}`;
 }
@@ -115,6 +180,7 @@ export function App(): ReactElement {
   const [progress, setProgress] = useState<number | null>(null);
   const [variationSeed, setVariationSeed] = useState(1);
   const [toast, setToast] = useState<string | null>(null);
+  const [menu, setMenu] = useState<MenuAt | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useState({ width: 640, height: 480 });
   const [image, setImage] = useState<LoadedImage | null>(null);
@@ -122,6 +188,10 @@ export function App(): ReactElement {
   const [imageVersion, setImageVersion] = useState(0);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  // A logo dithered into the design, kept across visits.
+  const [logo, setLogo] = useState<LoadedImage | null>(null);
+  const logoPicker = useRef<HTMLInputElement>(null);
+  const logoZone = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<Record<Mode, Placement>>({ avatar: "inline", background: "page" });
   // Pointer over the preview: target (t*) and eased position, in frame units.
   const pointer = useRef({ x: 0, y: 0, on: 0, tx: 0, ty: 0, ton: 0 });
@@ -136,6 +206,33 @@ export function App(): ReactElement {
   const [device, setDevice] = useState<DeviceId>("desktop");
   const latestLanding = useRef(landing);
   latestLanding.current = landing;
+  // The fourth tab: a pitch deck over the background design.
+  const [deckOn, setDeckOn] = useState(false);
+  const [deck, setDeck] = useState<Deck>(savedDeck);
+  // The saved deck comes back from IndexedDB a beat after start; nothing is saved over it until then.
+  const deckLoaded = useRef(false);
+  useEffect(() => {
+    getItem<unknown>(DECK_KEY)
+      .then((raw) => {
+        if (raw && typeof raw === "object") {
+          const dk = patchDeck(DECK_DEFAULTS, raw as DeckPatch);
+          latestDeck.current = dk;
+          setDeck(dk);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        deckLoaded.current = true;
+      });
+  }, []);
+  const [deckHistory, setDeckHistory] = useState<Deck[]>([]);
+  const [slideAt, setSlideAt] = useState(0);
+  const [deckHtml, setDeckHtml] = useState("");
+  const [thumbs, setThumbs] = useState<string[]>([]);
+  const latestDeck = useRef(deck);
+  latestDeck.current = deck;
+  const latestSlide = useRef(slideAt);
+  latestSlide.current = slideAt;
   // Watching the agent: its canvas alone, full window, read-only.
   const [watching, setWatching] = useState(false);
   const stopWatching = useCallback(() => setWatching(false), []);
@@ -157,31 +254,65 @@ export function App(): ReactElement {
   latest.current = design;
 
   /** Replace the whole design, remembering the old one for undo. */
+  // Redo: what undo stepped back from. Any new change clears it.
+  const [future, setFuture] = useState<Design[]>([]);
+  // A slider drag or a burst of typing is one undo step, not one per tick.
+  const lastSet = useRef(0);
   const commit = useCallback((next: Design) => {
     const prev = latest.current;
     latest.current = next;
     setHistory((h) => [...h.slice(-49), prev]);
+    setFuture([]);
+    lastSet.current = 0;
     setDesign(next);
   }, []);
 
   const set = useCallback(<K extends keyof Params>(key: K, value: Params[K]) => {
-    setDesign((d) => ({ ...d, [d.mode]: { ...d[d.mode], [key]: value } }));
+    const prev = latest.current;
+    const now = performance.now();
+    if (now - lastSet.current > 700) {
+      setHistory((h) => [...h.slice(-49), prev]);
+      setFuture([]);
+    }
+    lastSet.current = now;
+    const next = { ...prev, [prev.mode]: { ...prev[prev.mode], [key]: value } };
+    latest.current = next;
+    setDesign(next);
   }, []);
 
   const setMode = useCallback((next: Mode) => setDesign((d) => ({ ...d, mode: next })), []);
 
+  // The bridge reads history when a request lands, not when its handler was made.
+  const historyRef = useRef(history);
+  historyRef.current = history;
   const undo = useCallback(() => {
     const prev = history.at(-1);
     if (!prev) return;
+    setFuture((f) => [...f.slice(-49), latest.current]);
+    latest.current = prev;
+    lastSet.current = 0;
     setDesign(prev);
     setHistory((h) => h.slice(0, -1));
   }, [history]);
+  const redo = useCallback(() => {
+    const next = future.at(-1);
+    if (!next) return;
+    setHistory((h) => [...h.slice(-49), latest.current]);
+    latest.current = next;
+    lastSet.current = 0;
+    setDesign(next);
+    setFuture((f) => f.slice(0, -1));
+  }, [future]);
 
   const shuffle = useCallback(() => {
     const d = latest.current;
     const p = d[d.mode];
     // With an image in play, randomize restyles it rather than replacing it.
-    const keep: Partial<Params> = p.pattern === "image" ? { pattern: "image", fit: p.fit } : {};
+    const keep: Partial<Params> = {
+      ...(p.pattern === "image" ? { pattern: "image", fit: p.fit } : {}),
+      // The logo stays where it was put; only the art around it changes.
+      ...Object.fromEntries(LOGO_KEYS.map((k) => [k, p[k]])),
+    };
     commit({ ...d, [d.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, d.mode) });
     setVariationSeed((s) => s + 1);
   }, [commit]);
@@ -209,6 +340,52 @@ export function App(): ReactElement {
   );
 
   const clearImage = useCallback(() => setImage(null), []);
+
+  /** The logo for an embed, when the design shows it. */
+  const logoUrl = useCallback(async (p: Params): Promise<string | null> => (p.logo && logo ? imageDataUrl(logo.bitmap, 512) : null), [logo]);
+
+  /** Make `blob` the logo, and show it on the tab in hand. */
+  const acceptLogo = useCallback(
+    async (blob: Blob, name: string): Promise<void> => {
+      const loaded = await logoFromImage(await loadImage(blob, name));
+      // Straight to the renderers too, so a render asked for right after has it.
+      setLogoImage(loaded.bitmap);
+      setLogo(loaded);
+      const d = latest.current;
+      commit({ ...d, [d.mode]: { ...d[d.mode], logo: true } });
+      try {
+        localStorage.setItem(LOGO_KEY, JSON.stringify({ name, url: await imageDataUrl(loaded.bitmap, 512) }));
+      } catch {
+        // Too big to keep; it still works for this visit.
+      }
+    },
+    [commit],
+  );
+  const clearLogo = useCallback(() => {
+    setLogo(null);
+    localStorage.removeItem(LOGO_KEY);
+  }, []);
+  // The saved logo, back on load.
+  useEffect(() => {
+    let raw: { name?: unknown; url?: unknown } | null = null;
+    try {
+      raw = JSON.parse(localStorage.getItem(LOGO_KEY) ?? "null");
+    } catch {}
+    if (!raw || typeof raw.url !== "string") return;
+    const name = typeof raw.name === "string" ? raw.name : "logo";
+    void fetch(raw.url)
+      .then((r) => r.blob())
+      .then((b) => loadImage(b, name))
+      .then(setLogo, () => localStorage.removeItem(LOGO_KEY));
+  }, []);
+  // Into the renderers from an effect, like the image, so hot reloads refill it.
+  const shownLogo = useRef<LoadedImage | null>(null);
+  useEffect(() => {
+    setLogoImage(logo?.bitmap ?? null);
+    setImageVersion((v) => v + 1);
+    if (shownLogo.current && shownLogo.current !== logo) shownLogo.current.bitmap.close();
+    shownLogo.current = logo;
+  }, [logo]);
 
   // Hand the image to the renderers from an effect, not where it is set: hot
   // reloading shader.ts empties its module state, and this re-runs on every
@@ -259,7 +436,7 @@ export function App(): ReactElement {
   // recipe, the clock (when time-driven), the eased pointer, or the wheel scrub.
   useEffect(() => {
     const canvas = stage.current;
-    if (!canvas || landingOn) return;
+    if (!canvas || landingOn || deckOn) return;
     try {
       renderer.current ??= new Renderer(canvas);
     } catch (e) {
@@ -292,7 +469,7 @@ export function App(): ReactElement {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [params, view.width, view.height, imageVersion, landingOn]);
+  }, [params, view.width, view.height, imageVersion, landingOn, deckOn]);
 
   const toggleAnimate = useCallback(() => {
     const p = latest.current[latest.current.mode];
@@ -326,7 +503,11 @@ export function App(): ReactElement {
 
   // Keep the design in the URL, so a reload or a shared link lands on the same thing.
   useEffect(() => {
-    const id = window.setTimeout(() => window.history.replaceState(null, "", `#${encode(design)}`), 200);
+    const id = window.setTimeout(() => {
+      const hash = encode(design);
+      window.history.replaceState(null, "", `#${hash}`);
+      localStorage.setItem(DESIGN_KEY, hash);
+    }, 200);
     return () => window.clearTimeout(id);
   }, [design]);
 
@@ -364,9 +545,9 @@ export function App(): ReactElement {
       const p = d[d.mode];
       const { width, height } = outputSize(d);
       const img = p.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
-      return { html: buildEmbed(p, { placement: where, width, height, image: img }), placement: where, width, height };
+      return { html: buildEmbed(p, { placement: where, width, height, image: img, logo: await logoUrl(p) }), placement: where, width, height };
     },
-    [outputSize, image],
+    [outputSize, image, logoUrl],
   );
 
   /** The landing page as one HTML file, over the background tab's design. `editor` adds in-preview editing. */
@@ -375,9 +556,9 @@ export function App(): ReactElement {
       // The art only follows the pointer when the page asks for it there.
       const bg: Params = l.tokens.pointer === "background" ? d.background : { ...d.background, interact: "none" };
       const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
-      return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img }), bg.palette, { editor });
+      return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img, logo: await logoUrl(bg) }), bg.palette, { editor });
     },
-    [image],
+    [image, logoUrl],
   );
 
   const changeLanding = useCallback((patch: LandingPatch) => setLanding((l) => patchLanding(l, patch)), []);
@@ -471,11 +652,428 @@ export function App(): ReactElement {
     window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank", "noopener");
   }, [landingFor]);
 
-  /** Switch tabs; the landing tab works on the background design. */
+  // ---- deck ----
+
+  /* The art behind a deck: the background design as a live canvas, and as
+     stills at one pixel per cell, one per slide when the art drifts. Stills
+     are tiny (a few KB) and feed the PDF and the thumbnails. */
+  const stillCache = useRef<{ key: string; stills: Map<number, Promise<string>> }>({ key: "", stills: new Map() });
+  const deckArtFor = useCallback(
+    async (dk: Deck, d: Design): Promise<DeckArt> => {
+      // Slides are clicked through, so the art doesn't chase the pointer.
+      const bg: Params = { ...d.background, interact: "none" };
+      const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
+      const live = buildEmbed(bg, { placement: "fill", width: DECK_W, height: DECK_H, image: img, logo: await logoUrl(bg) });
+      // Kept per phase step, so adding a slide renders one still, not all of them;
+      // kept as promises, so the preview, the filmstrip and an agent share one render.
+      const key = `${encode(bg)}|${dk.tokens.drift}|${imageVersion}`;
+      if (stillCache.current.key !== key) stillCache.current = { key, stills: new Map() };
+      const cache = stillCache.current.stills;
+      const h = Math.max(8, bg.cells);
+      const w = Math.round((h * DECK_W) / DECK_H);
+      const stills = Array.from({ length: stillCount(dk) }, (_, k) => {
+        let src = cache.get(k);
+        if (!src) {
+          src = exclusive(() => renderPng(exportRenderer(), bg, w, h, bg.phase + k * dk.tokens.drift)).then(blobUrl);
+          src.catch(() => cache.delete(k));
+          cache.set(k, src);
+        }
+        return src;
+      });
+      return { live, stills: await Promise.all(stills), palette: bg.palette };
+    },
+    [image, imageVersion, logoUrl],
+  );
+
+  const deckFor = useCallback(
+    async (dk: Deck, d: Design, mode: DeckMode, only?: number): Promise<string> => buildDeck(dk, await deckArtFor(dk, d), { mode, only }),
+    [deckArtFor],
+  );
+
+  /** Replace the whole deck, remembering the old one for undo. */
+  const [deckFuture, setDeckFuture] = useState<Deck[]>([]);
+  const lastDeckEdit = useRef(0);
+  const commitDeck = useCallback((next: Deck) => {
+    const prev = latestDeck.current;
+    latestDeck.current = next;
+    setDeckHistory((h) => [...h.slice(-49), prev]);
+    setDeckFuture([]);
+    lastDeckEdit.current = 0;
+    setDeck(next);
+    setSlideAt((i) => Math.max(0, Math.min(next.slides.length - 1, i)));
+  }, []);
+
+  /** Panel edits: typing in a field is one undo step per pause, not per key. */
+  const editDeck = useCallback((f: (dk: Deck) => Deck) => {
+    const prev = latestDeck.current;
+    const now = performance.now();
+    if (now - lastDeckEdit.current > 700) {
+      setDeckHistory((h) => [...h.slice(-49), prev]);
+      setDeckFuture([]);
+    }
+    lastDeckEdit.current = now;
+    const next = f(prev);
+    latestDeck.current = next;
+    setDeck(next);
+  }, []);
+  const changeDeck = useCallback((patch: DeckPatch) => editDeck((dk) => patchDeck(dk, patch)), [editDeck]);
+  const changeSlide = useCallback(
+    (patch: SlidePatch) => editDeck((dk) => patchDeck(dk, { slides: dk.slides.map((s, i) => (i === latestSlide.current ? patchSlide(s, patch) : s)) })),
+    [editDeck],
+  );
+
+  const addSlide = useCallback(
+    (kind: SlideKind, at = latestDeck.current.slides.length) => {
+      const dk = latestDeck.current;
+      const slides = [...dk.slides];
+      slides.splice(at, 0, starterSlide(kind));
+      commitDeck(patchDeck(dk, { slides }));
+      setSlideAt(at);
+    },
+    [commitDeck],
+  );
+  const moveSlide = useCallback(
+    (dir: -1 | 1) => {
+      const dk = latestDeck.current;
+      const i = latestSlide.current;
+      const j = i + dir;
+      if (j < 0 || j >= dk.slides.length) return;
+      const slides = [...dk.slides];
+      const [s] = slides.splice(i, 1);
+      if (s) slides.splice(j, 0, s);
+      commitDeck(patchDeck(dk, { slides }));
+      setSlideAt(j);
+    },
+    [commitDeck],
+  );
+  const duplicateSlide = useCallback(() => {
+    const dk = latestDeck.current;
+    const i = latestSlide.current;
+    const s = dk.slides[i];
+    if (!s) return;
+    const slides = [...dk.slides];
+    slides.splice(i + 1, 0, cleanSlide({ ...s, id: "" }));
+    commitDeck(patchDeck(dk, { slides }));
+    setSlideAt(i + 1);
+  }, [commitDeck]);
+  const removeSlide = useCallback(() => {
+    const dk = latestDeck.current;
+    if (dk.slides.length <= 1) return;
+    commitDeck(patchDeck(dk, { slides: dk.slides.filter((_, j) => j !== latestSlide.current) }));
+  }, [commitDeck]);
+  /** A new kind for the slide in hand: its copy stays, the starter fills what the new kind needs and the old one lacked. */
+  const changeKind = useCallback(
+    (kind: SlideKind) => {
+      const dk = latestDeck.current;
+      const i = latestSlide.current;
+      const s = dk.slides[i];
+      if (!s || s.kind === kind) return;
+      const fresh = starterSlide(kind);
+      const next = cleanSlide({
+        ...fresh,
+        id: s.id,
+        art: s.art,
+        eyebrow: s.eyebrow,
+        headline: s.headline || fresh.headline,
+        body: s.body,
+        notes: s.notes || fresh.notes,
+        skip: s.skip,
+        items: s.items.length ? s.items : fresh.items,
+        list: s.list.length ? s.list : fresh.list,
+        image: s.image,
+      });
+      commitDeck(patchDeck(dk, { slides: dk.slides.map((x, j) => (j === i ? next : x)) }));
+    },
+    [commitDeck],
+  );
+
+  const deckTemplate = useCallback(
+    (t: DeckTemplate) => {
+      commitDeck(applyDeckTemplate(latestDeck.current, t));
+      setSlideAt(0);
+    },
+    [commitDeck],
+  );
+
+  /** A deck theme: its background goes to the background tab, its look over the current slides. */
+  const deckTheme = useCallback(
+    (theme: DeckTheme): Design => {
+      const d = latest.current;
+      const bgPreset = PRESETS.find((x) => x.id === theme.background);
+      const background = bgPreset ? applyPreset(bgPreset) : d.background;
+      const next: Design = { ...d, mode: "background", background };
+      commit(next);
+      commitDeck(applyDeckTheme(latestDeck.current, theme, background.palette));
+      return next;
+    },
+    [commit, commitDeck],
+  );
+
+  /** A new look for the deck over the same slides, on a random dark background preset. */
+  const shuffleDeck = useCallback(
+    (seed = Math.floor(Math.random() * 2 ** 31)): Design => {
+      const d = latest.current;
+      const backgrounds = PRESETS.map((p) => ({ id: p.id, palette: applyPreset(p).palette }));
+      const { deck: dk, background } = randomDeck(latestDeck.current, seed, backgrounds);
+      const bgPreset = PRESETS.find((p) => p.id === background);
+      const next: Design = { ...d, mode: "background", background: bgPreset ? applyPreset(bgPreset) : d.background };
+      commit(next);
+      commitDeck(dk);
+      return next;
+    },
+    [commit, commitDeck],
+  );
+
+  const deckTokensFromPalette = useCallback(() => changeDeck({ tokens: tokensFromPalette(latest.current.background.palette) }), [changeDeck]);
+
+  const deckHistoryRef = useRef(deckHistory);
+  deckHistoryRef.current = deckHistory;
+  const redoDeck = useCallback(() => {
+    const next = deckFuture.at(-1);
+    if (!next) return;
+    setDeckHistory((h) => [...h.slice(-49), latestDeck.current]);
+    latestDeck.current = next;
+    lastDeckEdit.current = 0;
+    setDeck(next);
+    setDeckFuture((f) => f.slice(0, -1));
+    setSlideAt((i) => Math.max(0, Math.min(next.slides.length - 1, i)));
+  }, [deckFuture]);
+  const undoDeck = useCallback(() => {
+    const prev = deckHistory.at(-1);
+    if (!prev) return;
+    setDeckFuture((f) => [...f.slice(-49), latestDeck.current]);
+    lastDeckEdit.current = 0;
+    latestDeck.current = prev;
+    setDeck(prev);
+    setDeckHistory((h) => h.slice(0, -1));
+    setSlideAt((i) => Math.max(0, Math.min(prev.slides.length - 1, i)));
+  }, [deckHistory]);
+
+  /** A picked file as a data: URL, for screenshots, photos and logos. */
+  const readImage = useCallback(async (file: File, max: number): Promise<string> => {
+    const loaded = await loadImage(file, file.name);
+    try {
+      return await imageDataUrl(loaded.bitmap, max);
+    } finally {
+      loaded.bitmap.close();
+    }
+  }, []);
+
+  /** Portraits for the team slide: the Avatar tab's design, one seed per person without a photo. */
+  const facesFromAvatar = useCallback(async () => {
+    const dk = latestDeck.current;
+    const i = latestSlide.current;
+    const s = dk.slides[i];
+    if (!s) return;
+    const a = latest.current.avatar;
+    const items = await Promise.all(
+      s.items.map(async (it, j) => {
+        if (it.image) return it;
+        const blob = await exclusive(() => renderPng(exportRenderer(), { ...a, seed: (a.seed + 101 * (j + 1)) % 1000 }, 256, 256, a.phase));
+        return { ...it, image: await blobUrl(blob) };
+      }),
+    );
+    commitDeck(patchDeck(dk, { slides: dk.slides.map((x, j) => (j === i ? patchSlide(x, { items }) : x)) }));
+    notify("Faces from the Avatar tab");
+  }, [commitDeck, notify]);
+
+  /* Free elements: what's selected on the slide survives the rebuild that
+     every change makes, and a new text box opens ready to type into. */
+  const picked = useRef<{ id: string; edit: boolean } | null>(null);
+  // Set when the slide page already shows a change (a move, typed text, a removal): the
+  // recipe takes it without rebuilding the page, so nothing on it flickers or drops a drag.
+  const shownInPage = useRef(false);
+  const deckRef = useRef(deckOn);
+  deckRef.current = deckOn;
+
+  /** Whatever was dropped or pasted, as free elements on slide `at`, centred on (x, y). */
+  const dropOnSlide = useCallback(
+    async (at: number, d: { x: number; y: number; files: File[]; uri: string; text: string; onto: string }) => {
+      const MAX = 60 * 1024 * 1024;
+      const made: Partial<Extra>[] = [];
+      let off = 0;
+      const put = (x: Partial<Extra> & { w: number; h: number }): void => {
+        made.push({ ...x, x: Math.round(d.x - x.w / 2 + off), y: Math.round(d.y - (x.h || 60) / 2 + off) });
+        off += 40;
+      };
+      const fit = (w: number, h: number, max = 720): { w: number; h: number } => {
+        const k = Math.min(max / w, (max * 0.8) / h, 1.5);
+        return { w: Math.round(w * k), h: Math.round(h * k) };
+      };
+      for (const f of d.files) {
+        if (f.size > MAX) {
+          notify(`${f.name} is over 60 MB; trim it first`);
+          continue;
+        }
+        const src = await blobUrl(f);
+        if (f.type.startsWith("image/")) {
+          const im = new Image();
+          im.src = src;
+          await im.decode().catch(() => {});
+          const box = fit(im.naturalWidth || 640, im.naturalHeight || 480);
+          if (d.onto && d.files.length === 1) {
+            commitDeck(changeExtra(latestDeck.current, at, d.onto, (x) => ({ ...x, src, type: "image" })));
+            return;
+          }
+          put({ type: "image", src, text: f.name, ...box, fit: "contain" });
+        } else if (f.type.startsWith("video/")) {
+          const v = document.createElement("video");
+          v.preload = "metadata";
+          v.src = src;
+          await new Promise((r) => {
+            v.onloadedmetadata = r;
+            v.onerror = r;
+          });
+          const box = fit(v.videoWidth || 1280, v.videoHeight || 720, 960);
+          if (d.onto && d.files.length === 1) {
+            commitDeck(changeExtra(latestDeck.current, at, d.onto, (x) => ({ ...x, src, type: "video" })));
+            return;
+          }
+          put({ type: "video", src, text: f.name, ...box, fit: "cover" });
+        } else if (f.type.startsWith("text/") || /\.(md|txt|csv)$/i.test(f.name)) {
+          put({ type: "text", text: (await f.text()).slice(0, 4000), w: 720, h: 0, size: 32 });
+        } else {
+          put({ type: "file", src, text: f.name, w: 520, h: 104 });
+        }
+      }
+      if (!d.files.length) {
+        const url = d.uri || (/^https?:\/\/\S+$/.test(d.text.trim()) ? d.text.trim() : "");
+        if (url) {
+          if (/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(url)) put({ type: "image", src: url, w: 640, h: 400, fit: "contain" });
+          else if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)) put({ type: "video", src: url, w: 960, h: 540 });
+          else if (embedUrl(url) !== url) put({ type: "embed", src: url, w: 960, h: 540 });
+          else put({ type: "file", src: url, text: url.replace(/^https?:\/\//, "").slice(0, 80), w: 640, h: 104 });
+        } else if (d.text.trim()) put({ type: "text", text: d.text.trim().slice(0, 4000), w: 720, h: 0, size: 36 });
+      }
+      if (!made.length) return;
+      const next = addExtras(latestDeck.current, at, made);
+      commitDeck(next);
+      const added = next.slides[at]?.extras.at(-1);
+      if (added) picked.current = { id: added.id, edit: false };
+      notify(made.length === 1 ? `Added ${made[0]?.type === "file" ? (made[0]?.text ?? "a file") : `a ${made[0]?.type}`}` : `Added ${made.length} things`);
+    },
+    [commitDeck, notify],
+  );
+
+  const deckOp = useCallback(
+    async (m: DeckOp) => {
+      if (m.slide !== latestSlide.current) {
+        latestSlide.current = m.slide;
+        setSlideAt(m.slide);
+      }
+      if (m.op === "select") {
+        picked.current = m.id ? { id: m.id, edit: false } : null;
+        return;
+      }
+      if (m.op === "drop") return dropOnSlide(m.slide, m);
+      const dk = latestDeck.current;
+      const next = applyDeckOp(dk, m, { accent: dk.tokens.accent, muted: dk.tokens.muted, fg: dk.tokens.fg, palette: latest.current.background.palette.slice(-4) });
+      if (next === dk) return;
+      const local = m.op === "add" && m.local;
+      if (m.op === "move" || m.op === "remove" || local) shownInPage.current = true;
+      commitDeck(next);
+      const before = new Set(dk.slides[m.slide]?.extras.map((x) => x.id));
+      const added = next.slides[m.slide]?.extras.find((x) => !before.has(x.id));
+      if (added && !local) picked.current = { id: added.id, edit: m.op === "add" && Boolean(m.edit) };
+      else if (m.op === "remove") picked.current = null;
+    },
+    [commitDeck, dropOnSlide],
+  );
+
+  // Edits made on the slide itself: text typed in place.
+  useEffect(() => {
+    if (!deckOn) return;
+    const onMessage = (e: MessageEvent): void => {
+      if (e.origin !== "null") return;
+      // Arrows pressed while the slide has focus.
+      if (isDeckKey(e.data)) {
+        if (e.data.key === "undo") return undoDeck();
+        if (e.data.key === "redo") return redoDeck();
+        const step = e.data.key === "ArrowRight" ? 1 : -1;
+        setSlideAt((i) => Math.max(0, Math.min(latestDeck.current.slides.length - 1, i + step)));
+        return;
+      }
+      if (isDeckOp(e.data)) return void deckOp(e.data);
+      if (!isDeckEdit(e.data)) return;
+      const next = applyDeckEdit(latestDeck.current, e.data);
+      if (next === latestDeck.current) return;
+      if (e.data.value) shownInPage.current = true;
+      commitDeck(next);
+    };
+    addEventListener("message", onMessage);
+    return () => removeEventListener("message", onMessage);
+  }, [deckOn, undoDeck, redoDeck, commitDeck, deckOp]);
+
+  // Keep the deck saved, and the slide in hand and the filmstrip rebuilt, a beat after edits settle.
+  useEffect(() => {
+    if (!deckLoaded.current) return;
+    const id = window.setTimeout(() => {
+      // IndexedDB holds decks of any size; localStorage keeps a copy when it fits, for a quick start.
+      setItem(DECK_KEY, deck).catch(() => notify("The deck could not be saved in this browser"));
+      try {
+        localStorage.setItem(DECK_KEY, JSON.stringify(deck));
+      } catch {
+        localStorage.removeItem(DECK_KEY);
+      }
+    }, 400);
+    return () => window.clearTimeout(id);
+  }, [deck]);
+  const watchSlide = watching ? slideAt : -1;
+  useEffect(() => {
+    if (!deckOn && !watching) return;
+    if (shownInPage.current && !watching) {
+      shownInPage.current = false;
+      return;
+    }
+    let live = true;
+    const id = window.setTimeout(() => {
+      // The editor page holds every slide and is told which to show; only the agent's read-only view is one slide.
+      void deckFor(deck, design, watching ? "thumb" : "editor", watching ? watchSlide : latestSlide.current).then((html) => {
+        if (live) setDeckHtml(html);
+      });
+    }, 150);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [deckOn, watching, deck, design, watchSlide, deckFor]);
+  useEffect(() => {
+    if (!deckOn) return;
+    let live = true;
+    const id = window.setTimeout(async () => {
+      const art = await deckArtFor(deck, design);
+      if (live) setThumbs(deck.slides.map((_, i) => buildDeck(deck, { ...art, live: "" }, { mode: "thumb", only: i })));
+    }, 400);
+    return () => {
+      live = false;
+      window.clearTimeout(id);
+    };
+  }, [deckOn, deck, design, deckArtFor]);
+
+  const deckName = (): string => `${slug(latestDeck.current.company, "deck")}-deck`;
+
+  const downloadDeck = useCallback(async () => {
+    const html = await deckFor(latestDeck.current, latest.current, "present");
+    download(new Blob([html], { type: "text/html" }), `${deckName()}.html`);
+    notify(`Saved ${deckName()}.html · ${(html.length / 1024).toFixed(0)} KB, presents and prints on its own`);
+  }, [deckFor, notify]);
+
+  const openDeck = useCallback(
+    async (print: boolean) => {
+      const html = await deckFor(latestDeck.current, latest.current, "present");
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      window.open(print ? `${url}#print` : `${url}#${latestSlide.current + 1}`, "_blank");
+      if (print) notify("In the print dialog: Save as PDF, margins None, background graphics on");
+    },
+    [deckFor, notify],
+  );
+
+  /** Switch tabs; the landing and deck tabs work on the background design. */
   const showTab = useCallback(
-    (tab: Mode | "landing") => {
+    (tab: Mode | "landing" | "deck") => {
       setLandingOn(tab === "landing");
-      setMode(tab === "landing" ? "background" : tab);
+      setDeckOn(tab === "deck");
+      setMode(tab === "landing" || tab === "deck" ? "background" : tab);
     },
     [setMode],
   );
@@ -547,6 +1145,14 @@ export function App(): ReactElement {
           job.detail([`${req.name} in`, changes(d, next)].filter(Boolean).join(" · "));
           return r;
         }
+        case "set_logo": {
+          await acceptLogo(base64ToBlob(req.data, req.mime), req.name);
+          const cur = latest.current;
+          const next: Design = { ...cur, mode: m, [m]: sanitize({ ...cur[m], logo: true, ...req.patch }, cur[m]) };
+          commit(next);
+          job.detail([`${req.name} as logo`, changes(d, next)].filter(Boolean).join(" · "));
+          return result(next);
+        }
         case "randomize": {
           const keep = Object.fromEntries((req.keep ?? []).map((k) => [k, d[m][k]])) as Partial<Params>;
           const next: Design = { ...d, mode: m, [m]: randomize(req.seed ?? Math.floor(Math.random() * 2 ** 31), keep, m) };
@@ -581,6 +1187,123 @@ export function App(): ReactElement {
           const html = await landingFor(next, base);
           return { landing: next, html, background: { pattern: base.background.pattern, width: base.format.width, height: base.format.height } } satisfies LandingResult;
         }
+        case "get_deck":
+        case "export_deck": {
+          const dk = latestDeck.current;
+          const html = await deckFor(dk, d, "present");
+          const slides = req.type === "export_deck" && req.slides ? await Promise.all(dk.slides.map((s, i) => (s.skip ? Promise.resolve("") : deckFor(dk, d, "thumb", i)))) : undefined;
+          job.detail(`${dk.slides.filter((s) => !s.skip).length} slides, ${(html.length / 1024).toFixed(0)} KB`);
+          return { deck: dk, html, slides, background: { pattern: d.background.pattern } } satisfies DeckResult;
+        }
+        case "set_deck": {
+          const before = latestDeck.current;
+          let base = d;
+          let next = req.reset ? DECK_DEFAULTS : before;
+          if (req.template) {
+            const t = DECK_TEMPLATES.find((x) => x.id === req.template);
+            if (!t) throw new Error(`Unknown deck template "${req.template}". Known: ${DECK_TEMPLATES.map((x) => x.id).join(", ")}`);
+            next = applyDeckTemplate(next, t);
+          }
+          latestDeck.current = next;
+          if (req.theme) {
+            const t = DECK_THEMES.find((x) => x.id === req.theme);
+            if (!t) throw new Error(`Unknown deck theme "${req.theme}". Known: ${DECK_THEMES.map((x) => x.id).join(", ")}`);
+            base = deckTheme(t);
+          }
+          if (req.randomize !== undefined) base = shuffleDeck(req.randomize);
+          next = latestDeck.current;
+          if (req.tokensFromPalette) next = patchDeck(next, { tokens: tokensFromPalette(base.background.palette) });
+          if (req.patch) next = patchDeck(next, req.patch);
+          let slides = [...next.slides];
+          if (req.remove?.length) slides = slides.filter((_, i) => !req.remove?.includes(i));
+          for (const a of req.add ?? []) {
+            const s = a.patch ? patchSlide(starterSlide(a.kind), a.patch) : starterSlide(a.kind);
+            slides.splice(Math.max(0, Math.min(slides.length, a.at ?? slides.length)), 0, s);
+          }
+          for (const e of req.edit ?? []) {
+            const s = slides[e.index];
+            if (!s) throw new Error(`No slide at index ${e.index}; the deck has ${slides.length} (0-based).`);
+            slides[e.index] = patchSlide(s, e.patch);
+          }
+          for (const pl of req.place ?? []) {
+            const s = slides[pl.slide];
+            if (!s) throw new Error(`No slide at index ${pl.slide}; the deck has ${slides.length} (0-based).`);
+            const old = pl.extra.id ? s.extras.find((x) => x.id === pl.extra.id) : undefined;
+            slides[pl.slide] = {
+              ...s,
+              extras: old ? s.extras.map((x) => (x === old ? cleanExtra({ ...old, ...pl.extra }, old) : x)) : [...s.extras, cleanExtra({ ...pl.extra, id: pl.extra.id || undefined })],
+            };
+          }
+          for (const u of req.unplace ?? []) {
+            const s = slides[u.slide];
+            if (s) slides[u.slide] = { ...s, extras: s.extras.filter((x) => x.id !== u.id) };
+          }
+          for (const i of [...(req.duplicate ?? [])].sort((a, b) => b - a)) {
+            const s = slides[i];
+            if (!s) throw new Error(`No slide at index ${i} to duplicate; the deck has ${slides.length} (0-based).`);
+            slides.splice(i + 1, 0, cleanSlide({ ...s, id: undefined, extras: s.extras.map((x) => ({ ...x, id: undefined })) }));
+          }
+          if (req.move) {
+            const [s] = slides.splice(req.move.from, 1);
+            if (s) slides.splice(Math.max(0, Math.min(slides.length, req.move.to)), 0, s);
+          }
+          if (req.order) {
+            const o = req.order;
+            if (o.length !== slides.length || new Set(o).size !== o.length || o.some((i) => !slides[i]))
+              throw new Error(`order must list every slide index once (0–${slides.length - 1}); got ${JSON.stringify(o)}`);
+            slides.splice(0, slides.length, ...o.map((i) => slides[i] as Slide));
+          }
+          next = patchDeck(next, { slides: slides.length ? slides : next.slides });
+          for (const r of req.replace ?? []) if (r.find) next = mapDeckText(next, (t) => t.split(r.find).join(r.with));
+          latestDeck.current = before;
+          commitDeck(next);
+          const at = Math.max(0, Math.min(next.slides.length - 1, req.select ?? (req.add?.length ? (req.add.at(-1)?.at ?? next.slides.length - 1) : req.edit?.at(-1)?.index ?? latestSlide.current)));
+          latestSlide.current = at;
+          setSlideAt(at);
+          setDeckOn(true);
+          setLandingOn(false);
+          if (base.mode !== "background") commit({ ...base, mode: "background" });
+          job.detail(
+            [req.template ? `template ${req.template}` : "", req.theme ? `theme ${req.theme}` : "", req.randomize !== undefined ? `random seed ${req.randomize}` : "", deckChanges(before, next)]
+              .filter(Boolean)
+              .join(" · "),
+          );
+          const html = await deckFor(next, base, "present");
+          return { deck: next, html, background: { pattern: base.background.pattern } } satisfies DeckResult;
+        }
+        case "undo": {
+          const steps = Math.max(1, Math.min(50, Math.round(req.steps ?? 1)));
+          if (req.target === "deck") {
+            const h = deckHistoryRef.current;
+            const prev = h[h.length - steps] ?? h[0];
+            if (!prev) throw new Error("Nothing to undo in the deck.");
+            latestDeck.current = prev;
+            setDeck(prev);
+            setDeckHistory(h.slice(0, Math.max(0, h.length - steps)));
+            setSlideAt((i) => Math.max(0, Math.min(prev.slides.length - 1, i)));
+            job.detail(`deck, ${Math.min(steps, h.length)} step${steps > 1 ? "s" : ""} back`);
+            const html = await deckFor(prev, d, "present");
+            return { deck: prev, html, background: { pattern: d.background.pattern } } satisfies DeckResult;
+          }
+          const h = historyRef.current;
+          const prev = h[h.length - steps] ?? h[0];
+          if (!prev) throw new Error("Nothing to undo in the design.");
+          latest.current = prev;
+          setDesign(prev);
+          setHistory(h.slice(0, Math.max(0, h.length - steps)));
+          return result(prev);
+        }
+        case "clear_media": {
+          if (req.what === "logo") {
+            clearLogo();
+            setLogoImage(null);
+          } else {
+            clearImage();
+            setSourceImage(null);
+          }
+          job.detail(`${req.what} removed`);
+          return result(d);
+        }
         case "export_html": {
           const where = req.placement ?? (m === "avatar" ? "inline" : "page");
           const r = await embedFor({ ...d, mode: m }, where);
@@ -614,7 +1337,7 @@ export function App(): ReactElement {
         }
       }
     },
-    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset, shuffleLanding],
+    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset, shuffleLanding, deckFor, deckTheme, shuffleDeck, commitDeck],
   );
 
   const bridge = useBridge(handle, describe);
@@ -630,6 +1353,16 @@ export function App(): ReactElement {
     [acceptImage, notify],
   );
 
+  const onLogoFile = useCallback(
+    (file: File | null) => {
+      if (!file) return;
+      acceptLogo(file, file.name).then(
+        () => notify(`Logo: ${file.name}`),
+        (e: unknown) => notify(e instanceof Error ? e.message : "That logo could not be read"),
+      );
+    },
+    [acceptLogo, notify],
+  );
   // Drop an image anywhere, or paste one.
   useEffect(() => {
     const hasFiles = (e: DragEvent): boolean => [...(e.dataTransfer?.types ?? [])].includes("Files");
@@ -637,6 +1370,11 @@ export function App(): ReactElement {
       if (!hasFiles(e)) return;
       e.preventDefault();
       setDragging(true);
+      const zone = logoZone.current;
+      if (zone) {
+        const r = zone.getBoundingClientRect();
+        zone.classList.toggle("hot", e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom);
+      }
     };
     const leave = (e: DragEvent): void => {
       if (e.relatedTarget === null) setDragging(false);
@@ -645,9 +1383,23 @@ export function App(): ReactElement {
       if (!hasFiles(e)) return;
       e.preventDefault();
       setDragging(false);
-      onFile(firstImage(e.dataTransfer?.files));
+      // In the deck, anything dropped lands on the slide in hand.
+      if (deckRef.current) {
+        const dt = e.dataTransfer;
+        void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: [...(dt?.files ?? [])], uri: "", text: "", onto: "" });
+        return;
+      }
+      const zone = logoZone.current?.getBoundingClientRect();
+      const onLogo = zone && e.clientX >= zone.left && e.clientX <= zone.right && e.clientY >= zone.top && e.clientY <= zone.bottom;
+      (onLogo ? onLogoFile : onFile)(firstImage(e.dataTransfer?.files));
     };
     const paste = (e: ClipboardEvent): void => {
+      if (deckRef.current && !isTyping(e.target) && e.clipboardData) {
+        const d = e.clipboardData;
+        e.preventDefault();
+        void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: [...d.files], uri: "", text: d.getData("text/plain"), onto: "" });
+        return;
+      }
       const file = firstImage(e.clipboardData?.files);
       if (!file || isTyping(e.target)) return;
       e.preventDefault();
@@ -663,19 +1415,22 @@ export function App(): ReactElement {
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [onFile]);
+  }, [onFile, onLogoFile, dropOnSlide]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       if (isTyping(e.target)) return;
-      if ((e.metaKey || e.ctrlKey) && e.key === "z") {
+      if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key === "y")) {
         e.preventDefault();
-        undo();
+        const back = e.key.toLowerCase() === "z" && !e.shiftKey;
+        if (deckOn) (back ? undoDeck : redoDeck)();
+        else (back ? undo : redo)();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "r") {
-        if (landingOn) shuffleLanding();
+        if (deckOn) shuffleDeck();
+        else if (landingOn) shuffleLanding();
         else shuffle();
       }
       else if (e.key === "s") void savePng();
@@ -683,6 +1438,11 @@ export function App(): ReactElement {
       else if (e.key === "1") showTab("avatar");
       else if (e.key === "2") showTab("background");
       else if (e.key === "3") showTab("landing");
+      else if (e.key === "4") showTab("deck");
+      else if (deckOn && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
+        const n = latestDeck.current.slides.length;
+        setSlideAt((i) => Math.max(0, Math.min(n - 1, i + (e.key === "ArrowRight" ? 1 : -1))));
+      }
       else if (e.key === "p") togglePointer();
       else if (e.key === "d") toggleDither();
       else if (e.key === "i") set("invert", !params.invert);
@@ -698,9 +1458,156 @@ export function App(): ReactElement {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shuffle, shuffleLanding, landingOn, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+  }, [shuffle, shuffleLanding, shuffleDeck, landingOn, deckOn, undoDeck, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
 
   // Each pattern tile previews with the current look, so picking one is what-you-see.
+  /* The right-click menu: what it holds depends on where the click landed
+     and on the tab. Rebuilt every render so it always sees current state. */
+  const menuFor = useRef<(target: Element | null, from?: "deck" | "landing") => MenuItem[]>(() => []);
+  menuFor.current = (target, from) => {
+    const tab = deckOn ? "deck" : landingOn ? "landing" : mode;
+    const go: MenuItem = {
+      label: "Go to",
+      items: (
+        [
+          ["avatar", "Avatar", "1"],
+          ["background", "Background", "2"],
+          ["landing", "Landing", "3"],
+          ["deck", "Deck", "4"],
+        ] as const
+      ).map(([id, label, hint]) => ({ label, hint, checked: tab === id, run: () => showTab(id) })),
+    };
+    const tile = target?.closest<HTMLElement>(".slidetile[data-at]");
+    if (deckOn || from === "deck" || tile) {
+      const i = tile ? Number(tile.dataset.at) : latestSlide.current;
+      const dk = latestDeck.current;
+      const s = dk.slides[i];
+      const at = (): void => {
+        latestSlide.current = i;
+        setSlideAt(i);
+      };
+      const on = (f: () => void) => () => {
+        at();
+        f();
+      };
+      return [
+        { label: "Present from this slide", run: on(() => void openDeck(false)) },
+        "-",
+        { label: "Add slide after", items: KIND_IDS.map((k) => ({ label: kindOf(k).label, run: () => addSlide(k, i + 1) })) },
+        { label: "Change kind", items: KIND_IDS.map((k) => ({ label: kindOf(k).label, checked: s?.kind === k, run: on(() => changeKind(k)) })) },
+        { label: "Duplicate slide", run: on(duplicateSlide) },
+        { label: s?.skip ? "Include slide" : "Skip slide", run: on(() => changeSlide({ skip: !s?.skip })) },
+        { label: "Move earlier", disabled: i === 0, run: on(() => moveSlide(-1)) },
+        { label: "Move later", disabled: i >= dk.slides.length - 1, run: on(() => moveSlide(1)) },
+        { label: "Delete slide", danger: true, disabled: dk.slides.length <= 1, run: on(removeSlide) },
+        "-",
+        { label: "Randomize look", hint: "R", run: shuffleDeck },
+        { label: "Undo", hint: "⌘Z", disabled: !deckHistory.length, run: undoDeck },
+        "-",
+        { label: "Save as PDF…", run: () => void openDeck(true) },
+        { label: "Download deck HTML", run: () => void downloadDeck() },
+        "-",
+        go,
+      ];
+    }
+    if (landingOn || from === "landing") {
+      return [
+        { label: "Randomize", hint: "R", run: shuffleLanding },
+        "-",
+        { label: "Open page", run: () => void openLanding() },
+        { label: "Copy page HTML", run: () => void copyLanding() },
+        { label: "Download page HTML", run: () => void downloadLanding() },
+        "-",
+        go,
+      ];
+    }
+    const pattern = target?.closest<HTMLElement>("[data-pattern]")?.dataset.pattern as PatternId | undefined;
+    if (pattern) {
+      const label = PATTERNS.find((x) => x.id === pattern)?.label ?? pattern;
+      return [
+        { label: `Use ${label}`, checked: params.pattern === pattern, run: () => set("pattern", pattern) },
+        {
+          label: `Randomize with ${label}`,
+          run: () => {
+            const d = latest.current;
+            const keep = { pattern, ...Object.fromEntries(LOGO_KEYS.map((k) => [k, d[d.mode][k]])) } as Partial<Params>;
+            commit({ ...d, [d.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, d.mode) });
+          },
+        },
+        ...(pattern === "image" ? (["-", { label: image ? "Replace image…" : "Choose image…", run: pick }] as MenuItem[]) : []),
+      ];
+    }
+    const variation = target?.closest<HTMLElement>("[data-variation]")?.dataset.variation;
+    const v = variation ? variations.find((x) => encode(x) === variation) : undefined;
+    return [
+      ...(v ? ([{ label: "Use this variation", run: () => commit({ ...design, [mode]: v }) }, "-"] as MenuItem[]) : []),
+      { label: "Randomize", hint: "R", run: shuffle },
+      { label: "Undo", hint: "⌘Z", disabled: !history.length, run: undo },
+      "-",
+      { label: "Save PNG", hint: "S", run: () => void savePng() },
+      { label: "Copy PNG", run: () => void copyPng() },
+      { label: "Save video", hint: "V", disabled: progress !== null, run: () => void saveVideo() },
+      { label: "Copy embed HTML", run: () => void copyHtml() },
+      { label: "Copy link", run: copyLink },
+      "-",
+      ...(logo
+        ? ([
+            { label: "Show logo", checked: params.logo, run: () => set("logo", !params.logo) },
+            { label: "Replace logo…", run: () => logoPicker.current?.click() },
+            { label: "Remove logo", danger: true, run: clearLogo },
+          ] as MenuItem[])
+        : ([{ label: "Add a logo…", run: () => logoPicker.current?.click() }] as MenuItem[])),
+      { label: "Dither an image…", run: pick },
+      "-",
+      { label: "Pattern", items: PATTERNS.map((x) => ({ label: x.label, checked: params.pattern === x.id, run: () => set("pattern", x.id) })) },
+      { label: params.animate ? "Pause" : "Play", hint: "Space", run: toggleAnimate },
+      { label: "Dither", hint: "D", checked: params.ditherMode !== "none", run: toggleDither },
+      { label: "Invert", hint: "I", checked: params.invert, run: () => set("invert", !params.invert) },
+      { label: "Focus mode", hint: "F", checked: focus, run: () => setFocus((f) => !f) },
+      "-",
+      go,
+    ];
+  };
+
+  const copyPng = useCallback(async () => {
+    const d = latest.current;
+    const { width, height } = outputSize(d);
+    const p = d[d.mode];
+    try {
+      const blob = await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      notify(`Copied ${width}×${height} PNG`);
+    } catch {
+      notify("Clipboard unavailable");
+    }
+  }, [outputSize, notify]);
+
+  // Right-click anywhere but a text field opens the studio's menu; previews
+  // send theirs up as a message, from inside their frames.
+  const closeMenu = useCallback(() => setMenu(null), []);
+  useEffect(() => {
+    const open = (e: MouseEvent): void => {
+      if (isTyping(e.target)) return;
+      e.preventDefault();
+      setMenu({ x: e.clientX, y: e.clientY, items: menuFor.current(e.target as Element) });
+    };
+    const fromFrame = (e: MessageEvent): void => {
+      const m = e.data as { dither?: unknown; x?: unknown; y?: unknown; from?: unknown };
+      if (e.origin !== "null" || m?.dither !== "menu" || typeof m.x !== "number" || typeof m.y !== "number") return;
+      const frame = [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source);
+      if (!frame) return;
+      const r = frame.getBoundingClientRect();
+      const k = r.width / (frame.offsetWidth || r.width);
+      setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, m.from === "landing" ? "landing" : "deck") });
+    };
+    window.addEventListener("contextmenu", open);
+    window.addEventListener("message", fromFrame);
+    return () => {
+      window.removeEventListener("contextmenu", open);
+      window.removeEventListener("message", fromFrame);
+    };
+  }, []);
+
   const tiles = useMemo(
     () => [...PATTERNS].sort((a, b) => Number(b.id === "image") - Number(a.id === "image")).map((p) => ({ ...p, params: { ...params, pattern: p.id as PatternId, shape: "square" as const, cells: Math.min(params.cells, 32) } })),
     [params],
@@ -752,6 +1659,7 @@ export function App(): ReactElement {
                 type="button"
                 role="option"
                 aria-selected={t.id === params.pattern}
+                data-pattern={t.id}
                 className="tile"
                 onClick={() => {
                   if (t.id === "image") {
@@ -778,26 +1686,44 @@ export function App(): ReactElement {
       <main className="stage">
         <div className="toolbar">
           <div className="tabs">
-            <Segmented<Mode | "landing">
+            <Segmented<Mode | "landing" | "deck">
               label="Mode"
-              value={landingOn ? "landing" : mode}
+              value={deckOn ? "deck" : landingOn ? "landing" : mode}
               onChange={showTab}
               options={[
                 { value: "avatar", label: "Avatar" },
                 { value: "background", label: "Background" },
                 { value: "landing", label: "Landing" },
+                { value: "deck", label: "Deck" },
               ]}
             />
           </div>
           <button
             type="button"
             className="go"
-            onClick={() => (landingOn ? shuffleLanding() : shuffle())}
-            data-tip={landingOn ? "New page composition (R)" : "Randomize (R)"}
+            onClick={() => (deckOn ? shuffleDeck() : landingOn ? shuffleLanding() : shuffle())}
+            data-tip={deckOn ? "New deck look, same slides (R)" : landingOn ? "New page composition (R)" : "Randomize (R)"}
           >
             <Ic name="dice" /> Randomize
           </button>
-          <button type="button" className="go ghost icon" onClick={undo} disabled={history.length === 0} data-tip="Undo (⌘Z)" aria-label="Undo">
+          <button
+            type="button"
+            className="go ghost icon"
+            onClick={deckOn ? undoDeck : undo}
+            disabled={deckOn ? deckHistory.length === 0 : history.length === 0}
+            data-tip="Undo (⌘Z)"
+            aria-label="Undo"
+          >
+            <Ic name="undo" />
+          </button>
+          <button
+            type="button"
+            className="go ghost icon redo"
+            onClick={deckOn ? redoDeck : redo}
+            disabled={deckOn ? deckFuture.length === 0 : future.length === 0}
+            data-tip="Redo (⇧⌘Z)"
+            aria-label="Redo"
+          >
             <Ic name="undo" />
           </button>
           <div className="seed">
@@ -835,7 +1761,7 @@ export function App(): ReactElement {
             <canvas
               ref={stage}
               className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
-              style={{ width: view.width, height: view.height, display: landingOn ? "none" : undefined }}
+              style={{ width: view.width, height: view.height, display: landingOn || deckOn ? "none" : undefined }}
               aria-label={`${params.pattern} ${mode}`}
               onPointerMove={onStagePointer}
               onPointerDown={onStagePointer}
@@ -850,8 +1776,9 @@ export function App(): ReactElement {
             />
           )}
           {landingOn && !error ? <LandingFrame html={landingHtml} device={device} boxWidth={box.width} boxHeight={box.height} /> : null}
+          {deckOn && !error ? <DeckFrame html={deckHtml} slide={slideAt} picked={picked} boxWidth={box.width} boxHeight={box.height} /> : null}
           <ActivityFeed log={bridge.log} />
-          {params.pattern === "image" && !image && !error && !landingOn ? (
+          {params.pattern === "image" && !image && !error && !landingOn && !deckOn ? (
             <button type="button" className="empty" onClick={pick}>
               <Ic name="upload" size={26} />
               <strong>Drop an image</strong>
@@ -864,7 +1791,13 @@ export function App(): ReactElement {
             <Segmented label="Device" value={device} onChange={setDevice} options={DEVICES.map((d) => ({ value: d.id, label: d.label, tip: `${d.width}×${d.height}` }))} />
           </div>
         ) : null}
-        {landingOn ? null : (
+        {deckOn ? (
+          <div className="meta mono">
+            Slide {slideAt + 1} of {deck.slides.length} · 1920×1080 · <kbd>←</kbd>
+            <kbd>→</kbd> slides · double-click text to edit
+          </div>
+        ) : null}
+        {landingOn || deckOn ? null : (
           <div className="meta mono">
             {mode === "background" ? `${formatLabel} · ` : ""}
             {out.width}×{out.height} · {pixel >= 1 ? `${Number(pixel.toFixed(1))}px pixels` : `${params.cells} cells`} · {params.palette.length} colours ·{" "}
@@ -872,7 +1805,8 @@ export function App(): ReactElement {
           </div>
         )}
 
-        <div className="variations">
+        {deckOn ? <Filmstrip deck={deck} thumbs={thumbs} at={slideAt} onPick={setSlideAt} onAdd={(kind) => addSlide(kind, slideAt + 1)} /> : null}
+        <div className="variations" hidden={deckOn}>
           <div className="vh">
             <span className="cap">Variations</span>
             <button type="button" className="go ghost sm" onClick={() => setVariationSeed((s) => s + 1)}>
@@ -881,14 +1815,29 @@ export function App(): ReactElement {
           </div>
           <div className="vrow">
             {variations.map((v) => (
-              <button key={encode(v)} type="button" className="vtile" onClick={() => commit({ ...design, [mode]: v })} aria-label={`Use ${v.pattern} variation`}>
+              <button key={encode(v)} type="button" className="vtile" data-variation={encode(v)} onClick={() => commit({ ...design, [mode]: v })} aria-label={`Use ${v.pattern} variation`}>
                 <Thumb params={v} width={vthumb.width} height={vthumb.height} version={imageVersion} />
               </button>
             ))}
           </div>
         </div>
 
-        {landingOn ? (
+        {deckOn ? (
+          <div className="exportbar">
+            <span className="outsize">
+              <span className="mono">{deck.slides.filter((s) => !s.skip).length} slides · 16:9</span>
+            </span>
+            <button type="button" className="go" onClick={() => void openDeck(false)} data-tip="Present in a new tab: arrows, F fullscreen, N notes">
+              <Ic name="play" /> Present
+            </button>
+            <button type="button" className="go" onClick={() => void openDeck(true)} data-tip="Opens the print dialog: Save as PDF, one slide per page">
+              <Ic name="download" /> PDF
+            </button>
+            <button type="button" className="go ghost" onClick={() => void downloadDeck()} data-tip="One HTML file that presents and prints on its own">
+              <Ic name="code" /> Deck HTML
+            </button>
+          </div>
+        ) : landingOn ? (
           <div className="exportbar">
             <span className="outsize">
               <span className="mono">one file · no scroll</span>
@@ -949,7 +1898,7 @@ export function App(): ReactElement {
 
       <aside className="pane right">
         <header className="ph">
-          <span className="t">{landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}</span>
+          <span className="t">{deckOn ? "Deck" : landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}</span>
           <span className="p mono">{params.pattern}</span>
           <button
             type="button"
@@ -960,6 +1909,32 @@ export function App(): ReactElement {
           </button>
         </header>
         <div className="scroll">
+          {deckOn ? (
+            <>
+              <DeckPanel
+                deck={deck}
+                at={slideAt}
+                version={imageVersion}
+                onTemplate={deckTemplate}
+                onTheme={deckTheme}
+                onChange={changeDeck}
+                onSlide={changeSlide}
+                onMove={moveSlide}
+                onDuplicate={duplicateSlide}
+                onRemove={removeSlide}
+                onKind={changeKind}
+                onTokensFromPalette={deckTokensFromPalette}
+                onFaces={() => void facesFromAvatar()}
+                readImage={readImage}
+                onPlace={({ files, link, text }) => {
+                  if (text) return void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "add", edit: true, extra: { type: "text", x: 760, y: 470, text } });
+                  void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: files ?? [], uri: link ?? "", text: "", onto: "" });
+                }}
+                onUnplace={(id) => void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "remove", id })}
+              />
+              <p className="hint pad">Everything below shapes the art behind the slides.</p>
+            </>
+          ) : null}
           {landingOn ? (
             <>
               <LandingPanel
@@ -974,6 +1949,9 @@ export function App(): ReactElement {
           ) : null}
           {params.pattern === "image" ? (
             <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} />
+          ) : null}
+          {!landingOn && !deckOn ? (
+            <LogoPanel logo={logo} params={params} set={set} onPick={() => logoPicker.current?.click()} onDropFile={onLogoFile} onClear={clearLogo} />
           ) : null}
           {mode === "background" ? (
             <>
@@ -1004,13 +1982,24 @@ export function App(): ReactElement {
           <p className="keys">
             <kbd>1</kbd>
             <kbd>2</kbd>
-            <kbd>3</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
+            <kbd>3</kbd>
+            <kbd>4</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
             <kbd>→</kbd> pattern · <kbd>[</kbd>
             <kbd>]</kbd> seed · <kbd>P</kbd> pointer · <kbd>D</kbd> dither · <kbd>I</kbd> invert · <kbd>F</kbd> focus · <kbd>⌘Z</kbd> undo
           </p>
         </div>
       </aside>
 
+      <input
+        ref={logoPicker}
+        type="file"
+        accept="image/*,.svg"
+        hidden
+        onChange={(e) => {
+          onLogoFile(firstImage(e.target.files));
+          e.target.value = "";
+        }}
+      />
       <input
         ref={picker}
         type="file"
@@ -1022,12 +2011,19 @@ export function App(): ReactElement {
         }}
       />
       {dragging ? (
-        <div className="drop">
+        <div className={`drop${landingOn || deckOn ? "" : " split"}`}>
           <div>
             <Ic name="upload" size={32} />
-            <strong>Drop to dither</strong>
-            <span>The image is mapped onto the current palette</span>
+            <strong>{deckOn ? "Drop onto the slide" : "Drop to dither"}</strong>
+            <span>{deckOn ? "Images, video, text, any file: drop on the slide itself to place it" : "The image is mapped onto the current palette"}</span>
           </div>
+          {landingOn || deckOn ? null : (
+            <div ref={logoZone} className="logozone">
+              <Ic name="image" size={28} />
+              <strong>Drop as logo</strong>
+              <span>Dithered into the pattern, in the same pixels</span>
+            </div>
+          )}
         </div>
       ) : null}
 
@@ -1040,10 +2036,12 @@ export function App(): ReactElement {
           status={bridge.status}
           log={bridge.log}
           version={imageVersion}
-          html={landingOn ? landingHtml : undefined}
+          html={deckOn ? deckHtml : landingOn ? landingHtml : undefined}
           onClose={stopWatching}
         />
       ) : null}
+
+      {menu ? <ContextMenu at={menu} onClose={closeMenu} /> : null}
 
       {toast ? (
         <div className="toast" role="status">
@@ -1091,14 +2089,26 @@ function describe(req: Request): string {
       return `Rolling a random design${tab}`;
     case "set_image":
       return `Loading ${req.name}${tab}`;
+    case "set_logo":
+      return `Adding the logo ${req.name}${tab}`;
     case "export_html":
       return `Exporting HTML${req.page ? " page" : ""}${tab}`;
+    case "undo":
+      return `Undoing in the ${req.target}`;
+    case "clear_media":
+      return `Removing the ${req.what}`;
     case "get_landing":
       return "Reading the landing page";
     case "set_landing":
       return req.reset ? "Starting a new landing page" : "Designing the landing page";
     case "export_landing":
       return "Exporting the landing page";
+    case "get_deck":
+      return "Reading the deck";
+    case "set_deck":
+      return req.template ? "Starting a deck from a template" : req.reset ? "Starting a new deck" : "Designing the deck";
+    case "export_deck":
+      return "Exporting the deck";
     case "render_image":
       return `Rendering PNG${tab}`;
     case "render_video":
@@ -1146,6 +2156,23 @@ function landingChanges(before: Landing, after: Landing): string {
   for (const key of Object.keys(after.tokens) as (keyof Landing["tokens"])[]) {
     if (before.tokens[key] !== after.tokens[key]) out.push(`${key} ${show(after.tokens[key])}`);
   }
+  if (out.length > SHOWN_CHANGES + 2) return `${out.slice(0, SHOWN_CHANGES + 2).join(", ")} +${out.length - SHOWN_CHANGES - 2} more`;
+  return out.length ? out.join(", ") : "no change";
+}
+
+/** What moved between two decks, e.g. "slides 10 → 12, slide 6 headline, accent #f271de". */
+function deckChanges(before: Deck, after: Deck): string {
+  const out: string[] = [];
+  if (before.slides.length !== after.slides.length) out.push(`slides ${before.slides.length} → ${after.slides.length}`);
+  after.slides.forEach((s, i) => {
+    const b = before.slides.find((x) => x.id === s.id);
+    if (!b) return;
+    const keys = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(b[k]));
+    if (keys.length) out.push(`slide ${i + 1} ${keys.join(" ")}`);
+  });
+  for (const key of ["company", "round", "contact", "footer", "css"] as const) if (before[key] !== after[key]) out.push(key);
+  for (const key of Object.keys(after.fonts) as (keyof Deck["fonts"])[]) if (before.fonts[key] !== after.fonts[key]) out.push(`${key} font ${after.fonts[key]}`);
+  for (const key of Object.keys(after.tokens) as (keyof Deck["tokens"])[]) if (before.tokens[key] !== after.tokens[key]) out.push(`${key} ${show(after.tokens[key])}`);
   if (out.length > SHOWN_CHANGES + 2) return `${out.slice(0, SHOWN_CHANGES + 2).join(", ")} +${out.length - SHOWN_CHANGES - 2} more`;
   return out.length ? out.join(", ") : "no change";
 }

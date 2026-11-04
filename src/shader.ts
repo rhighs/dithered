@@ -62,6 +62,15 @@ uniform vec2 uMouse;
 uniform float uMouseOn;
 uniform int uDMotion;
 uniform float uDSpeed;
+uniform sampler2D uMark;
+uniform int uHasMark;
+uniform vec2 uMarkSize;
+uniform vec2 uMarkAt;
+uniform float uMarkScale;
+uniform float uMarkTone;
+uniform float uMarkMix;
+uniform float uMarkHalo;
+uniform int uMarkOwn;
 
 const float TAU = 6.28318530718;
 
@@ -395,6 +404,36 @@ vec4 sampleImage(vec2 q) {
   return c.a < 0.5 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);
 }
 
+// The logo at frame point p, cell-snapped like everything else: x is its
+// coverage, y its outline grown by the halo width (for the ring), z its own
+// brightness.
+float markAlpha(vec2 uv, float lod) {
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 0.0;
+  return textureLod(uMark, uv, lod).a;
+}
+
+vec3 sampleMark(vec2 p) {
+  float ar = uMarkSize.x / uMarkSize.y;
+  vec2 half_ = ar >= 1.0 ? vec2(uMarkScale, uMarkScale / ar) : vec2(uMarkScale * ar, uMarkScale);
+  vec2 uv = vec2(0.5 + (p.x - uMarkAt.x) / (2.0 * half_.x), 0.5 - (p.y - uMarkAt.y) / (2.0 * half_.y));
+  float lod = log2(max(uMarkSize.x / (uCells * half_.x), 1.0));
+  float a = markAlpha(uv, lod);
+  // Grow the outline: the most coverage in a ring of taps around this point,
+  // in frame units so the halo is round whatever the logo's shape.
+  float grown = a;
+  if (uMarkHalo > 0.0) {
+    float r = uMarkHalo * 0.12 * uMarkScale;
+    for (int i = 0; i < 16; i++) {
+      float t = float(i) * 0.3927;
+      vec2 d = vec2(cos(t), sin(t)) * r * (i % 2 == 0 ? 1.0 : 0.55);
+      grown = max(grown, markAlpha(uv + vec2(d.x / (2.0 * half_.x), -d.y / (2.0 * half_.y)), lod));
+    }
+  }
+  vec4 c = a > 0.0 ? textureLod(uMark, uv, lod) : vec4(0.0);
+  vec3 rgb = c.a > 0.0 ? c.rgb / c.a : vec3(0.0);
+  return vec3(a, grown, dot(rgb, vec3(0.2126, 0.7152, 0.0722)));
+}
+
 float bayer2(vec2 a) {
   a = floor(a);
   return fract(a.x / 2.0 + a.y * a.y * 0.75);
@@ -518,6 +557,13 @@ void main() {
   rgb *= 1.0 - uVignette * smoothstep(0.35, 1.45, length(p));
   if (uInteract == 4) rgb = rgb * (1.0 - 0.55 * uIStrength * uMouseOn) + fall * uIStrength * 0.8;
   if (uInvert == 1) rgb = 1.0 - rgb;
+  // The logo goes in before the dither, so it breaks into the same cells and palette as the pattern.
+  if (uHasMark == 1) {
+    vec3 m = sampleMark(p);
+    float tone = uMarkOwn == 1 ? mix(1.0 - uMarkTone, uMarkTone, m.z) : uMarkTone;
+    rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x));
+    rgb = mix(rgb, vec3(tone), m.x * uMarkMix);
+  }
   rgb += (hash2(cell + 17.0).x - 0.5) * uGrain;
 
   float n = float(uCount);
@@ -578,6 +624,10 @@ export function designUniforms(params: Params): DesignUniforms {
       uIRadius: params.interactRadius,
       uIStrength: params.interactStrength,
       uDSpeed: params.ditherSpeed,
+      uMarkScale: params.logoSize,
+      uMarkTone: params.logoTone,
+      uMarkMix: params.logoMix,
+      uMarkHalo: params.logoHalo,
     },
     i: {
       uPattern: idx(PATTERNS, params.pattern),
@@ -592,8 +642,9 @@ export function designUniforms(params: Params): DesignUniforms {
       uCellStyle: idx(CELL_STYLES, params.cellStyle),
       uInteract: idx(INTERACTIONS, params.interact),
       uDMotion: idx(DITHER_MOTIONS, params.ditherMotion),
+      uMarkOwn: params.logoColors ? 1 : 0,
     },
-    v: { uPal: pal, uBg: hexToRgb(params.background), uCenter: [params.centerX, params.centerY] },
+    v: { uPal: pal, uBg: hexToRgb(params.background), uCenter: [params.centerX, params.centerY], uMarkAt: [params.logoX, params.logoY] },
   };
 }
 
@@ -620,6 +671,15 @@ export function setSourceImage(bitmap: ImageBitmap | null): void {
   source = bitmap ? { bitmap, version: sourceVersion } : null;
 }
 
+// The dropped logo, the same way: one app-wide bitmap, uploaded per renderer.
+let logo: ImageBitmap | null = null;
+let logoVersion = 0;
+
+export function setLogoImage(bitmap: ImageBitmap | null): void {
+  logoVersion++;
+  logo = bitmap;
+}
+
 function compile(gl: WebGL2RenderingContext, type: number, source: string): WebGLShader {
   const shader = gl.createShader(type);
   if (!shader) throw new Error("shader: cannot allocate");
@@ -638,7 +698,9 @@ export class Renderer {
   private readonly u: Record<string, WebGLUniformLocation | null> = {};
   private readonly program: WebGLProgram;
   private readonly texture: WebGLTexture;
+  private readonly markTexture: WebGLTexture;
   private uploaded = 0;
+  private uploadedMark = 0;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -664,25 +726,20 @@ export class Renderer {
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
 
-    this.texture = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    this.texture = blankTexture(gl);
+    this.markTexture = blankTexture(gl);
   }
 
   private syncImage(): void {
     const { gl } = this;
-    if (this.uploaded === sourceVersion) return;
-    this.uploaded = sourceVersion;
-    if (!source) return;
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source.bitmap);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    if (this.uploaded !== sourceVersion) {
+      this.uploaded = sourceVersion;
+      if (source) upload(gl, this.texture, source.bitmap);
+    }
+    if (this.uploadedMark !== logoVersion) {
+      this.uploadedMark = logoVersion;
+      if (logo) upload(gl, this.markTexture, logo);
+    }
   }
 
   /** Give the context back now rather than at GC: browsers cap how many are live. */
@@ -724,9 +781,34 @@ export class Renderer {
     gl.uniform1i(this.loc("uImg"), 0);
     gl.uniform1i(this.loc("uHasImg"), source ? 1 : 0);
     gl.uniform2f(this.loc("uImgSize"), source?.bitmap.width ?? 1, source?.bitmap.height ?? 1);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.markTexture);
+    gl.uniform1i(this.loc("uMark"), 1);
+    gl.uniform1i(this.loc("uHasMark"), logo && params.logo ? 1 : 0);
+    gl.uniform2f(this.loc("uMarkSize"), logo?.width ?? 1, logo?.height ?? 1);
+    gl.activeTexture(gl.TEXTURE0);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
+}
+
+function blankTexture(gl: WebGL2RenderingContext): WebGLTexture {
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  return t;
+}
+
+function upload(gl: WebGL2RenderingContext, t: WebGLTexture, bitmap: ImageBitmap): void {
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+  gl.generateMipmap(gl.TEXTURE_2D);
 }
 
 /** Snap `phase` to `steps` positions per loop (none when 0): the stepped, sprite-like look. */

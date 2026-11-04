@@ -1,6 +1,7 @@
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 import type { Placement } from "./embed.ts";
 import type { Landing, LandingPatch } from "./landing.ts";
+import type { Deck, DeckPatch, Extra, SlideKind, SlidePatch } from "./deck.ts";
 import type { VideoFormat } from "./export.ts";
 
 /* The bridge between the MCP server and an open app tab.
@@ -38,7 +39,21 @@ export type Request =
       fit?: FitId;
       colorMap?: ColorMapId;
     }
+  | {
+      type: "set_logo";
+      mode?: Mode;
+      /** Base64 file contents. */
+      data: string;
+      mime: string;
+      name: string;
+      /** Logo settings to apply with it (logoSize, logoTone…). */
+      patch?: Partial<Params>;
+    }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
+  /** Step back through the app's own history, as ⌘Z does. */
+  | { type: "undo"; target: "design" | "deck"; steps?: number }
+  /** Take the dropped image or the logo away. */
+  | { type: "clear_media"; what: "image" | "logo" }
   | { type: "get_landing" }
   | {
       type: "set_landing";
@@ -53,6 +68,47 @@ export type Request =
       tokensFromPalette?: boolean;
     }
   | { type: "export_landing" }
+  | { type: "get_deck" }
+  | {
+      type: "set_deck";
+      /** Start from the defaults instead of the current deck. */
+      reset?: boolean;
+      /** A deck template (see DECK_TEMPLATES): replaces the slides with its outline, keeps the company and the theme. */
+      template?: string;
+      /** A deck theme (see DECK_THEMES): sets the background, type and colours, keeps the slides. */
+      theme?: string;
+      /** A new random look (type, colours, art placement, a background) over the same slides, from this seed. */
+      randomize?: number;
+      /** Take text, accent and ink colours from the background palette. */
+      tokensFromPalette?: boolean;
+      /** Deck-level changes; `slides` here replaces the whole list. */
+      patch?: DeckPatch;
+      /** Slides to drop, by index, before `add` and `edit`. */
+      remove?: number[];
+      /** Slides to insert: `at` is the index it lands on (default: the end); starter copy unless `patch` says otherwise. */
+      add?: { kind: SlideKind; at?: number; patch?: SlidePatch }[];
+      /** Patches to slides by index, after `remove` and `add`. */
+      edit?: { index: number; patch: SlidePatch }[];
+      /** Free elements to add, or with a known id to change in place, after `edit`. */
+      place?: { slide: number; extra: Partial<Extra> }[];
+      /** Free elements to remove. */
+      unplace?: { slide: number; id: string }[];
+      /** Copy slides, by index; each copy lands right after its original. After `edit`. */
+      duplicate?: number[];
+      /** The whole new order, as old indexes: [2, 0, 1, …]. Applied last but `select`. */
+      order?: number[];
+      /** Find and replace across all of the deck's text: company, round, every slide's copy, table, notes and text boxes. */
+      replace?: { find: string; with: string }[];
+      /** Move one slide. */
+      move?: { from: number; to: number };
+      /** Which slide the app shows. */
+      select?: number;
+    }
+  | {
+      type: "export_deck";
+      /** Also build each slide alone with still art, for screenshots. */
+      slides?: boolean;
+    }
   | { type: "render_image"; mode?: Mode; width?: number; height?: number }
   | {
       type: "render_video";
@@ -70,7 +126,9 @@ export type FileResult = { mime: string; data: string; width: number; height: nu
 export type HtmlResult = { html: string; placement: Placement; width: number; height: number };
 /** The page recipe and the full HTML it builds, background included. */
 export type LandingResult = { landing: Landing; html: string; background: { pattern: string; width: number; height: number } };
-export type Result = DesignResult | FileResult | HtmlResult | LandingResult;
+/** The deck recipe and the presenting HTML; `slides` are single-slide pages with still art, when asked for. */
+export type DeckResult = { deck: Deck; html: string; slides?: string[]; background: { pattern: string } };
+export type Result = DesignResult | FileResult | HtmlResult | LandingResult | DeckResult;
 
 /** `note` is the agent's own one-line account of why, shown beside the step in the app. */
 export type Envelope = { id: number; request: Request; note?: string };

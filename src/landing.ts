@@ -70,7 +70,7 @@ export const SHADES = [
 ] as const;
 export type ShadeId = (typeof SHADES)[number]["id"];
 
-type IconNode = readonly (readonly [string, Readonly<Record<string, string | number>>])[];
+export type IconNode = readonly (readonly [string, Readonly<Record<string, string | number>>])[];
 
 export const SOCIALS = [
   { id: "x", label: "X", icon: NewTwitterIcon },
@@ -257,13 +257,13 @@ export const LANDING_DEFAULTS: Landing = {
 
 // ---- recipe hygiene ----
 
-const HEX = /^#[0-9a-fA-F]{6}$/;
-const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
+export const HEX = /^#[0-9a-fA-F]{6}$/;
+export const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : fallback;
-const oneOf = <T extends string>(list: readonly { id: T }[], v: unknown, fallback: T): T =>
+export const oneOf = <T extends string>(list: readonly { id: T }[], v: unknown, fallback: T): T =>
   list.some((x) => x.id === v) ? (v as T) : fallback;
-const str = (v: unknown, fallback: string, max = 2000): string => (typeof v === "string" ? v.slice(0, max) : fallback);
-const hex = (v: unknown, fallback: string): string => (typeof v === "string" && HEX.test(v) ? v : fallback);
+export const str = (v: unknown, fallback: string, max = 2000): string => (typeof v === "string" ? v.slice(0, max) : fallback);
+export const hex = (v: unknown, fallback: string): string => (typeof v === "string" && HEX.test(v) ? v : fallback);
 
 export type LandingPatch = Partial<Omit<Landing, "tokens" | "fonts">> & { tokens?: Partial<Tokens>; fonts?: Partial<Landing["fonts"]> };
 
@@ -341,7 +341,7 @@ export function patchLanding(base: Landing, patch: LandingPatch): Landing {
 
 // ---- colour ----
 
-function luminance(c: string): number {
+export function luminance(c: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = Number.parseInt(c.slice(i, i + 2), 16) / 255;
     return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
@@ -356,7 +356,7 @@ function saturation(c: string): number {
   return max === 0 ? 0 : (max - min) / max;
 }
 
-function mix(a: string, b: string, k: number): string {
+export function mix(a: string, b: string, k: number): string {
   const ch = (i: number): string => {
     const v = Math.round(Number.parseInt(a.slice(i, i + 2), 16) * (1 - k) + Number.parseInt(b.slice(i, i + 2), 16) * k);
     return v.toString(16).padStart(2, "0");
@@ -385,10 +385,10 @@ export function tokensFromPalette(palette: string[]): Partial<Tokens> {
 
 // ---- markup ----
 
-const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const attr = esc;
 
-function iconSvg(node: IconNode, size: number): string {
+export function iconSvg(node: IconNode, size: number): string {
   const kebab = (k: string): string => k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
   const parts = node.map(([tag, attrs]) => {
     const a = Object.entries(attrs)
@@ -401,20 +401,20 @@ function iconSvg(node: IconNode, size: number): string {
 }
 
 /** Headline copy to markup: *stars* become the accent, newlines become breaks. */
-function headlineHtml(text: string): string {
+export function headlineHtml(text: string): string {
   return esc(text)
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
     .replace(/\n/g, "<br>");
 }
 
-const PIXEL_MARK = `<svg viewBox="0 0 8 8" width="28" height="28" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0z"/><path fill="var(--accent)" d="M5 5h3v3H5z"/></svg>`;
+export const PIXEL_MARK = `<svg viewBox="0 0 8 8" width="28" height="28" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h3v3H0zM5 0h3v3H5zM0 5h3v3H0z"/><path fill="var(--accent)" d="M5 5h3v3H5z"/></svg>`;
 
-function fontStack(name: string, kind: "display" | "body" | "mono"): string {
+export function fontStack(name: string, kind: "display" | "body" | "mono"): string {
   const generic = kind === "mono" ? 'ui-monospace, "SF Mono", Menlo, monospace' : 'ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
   return name === SYSTEM_FONT || !name ? generic : `"${name.replace(/"/g, "")}", ${generic}`;
 }
 
-function fontLink(fonts: Landing["fonts"]): string {
+export function fontLink(fonts: Landing["fonts"]): string {
   const families = [...new Set([fonts.display, fonts.body, fonts.mono])].filter((f) => f && f !== SYSTEM_FONT);
   if (!families.length) return "";
   const q = families
@@ -585,7 +585,7 @@ function rampCss(palette: string[]): string {
   return [...ramp, ...ramp.slice(0, -1).reverse()].join(",");
 }
 
-function accentCss(style: AccentId): string {
+export function accentCss(style: AccentId): string {
   if (style === "outline") return "color:transparent;-webkit-text-stroke:max(1.5px,.014em) var(--accent)";
   if (style === "gradient")
     return "color:transparent;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 55%,var(--ink)),var(--accent) 55%,color-mix(in srgb,var(--accent) 40%,#fff));-webkit-background-clip:text;background-clip:text";
@@ -1118,6 +1118,7 @@ addEventListener("pointerover",function(e){if(drag||editing)return;var c=e.targe
 if(hov&&hov!==c)hov.classList.remove("hov");hov=c;item=e.target.closest&&e.target.closest("[data-item]");if(hov)hov.classList.add("hov");showBar()});
 bar.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||!hov)return;send({dither:"remove",id:item?item.dataset.item:hov.dataset.c});bar.style.display="none"});
 addEventListener("click",function(e){if(e.target.closest("a"))e.preventDefault()},true);
+addEventListener("contextmenu",function(e){if(editing)return;e.preventDefault();send({dither:"menu",from:"landing",x:e.clientX,y:e.clientY})});
 addEventListener("pointerdown",function(e){if(editing||e.button!==0||e.target.closest(".ed-bar"))return;var c=e.target.closest("[data-c]");if(!c)return;
 var r=c.getBoundingClientRect();drag={el:c,x0:e.clientX,y0:e.clientY,r:r,moved:false};e.preventDefault()});
 addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;
@@ -1180,7 +1181,7 @@ export function isEditorMessage(v: unknown): v is EditorMessage {
 
 /* Type pairings that hold together, with the weight the display face wants
    and how it likes to be set. */
-const PAIRINGS: { display: string; body: string; mono: string; weight: number; tracking: number; caps?: boolean; serif?: boolean; scale?: number }[] = [
+export const PAIRINGS: { display: string; body: string; mono: string; weight: number; tracking: number; caps?: boolean; serif?: boolean; scale?: number }[] = [
   { display: "Space Grotesk", body: "Inter", mono: "JetBrains Mono", weight: 500, tracking: -0.05 },
   { display: "Sora", body: "Instrument Sans", mono: "JetBrains Mono", weight: 700, tracking: -0.045 },
   { display: "Syne", body: "Inter", mono: "Space Mono", weight: 700, tracking: -0.03, caps: true },

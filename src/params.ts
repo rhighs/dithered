@@ -158,7 +158,25 @@ export type Params = {
   ditherSpeed: number;
   /** Hold each frame for 1/steps of a loop, for a choppy sprite feel; 0 is smooth. */
   steps: number;
+  /** A dropped logo, dithered into the pattern: shown or not (the logo itself lives with the app, like the image). */
+  logo: boolean;
+  /** The logo's longer side, as a share of the frame's short side. */
+  logoSize: number;
+  /** Where the logo lands on the palette ramp: 0 the darkest colour, 1 the lightest. */
+  logoTone: number;
+  /** How solid the logo is: below 1 the pattern shows through it, dithered. */
+  logoMix: number;
+  /** How wide a ring of the opposite tone runs round the logo, so it reads on a busy pattern; 0 is none. */
+  logoHalo: number;
+  /** Keep the logo's own light and dark (its detail) instead of one flat tone. */
+  logoColors: boolean;
+  /** Where the logo sits, in frame units (short side = 2). */
+  logoX: number;
+  logoY: number;
 };
+
+/** The logo settings, kept as they are when a design is randomized. */
+export const LOGO_KEYS = ["logo", "logoSize", "logoTone", "logoMix", "logoHalo", "logoColors", "logoX", "logoY"] as const;
 
 export const PALETTES: { name: string; colors: string[] }[] = [
   { name: "Midnight", colors: ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"] },
@@ -222,6 +240,14 @@ export const DEFAULTS: Params = {
   ditherMotion: "locked",
   ditherSpeed: 1,
   steps: 0,
+  logo: false,
+  logoSize: 0.55,
+  logoTone: 1,
+  logoMix: 1,
+  logoHalo: 0.5,
+  logoColors: false,
+  logoX: 0,
+  logoY: 0,
 };
 
 /** Mulberry32: a tiny seeded generator, so "randomize" can be replayed. */
@@ -436,6 +462,14 @@ export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params 
     invert: Boolean(p.invert),
     transparent: Boolean(p.transparent),
     animate: Boolean(p.animate),
+    logo: Boolean(p.logo),
+    logoSize: num(p.logoSize, 0.05, 2, base.logoSize),
+    logoTone: num(p.logoTone, 0, 1, base.logoTone),
+    logoMix: num(p.logoMix, 0, 1, base.logoMix),
+    logoHalo: num(p.logoHalo, 0, 1, base.logoHalo),
+    logoColors: Boolean(p.logoColors),
+    logoX: num(p.logoX, -2, 2, base.logoX),
+    logoY: num(p.logoY, -2, 2, base.logoY),
     background: typeof p.background === "string" && /^#[0-9a-f]{6}$/i.test(p.background) ? p.background : base.background,
   };
 }

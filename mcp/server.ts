@@ -25,7 +25,8 @@ import {
   SHAPES,
 } from "../src/params.ts";
 import { PRESETS } from "../src/presets.ts";
-import { BRIDGE_PORT, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
+import { ARTS, CHART_TYPES, DECK_TEMPLATES, DECK_THEMES, EXTRA_TYPES, KIND_IDS, SHAPE_PATHS, type ShapeName, SLIDE_KINDS } from "../src/deck.ts";
+import { BRIDGE_PORT, type DeckResult, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
 
 /* Dither Studio over MCP.
 
@@ -50,7 +51,8 @@ const tabs: ServerWebSocket<unknown>[] = [];
 const current = (): ServerWebSocket<unknown> | null => tabs.at(-1) ?? null;
 let bridgeError: string | null = null;
 let nextId = 1;
-const pending = new Map<number, { resolve: (r: Reply) => void; timer: Timer }>();
+// Each request remembers the tab it went to and its envelope, so it can move if that tab goes.
+const pending = new Map<number, { resolve: (r: Reply) => void; timer: Timer; ws: ServerWebSocket<unknown>; envelope: string }>();
 
 const BIND_RETRY_MS = 3000;
 
@@ -83,6 +85,20 @@ function listen(): void {
           const i = tabs.indexOf(ws);
           if (i >= 0) tabs.splice(i, 1);
           log("app disconnected");
+          // Requests in flight on a tab that went away (a reload, or React's dev
+          // double-mount closing its first socket) go to the tab that took over.
+          const next = current();
+          for (const [id, entry] of pending) {
+            if (entry.ws !== ws) continue;
+            if (next) {
+              entry.ws = next;
+              next.send(entry.envelope);
+            } else {
+              clearTimeout(entry.timer);
+              pending.delete(id);
+              entry.resolve({ id, ok: false, error: "The app tab closed before it answered. Reopen it and retry." });
+            }
+          }
         },
       },
     });
@@ -124,8 +140,9 @@ async function ask<T extends Result>(request: Request, timeoutMs = 60_000, note?
       pending.delete(id);
       resolveReply({ id, ok: false, error: `The app did not answer within ${timeoutMs / 1000}s.` });
     }, timeoutMs);
-    pending.set(id, { resolve: resolveReply, timer });
-    ws.send(JSON.stringify({ id, request, note }));
+    const envelope = JSON.stringify({ id, request, note });
+    pending.set(id, { resolve: resolveReply, timer, ws, envelope });
+    ws.send(envelope);
   });
   if (!reply.ok) throw new Error(reply.error);
   return reply.result as T;
@@ -185,6 +202,14 @@ const params = z
     ditherMotion: z.enum(ids(DITHER_MOTIONS)).describe("How the dither moves while animating: locked to screen, flow (drifts), shimmer (thresholds cycle), sparkle (jumps)"),
     ditherSpeed: z.number().int().min(1).max(8).describe("Dither motion cycles per animation loop"),
     steps: z.number().int().min(0).max(120).describe("Hold frames: 0 smooth, 6–16 gives a choppy sprite feel"),
+    logo: z.boolean().describe("Show the logo loaded with load_logo, dithered into the pattern"),
+    logoSize: z.number().min(0.05).max(2).describe("Logo's longer side as a share of the frame's short side"),
+    logoTone: z.number().min(0).max(1).describe("Where the logo lands on the palette ramp: 0 darkest, 1 lightest"),
+    logoMix: z.number().min(0).max(1).describe("How solid the logo is; below 1 the pattern dithers through it"),
+    logoHalo: z.number().min(0).max(1).describe("A ring of the opposite tone around the logo, for legibility"),
+    logoColors: z.boolean().describe("Keep the logo's own light and dark instead of one flat tone"),
+    logoX: z.number().min(-2).max(2).describe("Logo centre, frame units (short side = 2)"),
+    logoY: z.number().min(-2).max(2),
   })
   .partial();
 
@@ -224,6 +249,7 @@ const server = new McpServer(
       "For website backgrounds: set_design with a preset (see describe_options), tune interact/drive, then export_html gives a self-contained <canvas>+<script> snippet to paste into the page.",
       "To dither a photo or logo, load_image a file: it becomes the 'image' pattern, mapped onto the palette (extract_palette takes the image's own colours).",
       "For a startup landing page: shape a background (set_design, presets), then set_landing for copy, layout, fonts and tokens, render_landing to look at desktop and mobile, iterate, export_landing to save one HTML file.",
+      "For an investor pitch deck: set_deck with a template (pre-seed, seed, demo-day, eu-efficient) and a theme, then rewrite every slide with edit (headlines that state the takeaway, real numbers), render_deck to look, iterate, export_deck to save HTML or PDF. Each slide's notes carry the guidance for it.",
       "Every tool that changes something takes a `note`: a short line on what you are going for, shown live in the app. Use it.",
     ].join("\n"),
   },
@@ -260,6 +286,14 @@ server.registerTool(
         socials: SOCIALS.map((x) => ({ id: x.id, label: x.label })),
         fonts: Object.keys(FONTS),
         note: "Any Google Fonts family name works; the listed ones load all their weights. 'system' uses the platform font.",
+      },
+      deck: {
+        kinds: SLIDE_KINDS,
+        arts: ARTS,
+        chartTypes: CHART_TYPES,
+        templates: DECK_TEMPLATES.map((t) => ({ id: t.id, name: t.name, hint: t.hint, slides: t.slides.map((o) => `${o.kind}: ${o.eyebrow || "cover"}`) })),
+        themes: DECK_THEMES.map((t) => ({ id: t.id, name: t.name, background: t.background, fonts: t.fonts, artCover: t.tokens.artCover, artBody: t.tokens.artBody })),
+        note: "Slides are 1920×1080. Headlines state the takeaway (*stars* mark accent words). One idea per slide; numbers big, with their source. Images: a local file path, an https URL or a data: URL.",
       },
       colorMaps: COLOR_MAPS,
       palettes: PALETTES,
@@ -361,6 +395,40 @@ server.registerTool(
       why,
     );
     return { content: [{ type: "text", text: `Loaded ${basename(file)}.\n${summary(r)}\n(The image itself is not in the link.)` }] };
+  },
+);
+
+server.registerTool(
+  "load_logo",
+  {
+    title: "Load logo",
+    description:
+      "Put a logo into the design: it is dithered into the pattern, in the same cells and palette, centred by default. A logo without transparency has its flat background keyed out. Tune it with set_params (logoSize, logoTone, logoMix, logoHalo, logoX/logoY).",
+    inputSchema: {
+      path: z.string().describe("Logo file on this machine (svg or png with transparency work best)"),
+      mode,
+      size: z.number().min(0.05).max(2).optional().describe("Logo's longer side as a share of the frame's short side"),
+      tone: z.number().min(0).max(1).optional().describe("0 darkest palette colour, 1 lightest"),
+      note,
+    },
+  },
+  async ({ path, mode: m, size, tone, note: why }) => {
+    const file = isAbsolute(path) ? path : resolve(process.cwd(), path);
+    let data: string;
+    let mime: string | undefined;
+    try {
+      mime = MIME[extname(file).toLowerCase()];
+      if (!mime) throw new Error(`Unsupported image type: ${extname(file) || "no extension"}`);
+      const info = await stat(file);
+      if (info.size > 20 * 1024 * 1024) throw new Error("Logo is over 20 MB");
+      data = (await readFile(file)).toString("base64");
+    } catch (error) {
+      tell(`Could not load ${basename(file)}: ${error instanceof Error ? error.message : String(error)}`, "error");
+      throw error;
+    }
+    const patch = { ...(size !== undefined ? { logoSize: size } : {}), ...(tone !== undefined ? { logoTone: tone } : {}) };
+    const r = await ask<DesignResult>({ type: "set_logo", mode: m, data, mime, name: basename(file), patch }, 120_000, why);
+    return { content: [{ type: "text", text: `Logo ${basename(file)} in.\n${summary(r)}\n(The logo itself is not in the link.)` }] };
   },
 );
 
@@ -561,7 +629,7 @@ const CHROMES = [
 const LANDING_DEVICES = { desktop: [1440, 900], laptop: [1280, 720], mobile: [390, 844] } as const;
 
 /** Screenshot `html` at a device size in headless Chrome. Fonts load from the network. */
-async function screenshot(html: string, width: number, height: number): Promise<Buffer> {
+async function screenshot(html: string, width: number, height: number, scale = 1): Promise<Buffer> {
   const chrome = CHROMES.find((p) => existsSync(p));
   if (!chrome) throw new Error("render_landing needs Chrome or Chromium installed (or DITHER_CHROME set to its binary).");
   const dir = await mkdtemp(resolve(tmpdir(), "dither-landing-"));
@@ -585,6 +653,7 @@ async function screenshot(html: string, width: number, height: number): Promise<
         "--hide-scrollbars",
         "--allow-file-access-from-files",
         `--window-size=${Math.max(width, 600)},${height}`,
+        `--force-device-scale-factor=${scale}`,
         "--virtual-time-budget=5000",
         `--user-data-dir=${resolve(dir, "profile")}`,
         `--screenshot=${png}`,
@@ -713,6 +782,423 @@ server.registerTool(
     await writeFile(path, r.html);
     tell(`Saved landing page to ${path}`);
     return { content: [{ type: "text", text: `Saved landing page (${(r.html.length / 1024).toFixed(0)} KB) to ${path}` }] };
+  },
+);
+
+// ---- pitch decks ----
+
+const imageRef = z.string().max(4_000_000).describe("A local file path, an https URL, or a data: URL; '' removes it");
+
+const extra = z
+  .object({
+    id: z.string().max(40).describe("Keep it to change an element in place; new elements get one"),
+    type: z.enum(EXTRA_TYPES).describe("text (typed anywhere), image, video (plays muted, looping), embed (a YouTube, Vimeo, Loom or Figma link, or any page that allows framing), file (a download chip; text = its name), draw (a vector shape or pen stroke: give shape, or path)"),
+    x: z.number().describe("Left edge in slide pixels (slide is 1920×1080; safe margins 112 left/right, 64 top)"),
+    y: z.number().describe("Top edge in slide pixels"),
+    w: z.number().min(24).describe("Width in slide pixels"),
+    h: z.number().min(0).describe("Height in slide pixels; 0 for text, which grows to fit"),
+    text: z.string().max(4000).describe("Text: the words (*stars* for accent, \n breaks). Media: a caption or alt text. File: its name"),
+    src: z.string().max(80_000_000).describe("Image, video or file: a local path, https URL or data: URL. Embed: the page URL"),
+    size: z.number().min(8).max(400).describe("Text size in px (body copy 28–36, headlines 64–120)"),
+    font: z.enum(["display", "body", "mono"]),
+    weight: z.number().min(100).max(900),
+    align: z.enum(["left", "center", "right"]),
+    color: z.string().describe("#rrggbb, or '' to follow the theme"),
+    fit: z.enum(["cover", "contain"]).describe("Images and video: fill the box, or show all of it"),
+    shape: z.enum(Object.keys(SHAPE_PATHS) as [ShapeName, ...ShapeName[]]).describe("Draw: a ready-made path stretched over the box: rect, ellipse, line (top-left to bottom-right), hline, vline, arrow (pointing right; flip with a path)"),
+    path: z.string().max(200_000).describe("Draw: SVG path data in a 0–1000 square stretched over the box, e.g. 'M0 1000L500 0L1000 1000Z'. Overrides shape"),
+    stroke: z.number().min(0).max(120).describe("Draw: line width in px; 0 for a fill only"),
+    fill: z.string().describe("Draw: fill #rrggbb, or '' for none"),
+  })
+  .partial();
+
+const slidePatch = z
+  .object({
+    kind: z.enum(KIND_IDS).describe(SLIDE_KINDS.map((k) => `${k.id}: ${k.hint}`).join(" | ")),
+    art: z.enum(ids(ARTS)).describe(ARTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
+    eyebrow: z.string().max(80).describe("Small mono section label above the headline, e.g. 'Traction'. On the cover, '' shows the deck's round"),
+    headline: z.string().max(240).describe("The takeaway as a sentence; *stars* for accent words, \n breaks the line. Under ~10 words"),
+    body: z.string().max(600).describe("One or two lines backing the headline. Quote slides: the attribution"),
+    items: z
+      .array(z.object({ title: z.string().max(80), value: z.string().max(24), body: z.string().max(240), image: imageRef }).partial())
+      .max(12)
+      .describe("Per kind: points (title, value = a figure, body), metric/chart (value, title = label, body), market tiers (value, title, body = the math), team (title = name, value = role, body = proof, image = photo), logos (title, image), product callouts (title, body), ask use of funds (title, value = '55%', body)"),
+    list: z.array(z.string().max(160)).max(6).describe("Statement proof points, or the ask's milestones"),
+    chart: z
+      .object({
+        type: z.enum(ids(CHART_TYPES)),
+        labels: z.array(z.string().max(16)).max(24),
+        values: z.array(z.number()).max(24).describe("Actuals, not cumulative, in raw units (1200000, not 1.2)"),
+        prefix: z.string().max(4).describe("e.g. '$'"),
+        suffix: z.string().max(6).describe("e.g. '%'; with a suffix values are not abbreviated"),
+      })
+      .partial(),
+    table: z
+      .object({
+        cols: z.array(z.string().max(40)).max(6).describe("Criteria buyers use"),
+        rows: z.array(z.object({ label: z.string().max(40), cells: z.array(z.string().max(40)).max(6).describe("yes, partial, no, or short text"), us: z.boolean().optional() })).max(8),
+      })
+      .partial(),
+    image: imageRef.describe("Product slide screenshot"),
+    notes: z.string().max(2000).describe("Speaker notes: shown with N while presenting, never printed"),
+    skip: z.boolean().describe("Keep in the deck but leave out of the presentation and PDF"),
+    extras: z.array(extra).max(40).describe("Free elements over the layout; replaces the slide's list (use place/unplace in set_deck to add or remove one)"),
+  })
+  .partial();
+
+const deckPatch = z
+  .object({
+    company: z.string().max(60),
+    mark: z.string().max(20000).describe("Logo: inline <svg> (currentColor / var(--accent)), '' for the pixel mark, 'none' for none"),
+    round: z.string().max(80).describe("e.g. 'Seed · raising $4M'; the cover shows it"),
+    contact: z.string().max(120),
+    footer: z.string().max(80).describe("Bottom-left on every slide, e.g. 'Confidential'"),
+    fonts: z.object({ display: z.string(), body: z.string(), mono: z.string() }).partial(),
+    tokens: z
+      .object({
+        fg: hex,
+        muted: hex,
+        accent: hex,
+        accentFg: hex,
+        ink: hex.describe("Slide colour where the art doesn't show"),
+        radius: z.number().min(0).max(40),
+        headlineScale: z.number().min(0.5).max(1.6),
+        headlineWeight: z.number().min(100).max(900),
+        tracking: z.number().min(-0.12).max(0.3),
+        uppercase: z.boolean(),
+        italicAccent: z.boolean(),
+        accentStyle: z.enum(ids(ACCENTS)),
+        artCover: z.enum(["full", "right", "strip", "none"]).describe("Art on the cover, statements and quotes"),
+        artBody: z.enum(["full", "right", "strip", "none"]).describe("Art on every other slide; strip or none keep data slides calm"),
+        shadeStrength: z.number().min(0).max(1),
+        drift: z.number().min(0).max(2).describe("Radians the art moves per slide while presenting"),
+        numbers: z.boolean(),
+        chrome: z.boolean().describe("Brand top-left and footer on every slide"),
+        labels: z.boolean().describe("Small section labels (eyebrows) over headlines; off by default, the headline carries the point"),
+        ditherPhotos: z.boolean().describe("Dither team photos onto the palette; screenshots stay sharp"),
+      })
+      .partial(),
+    slides: z.array(slidePatch).max(30).describe("Replaces every slide"),
+    css: z.string().max(40000).describe("Extra CSS. Slides are .slide.k-<kind>.a-<art>; variables --fg --muted --accent --ink --display --body --mono --hs"),
+  })
+  .partial();
+
+const IMAGE_MIME: Record<string, string> = { ...MIME };
+
+const MEDIA_MIME: Record<string, string> = {
+  ...MIME,
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".csv": "text/csv",
+  ".zip": "application/zip",
+  ".key": "application/octet-stream",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+/** A free element's local file becomes a data: URL; embeds keep their page URL. */
+async function inlineExtra<T extends { type?: string; src?: string }>(x: T): Promise<T> {
+  if (!x.src || x.type === "embed" || /^(data:|https?:\/\/)/i.test(x.src)) return x;
+  const file = resolve(process.cwd(), x.src.replace(/^~(?=\/)/, homedir()));
+  const info = await stat(file);
+  if (info.size > 60 * 1024 * 1024) throw new Error(`${basename(file)} is over 60 MB; trim it first`);
+  const mime = MEDIA_MIME[extname(file).toLowerCase()] ?? "application/octet-stream";
+  return { ...x, src: `data:${mime};base64,${(await readFile(file)).toString("base64")}` };
+}
+
+/** Local image paths in a patch become data: URLs; the app tab can't read this machine's files. */
+async function inline(src: string | undefined): Promise<string | undefined> {
+  if (!src || /^(data:|https?:\/\/)/i.test(src)) return src;
+  const file = resolve(process.cwd(), src.replace(/^~(?=\/)/, homedir()));
+  const mime = IMAGE_MIME[extname(file).toLowerCase()];
+  if (!mime) throw new Error(`Unsupported image type for ${src}`);
+  const info = await stat(file);
+  if (info.size > 2.5 * 1024 * 1024) throw new Error(`${basename(file)} is over 2.5 MB; resize it first`);
+  return `data:${mime};base64,${(await readFile(file)).toString("base64")}`;
+}
+
+type SlideIn = z.infer<typeof slidePatch>;
+async function inlineSlide(sl: SlideIn): Promise<SlideIn> {
+  return {
+    ...sl,
+    image: await inline(sl.image),
+    items: sl.items ? await Promise.all(sl.items.map(async (it) => ({ ...it, image: await inline(it.image) }))) : undefined,
+    extras: sl.extras ? await Promise.all(sl.extras.map(inlineExtra)) : undefined,
+  };
+}
+
+function deckSummary(r: DeckResult): string {
+  const dk = r.deck;
+  const lines = dk.slides.map(
+    (s, i) =>
+      `${String(i).padStart(2)} ${s.skip ? "(skipped) " : ""}${s.kind}${s.eyebrow ? ` · ${s.eyebrow}` : ""} · ${JSON.stringify(s.headline)}${
+        s.extras.length ? ` · placed: ${s.extras.map((x) => `${x.type} ${x.id} at ${x.x},${x.y} ${x.w}×${x.h || "auto"}${x.type === "text" ? ` ${JSON.stringify(x.text.slice(0, 40))}` : ""}`).join("; ")}` : ""
+      }`,
+  );
+  return [
+    `Deck for ${dk.company} (${dk.round}) over the ${r.background.pattern} background: ${dk.fonts.display} / ${dk.fonts.body}, accent ${dk.tokens.accent}, ink ${dk.tokens.ink}, art ${dk.tokens.artCover} on covers, ${dk.tokens.artBody} elsewhere.`,
+    "Slides (0-based index, kind, eyebrow, headline):",
+    ...lines,
+    `HTML ${(r.html.length / 1024).toFixed(0)} KB. Look at it with render_deck.`,
+  ].join("\n");
+}
+
+server.registerTool(
+  "get_deck",
+  {
+    title: "Get deck",
+    description: "The pitch deck in the app's Deck tab: company, theme, and every slide's recipe (kind, copy, items, chart, table, notes). The art behind it is the Background tab's design.",
+    annotations: { readOnlyHint: true },
+    inputSchema: { full: z.boolean().optional().describe("Also return the full JSON recipe (images elided)") },
+  },
+  async ({ full }) => {
+    const r = await ask<DeckResult>({ type: "get_deck" });
+    const elide = (k: string, v: unknown): unknown => ((k === "image" || k === "src") && typeof v === "string" && v.startsWith("data:") ? `(${Math.round(v.length / 1024)} KB ${v.slice(5, v.indexOf(";"))})` : v);
+    return { content: [{ type: "text", text: `${deckSummary(r)}${full ? `\n\n${JSON.stringify(r.deck, elide, 2)}` : ""}` }] };
+  },
+);
+
+server.registerTool(
+  "set_deck",
+  {
+    title: "Design pitch deck",
+    description: [
+      "Build an investor pitch deck: 1920×1080 slides over the current background, in the app's Deck tab, live.",
+      "Start from a template (outlines from YC, Sequoia, CRV and Point Nine guidance) and a theme, then rewrite each slide with edit.",
+      "Steps run in order: reset, template, theme, randomize, tokens_from_palette, patch, remove, add, edit, place, unplace, duplicate, move, order, replace, select.",
+      "Anything can also be placed freely on a slide with place: text anywhere, images, video, embeds (YouTube, Loom, Figma…), files. The person can drag, resize, type into and delete the same elements in the app, so read get_deck before changing what they placed.",
+      "Write like a funded deck: the headline is the takeaway, one idea per slide, numbers big and sourced, a traction curve of actuals, bottom-up market math, an honest competition table, a team slide of proof, an ask with use of funds and dated milestones.",
+      "Check with render_deck.",
+    ].join(" "),
+    inputSchema: {
+      reset: z.boolean().optional(),
+      template: z
+        .enum(DECK_TEMPLATES.map((t) => t.id) as [string, ...string[]])
+        .optional()
+        .describe(`Replaces the slides with an outline: ${DECK_TEMPLATES.map((t) => `${t.id} (${t.hint})`).join("; ")}`),
+      theme: z
+        .enum(DECK_THEMES.map((t) => t.id) as [string, ...string[]])
+        .optional()
+        .describe(`A whole look (background, type, colour, art placement), keeps the slides: ${DECK_THEMES.map((t) => t.id).join(", ")}`),
+      randomize: z.number().int().min(0).optional().describe("A random look over the same slides, from this seed"),
+      tokens_from_palette: z.boolean().optional(),
+      patch: deckPatch.optional(),
+      remove: z.array(z.number().int().min(0)).optional().describe("Slide indexes to drop"),
+      add: z
+        .array(z.object({ kind: z.enum(KIND_IDS), at: z.number().int().min(0).optional(), patch: slidePatch.optional() }))
+        .optional()
+        .describe("Slides to insert, with starter copy unless patched; at = index it lands on"),
+      edit: z.array(z.object({ index: z.number().int().min(0), patch: slidePatch })).optional().describe("Patches by index, after remove and add. items, list and table rows replace whole lists"),
+      place: z
+        .array(z.object({ slide: z.number().int().min(0), extra }))
+        .optional()
+        .describe("Free elements to add to a slide, or, with an existing id, to change in place (only the given fields)"),
+      unplace: z.array(z.object({ slide: z.number().int().min(0), id: z.string() })).optional().describe("Free elements to remove, by slide and id"),
+      duplicate: z.array(z.number().int().min(0)).optional().describe("Slides to copy, by index (after edit); each copy lands right after its original"),
+      order: z.array(z.number().int().min(0)).optional().describe("The whole new slide order as old indexes, e.g. [0, 3, 1, 2, …]; every index exactly once"),
+      replace: z.array(z.object({ find: z.string().min(1), with: z.string() })).optional().describe("Find and replace across every piece of text in the deck (company, round, copy, tables, notes, text boxes)"),
+      move: z.object({ from: z.number().int().min(0), to: z.number().int().min(0) }).optional(),
+      select: z.number().int().min(0).optional().describe("The slide the app shows"),
+      note,
+    },
+  },
+  async ({ reset, template, theme, randomize, tokens_from_palette, patch, remove, add, edit, place, unplace, duplicate, order, replace, move, select, note: why }) => {
+    let p = patch;
+    if (p?.slides) p = { ...p, slides: await Promise.all(p.slides.map(inlineSlide)) };
+    const a = add ? await Promise.all(add.map(async (x) => ({ ...x, patch: x.patch ? await inlineSlide(x.patch) : undefined }))) : undefined;
+    const e = edit ? await Promise.all(edit.map(async (x) => ({ ...x, patch: await inlineSlide(x.patch) }))) : undefined;
+    const pl = place ? await Promise.all(place.map(async (x) => ({ ...x, extra: await inlineExtra(x.extra) }))) : undefined;
+    const r = await ask<DeckResult>(
+      { type: "set_deck", reset, template, theme, randomize, tokensFromPalette: tokens_from_palette, patch: p, remove, add: a, edit: e, place: pl, unplace, duplicate, order, replace, move, select },
+      120_000,
+      why,
+    );
+    return { content: [{ type: "text", text: deckSummary(r) }] };
+  },
+);
+
+server.registerTool(
+  "render_deck",
+  {
+    title: "Render deck",
+    description: "Screenshot slides as they print, with the art still, to check the design. Needs Chrome or Chromium. Returns half-size images unless full_size; save_to writes PNGs.",
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      slides: z.array(z.number().int().min(0)).max(30).optional().describe("0-based indexes; default all presented slides, at most 8 when returning images"),
+      full_size: z.boolean().optional().describe("1920×1080 instead of 960×540"),
+      save_to: z.string().optional().describe(`Directory or file prefix for the PNGs; relative paths land in ${OUT_DIR}`),
+    },
+  },
+  async ({ slides, full_size, save_to }) => {
+    const r = await ask<DeckResult>({ type: "export_deck", slides: true }, 120_000);
+    const pages = r.slides ?? [];
+    const pick = (slides ?? pages.map((_, i) => i)).filter((i) => pages[i]).slice(0, save_to ? 30 : 8);
+    const content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] = [];
+    if (!pick.length) content.push({ type: "text", text: "No such slides (skipped slides don't render)." });
+    for (const i of pick) {
+      const png = await screenshot(pages[i] as string, 1920, 1080, full_size || save_to ? 1 : 0.5);
+      if (save_to) {
+        const path = outPath(`${save_to.replace(/\.png$/i, "")}-${String(i + 1).padStart(2, "0")}.png`, "");
+        await mkdir(dirname(path), { recursive: true });
+        await writeFile(path, png);
+        content.push({ type: "text", text: `slide ${i} saved to ${path}` });
+      } else {
+        content.push({ type: "text", text: `slide ${i} · ${r.deck.slides[i]?.kind}` });
+        content.push({ type: "image", data: png.toString("base64"), mimeType: "image/png" });
+      }
+    }
+    if (save_to) tell(`Saved ${pick.length} slide PNGs`);
+    return { content };
+  },
+);
+
+/* Where everything sits on a slide, measured in a real browser with the
+   slide's fonts: so an agent can put a free element in empty space, size a
+   text box to its neighbours, or spot text that runs into something. */
+const MEASURE = `<script>
+(document.fonts?document.fonts.ready:Promise.resolve()).then(function(){
+var st=document.querySelector(".stage").getBoundingClientRect(),sl=document.querySelector(".slide.on")||document.querySelector(".slide");
+var Q=[["brand",".brand"],["eyebrow",".eyebrow"],["headline",".hl"],["body",".lede"],["contact",".contact"],["proof",".proof li"],["card",".cards>*"],["metric",".metrics>*"],["tier",".tiers>*"],["callout",".callouts>*"],["screenshot",".window"],["chart",".plot"],["table","table.matrix"],["person",".people>*"],["logo",".logos .logo"],["funds",".funds"],["milestones",".miles"],["attribution",".who"],["footer",".foot"],["number",".num"]];
+var out=[];Q.forEach(function(q){[].forEach.call(sl.querySelectorAll(q[1]),function(el,i){var r=el.getBoundingClientRect();if(!r.width||!r.height)return;
+out.push({what:q[0]+(sl.querySelectorAll(q[1]).length>1?" "+i:""),x:Math.round(r.left-st.left),y:Math.round(r.top-st.top),w:Math.round(r.width),h:Math.round(r.height),text:(el.innerText||"").replace(/\\s+/g," ").trim().slice(0,60)})})});
+[].forEach.call(sl.querySelectorAll(".xel"),function(el,i){var r=el.getBoundingClientRect();out.push({what:"placed "+i,x:Math.round(r.left-st.left),y:Math.round(r.top-st.top),w:Math.round(r.width),h:Math.round(r.height),text:(el.innerText||"").replace(/\\s+/g," ").trim().slice(0,60)})});
+var pre=document.createElement("pre");pre.id="layout";pre.textContent=JSON.stringify(out);document.body.append(pre)})
+</script>`;
+
+async function measure(html: string): Promise<{ what: string; x: number; y: number; w: number; h: number; text: string }[]> {
+  const chrome = CHROMES.find((p) => existsSync(p));
+  if (!chrome) throw new Error("layout_deck needs Chrome or Chromium installed (or DITHER_CHROME set to its binary).");
+  const dir = await mkdtemp(resolve(tmpdir(), "dither-layout-"));
+  try {
+    const page = resolve(dir, "slide.html");
+    await writeFile(page, html.replace("</body>", `${MEASURE}</body>`));
+    const proc = Bun.spawn(
+      [chrome, "--headless=new", "--hide-scrollbars", "--window-size=1920,1080", "--virtual-time-budget=5000", `--user-data-dir=${resolve(dir, "profile")}`, "--dump-dom", `file://${page}`],
+      { stdout: "pipe", stderr: "ignore" },
+    );
+    const timer = setTimeout(() => proc.kill(), 60_000);
+    const dom = await new Response(proc.stdout).text();
+    clearTimeout(timer);
+    const json = dom.match(/<pre id="layout">([\s\S]*?)<\/pre>/)?.[1];
+    if (!json) throw new Error("Chrome did not measure the slide");
+    return JSON.parse(json.replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&"));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+server.registerTool(
+  "layout_deck",
+  {
+    title: "Measure deck layout",
+    description:
+      "Where everything sits on each slide, in slide pixels (1920×1080, origin top-left), measured in Chrome with the real fonts: headline, body, cards, chart, table, people, footer, and every placed element (in the order of the slide's extras). Use it to place free elements in empty space, line them up with the layout, or catch text that overflows. Needs Chrome.",
+    annotations: { readOnlyHint: true },
+    inputSchema: { slides: z.array(z.number().int().min(0)).max(30).optional().describe("0-based indexes; default all") },
+  },
+  async ({ slides }) => {
+    const r = await ask<DeckResult>({ type: "export_deck", slides: true }, 120_000);
+    const pages = r.slides ?? [];
+    const pick = (slides ?? pages.map((_, i) => i)).filter((i) => pages[i]);
+    const lines: string[] = ["Slide boxes in px (x,y w×h). Safe area: x 112–1808, y 64–1016; footer row near y 960."];
+    for (const i of pick) {
+      const boxes = await measure(pages[i] as string);
+      const s = r.deck.slides[i];
+      lines.push(`\nslide ${i} · ${s?.kind}${s?.extras.length ? ` · placed ids in order: ${s.extras.map((x) => x.id).join(", ")}` : ""}`);
+      for (const b of boxes) lines.push(`  ${b.what.padEnd(12)} ${b.x},${b.y} ${b.w}×${b.h}${b.text ? `  ${JSON.stringify(b.text)}` : ""}`);
+      const bottom = Math.max(...boxes.filter((b) => !/footer|number|brand/.test(b.what)).map((b) => b.y + b.h), 0);
+      lines.push(`  free below content: y ${bottom}–940`);
+    }
+    return { content: [{ type: "text", text: lines.join("\n") }] };
+  },
+);
+
+server.registerTool(
+  "undo",
+  {
+    title: "Undo",
+    description: "Step back through the app's own history, as ⌘Z does: the design (avatar and background recipes) or the deck. The person's own edits are in the same history.",
+    inputSchema: { target: z.enum(["design", "deck"]), steps: z.number().int().min(1).max(50).optional(), note },
+  },
+  async ({ target, steps, note: why }) => {
+    const r = await ask<Result>({ type: "undo", target, steps }, 120_000, why);
+    return { content: [{ type: "text", text: "deck" in r ? deckSummary(r as DeckResult) : summary(r as DesignResult) }] };
+  },
+);
+
+server.registerTool(
+  "clear_media",
+  {
+    title: "Remove image or logo",
+    description: "Take away the dropped image (the source of the image pattern) or the logo dithered into the design.",
+    inputSchema: { what: z.enum(["image", "logo"]), note },
+  },
+  async ({ what, note: why }) => {
+    const r = await ask<DesignResult>({ type: "clear_media", what }, 30_000, why);
+    return { content: [{ type: "text", text: `The ${what} is gone.\n${summary(r)}` }] };
+  },
+);
+
+/** The deck as a PDF, one slide per page, through headless Chrome's print. */
+async function printPdf(html: string, path: string): Promise<void> {
+  const chrome = CHROMES.find((p) => existsSync(p));
+  if (!chrome) throw new Error("A PDF needs Chrome or Chromium installed (or DITHER_CHROME set to its binary). Or use format html and print from a browser.");
+  const dir = await mkdtemp(resolve(tmpdir(), "dither-deck-"));
+  try {
+    const page = resolve(dir, "deck.html");
+    await writeFile(page, html);
+    const proc = Bun.spawn(
+      [
+        chrome,
+        "--headless=new",
+        "--use-angle=swiftshader",
+        "--enable-unsafe-swiftshader",
+        "--allow-file-access-from-files",
+        "--virtual-time-budget=8000",
+        "--run-all-compositor-stages-before-draw",
+        "--no-pdf-header-footer",
+        `--user-data-dir=${resolve(dir, "profile")}`,
+        `--print-to-pdf=${path}`,
+        `file://${page}`,
+      ],
+      { stdout: "ignore", stderr: "ignore" },
+    );
+    const timer = setTimeout(() => proc.kill(), 120_000);
+    await proc.exited;
+    clearTimeout(timer);
+    if (!existsSync(path)) throw new Error("Chrome did not produce a PDF");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+server.registerTool(
+  "export_deck",
+  {
+    title: "Export deck",
+    description:
+      "Save the deck. html: one self-contained file that presents (arrows, F fullscreen, N notes, the art drifting between slides) and prints. pdf: one slide per page, text selectable, for DocSend and email; needs Chrome.",
+    inputSchema: {
+      format: z.enum(["html", "pdf"]).default("pdf"),
+      save_to: z.string().optional().describe(`File path; relative paths land in ${OUT_DIR}. Default: <company>-deck.<format>`),
+    },
+  },
+  async ({ format, save_to }) => {
+    const r = await ask<DeckResult>({ type: "export_deck" }, 120_000);
+    const name = `${r.deck.company.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "pitch"}-deck.${format}`;
+    const path = outPath(save_to ? (extname(save_to) ? save_to : `${save_to}.${format}`) : name, "");
+    await mkdir(dirname(path), { recursive: true });
+    if (format === "pdf") await printPdf(r.html, path);
+    else await writeFile(path, r.html);
+    const kb = (await stat(path)).size / 1024;
+    tell(`Saved deck ${format.toUpperCase()} to ${path}`);
+    return { content: [{ type: "text", text: `Saved ${r.deck.slides.filter((x) => !x.skip).length}-slide deck as ${format.toUpperCase()} (${kb.toFixed(0)} KB) to ${path}` }] };
   },
 );
 

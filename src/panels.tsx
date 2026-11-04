@@ -406,6 +406,77 @@ export function ImagePanel({
   );
 }
 
+/** A dropped logo, dithered into the design in the same cells and palette. */
+export function LogoPanel({
+  logo,
+  params,
+  set,
+  onPick,
+  onDropFile,
+  onClear,
+}: {
+  logo: LoadedImage | null;
+  params: Params;
+  set: SetParam;
+  onPick: () => void;
+  onDropFile: (file: File) => void;
+  onClear: () => void;
+}): ReactElement {
+  const pct = (v: number): string => `${Math.round(v * 100)}%`;
+  return (
+    <Section title="Logo" count={logo ? (params.logo ? "On" : "Hidden") : "None"}>
+      {logo ? (
+        <div className="imgrow">
+          <Ic name="image" size={14} />
+          <span className="l" title={logo.name}>
+            {logo.name}
+          </span>
+          <button type="button" className="go ghost sm" onClick={onPick}>
+            Replace
+          </button>
+          <button type="button" className="go ghost icon sm" onClick={onClear} aria-label="Remove logo" data-tip="Remove">
+            <Ic name="x" size={12} />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="go ghost logodrop"
+          onClick={onPick}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/") || /\.svg$/i.test(f.name));
+            if (!file) return;
+            // Ours, not the stage's: the window's drop would make it the pattern.
+            e.preventDefault();
+            e.stopPropagation();
+            onDropFile(file);
+          }}
+        >
+          <Ic name="upload" /> Drop a logo, or choose…
+        </button>
+      )}
+      {logo ? (
+        <>
+          <Switch label="Show logo" checked={params.logo} onChange={(v) => set("logo", v)} />
+          <Slider label="Size" value={params.logoSize} min={0.1} max={1.4} step={0.01} reset={0.55} format={pct} onChange={(v) => set("logoSize", v)} />
+          <Slider label="Tone" value={params.logoTone} min={0} max={1} step={0.01} reset={1} format={(v) => (v > 0.66 ? "Light" : v < 0.34 ? "Dark" : "Mid")} onChange={(v) => set("logoTone", v)} />
+          <Slider label="Solid" value={params.logoMix} min={0} max={1} step={0.01} reset={1} format={pct} onChange={(v) => set("logoMix", v)} />
+          <Slider label="Halo" value={params.logoHalo} min={0} max={1} step={0.01} reset={0.5} format={pct} onChange={(v) => set("logoHalo", v)} />
+          <Row>
+            <Slider label="X" value={params.logoX} min={-1} max={1} step={0.01} reset={0} onChange={(v) => set("logoX", v)} />
+            <Slider label="Y" value={params.logoY} min={-1} max={1} step={0.01} reset={0} onChange={(v) => set("logoY", v)} />
+          </Row>
+          <Switch label="Keep the logo's own shading" checked={params.logoColors} onChange={(v) => set("logoColors", v)} />
+          <p className="hint">The mark breaks into the same pixels and palette as the pattern. Lower Solid to let the pattern dither through it; Halo clears a ring so it reads.</p>
+        </>
+      ) : (
+        <p className="hint">A PNG or SVG with transparency works best. A logo on a flat background has that background keyed out.</p>
+      )}
+    </Section>
+  );
+}
+
 const GROUPS = [...new Set(FORMATS.map((f) => f.group))];
 
 /** Background sizes, grouped by where they end up. */

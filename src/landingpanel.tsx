@@ -38,7 +38,7 @@ type Props = {
 
 const FONT_OPTIONS = [{ id: SYSTEM_FONT, label: "System" }, ...Object.keys(FONTS).map((f) => ({ id: f, label: f }))];
 
-function Text({ label, value, onChange, area, placeholder }: { label: string; value: string; onChange: (v: string) => void; area?: number; placeholder?: string }): ReactElement {
+export function Text({ label, value, onChange, area, placeholder }: { label: string; value: string; onChange: (v: string) => void; area?: number; placeholder?: string }): ReactElement {
   const id = useId();
   return (
     <div className="fld">
@@ -52,7 +52,7 @@ function Text({ label, value, onChange, area, placeholder }: { label: string; va
   );
 }
 
-function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): ReactElement {
+export function Colour({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }): ReactElement {
   const id = useId();
   return (
     <div className="fld inline">
@@ -281,6 +281,6 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
 }
 
 /** The curated fonts, plus whatever odd name the agent picked, so the select can show it. */
-function withCurrent(name: string): { id: string; label: string }[] {
+export function withCurrent(name: string): { id: string; label: string }[] {
   return FONT_OPTIONS.some((o) => o.id === name) ? FONT_OPTIONS : [...FONT_OPTIONS, { id: name, label: name }];
 }

@@ -100,3 +100,35 @@ export async function imageDataUrl(bitmap: ImageBitmap, max = 1024): Promise<str
   // WebP keeps alpha at a fraction of PNG's size; browsers that can't encode it fall back to PNG.
   return canvas.toDataURL("image/webp", 0.9);
 }
+
+/**
+ * A logo ready to dither: at most 1024 on a side, with transparency. A logo
+ * that has none (a JPG, a PNG on white) has the colour of its corners keyed
+ * out, softly, so only the mark is left.
+ */
+export async function logoFromImage(loaded: LoadedImage): Promise<LoadedImage> {
+  const k = Math.min(1, 1024 / Math.max(loaded.width, loaded.height));
+  const w = Math.max(1, Math.round(loaded.width * k));
+  const h = Math.max(1, Math.round(loaded.height * k));
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return loaded;
+  ctx.drawImage(loaded.bitmap, 0, 0, w, h);
+  const data = ctx.getImageData(0, 0, w, h);
+  const p = data.data;
+  let clear = 0;
+  for (let i = 3; i < p.length; i += 4) if (p[i]! < 250) clear++;
+  if (clear < p.length / 4 / 100) {
+    const at = (x: number, y: number): number => (y * w + x) * 4;
+    const corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
+    const bg = [0, 1, 2].map((c) => corners.reduce((sum, i) => sum + p[i + c]!, 0) / 4);
+    for (let i = 0; i < p.length; i += 4) {
+      const d = Math.hypot(p[i]! - bg[0]!, p[i + 1]! - bg[1]!, p[i + 2]! - bg[2]!) / 441;
+      p[i + 3] = Math.round(255 * Math.min(1, Math.max(0, (d - 0.04) / 0.16)));
+    }
+    ctx.putImageData(data, 0, 0);
+  }
+  loaded.bitmap.close();
+  const bitmap = await createImageBitmap(canvas, { premultiplyAlpha: "premultiply" });
+  return { name: loaded.name, width: w, height: h, bitmap };
+}
