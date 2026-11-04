@@ -1118,7 +1118,7 @@ addEventListener("pointerover",function(e){if(drag||editing)return;var c=e.targe
 if(hov&&hov!==c)hov.classList.remove("hov");hov=c;item=e.target.closest&&e.target.closest("[data-item]");if(hov)hov.classList.add("hov");showBar()});
 bar.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||!hov)return;send({dither:"remove",id:item?item.dataset.item:hov.dataset.c});bar.style.display="none"});
 addEventListener("click",function(e){if(e.target.closest("a"))e.preventDefault()},true);
-addEventListener("contextmenu",function(e){if(editing)return;e.preventDefault();send({dither:"menu",from:"landing",x:e.clientX,y:e.clientY})});
+addEventListener("contextmenu",function(e){if(editing)return;e.preventDefault();var i=e.target.closest("[data-item]"),c=e.target.closest("[data-c]");send({dither:"menu",from:"landing",x:e.clientX,y:e.clientY,hit:i?i.dataset.item:c?c.dataset.c:""})});
 addEventListener("pointerdown",function(e){if(editing||e.button!==0||e.target.closest(".ed-bar"))return;var c=e.target.closest("[data-c]");if(!c)return;
 var r=c.getBoundingClientRect();drag={el:c,x0:e.clientX,y0:e.clientY,r:r,moved:false};e.preventDefault()});
 addEventListener("pointermove",function(e){if(!drag)return;var dx=e.clientX-drag.x0,dy=e.clientY-drag.y0;

@@ -1,7 +1,7 @@
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 import type { Placement } from "./embed.ts";
 import type { Landing, LandingPatch } from "./landing.ts";
-import type { Deck, DeckPatch, Extra, SlideKind, SlidePatch } from "./deck.ts";
+import type { Deck, DeckPatch, ExtraPatch, SlideKind, SlidePatch } from "./deck.ts";
 import type { VideoFormat } from "./export.ts";
 
 /* The bridge between the MCP server and an open app tab.
@@ -52,6 +52,8 @@ export type Request =
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
   /** Step back through the app's own history, as ⌘Z does. */
   | { type: "undo"; target: "design" | "deck"; steps?: number }
+  /** Open the deck's Present window (desktop app), from a slide. */
+  | { type: "present"; slide?: number }
   /** Take the dropped image or the logo away. */
   | { type: "clear_media"; what: "image" | "logo" }
   | { type: "get_landing" }
@@ -90,7 +92,7 @@ export type Request =
       /** Patches to slides by index, after `remove` and `add`. */
       edit?: { index: number; patch: SlidePatch }[];
       /** Free elements to add, or with a known id to change in place, after `edit`. */
-      place?: { slide: number; extra: Partial<Extra> }[];
+      place?: { slide: number; extra: ExtraPatch }[];
       /** Free elements to remove. */
       unplace?: { slide: number; id: string }[];
       /** Copy slides, by index; each copy lands right after its original. After `edit`. */

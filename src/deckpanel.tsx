@@ -108,9 +108,7 @@ function Placed({ slide, onPlace, onUnplace }: { slide: Slide; onPlace: Props["o
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="hint">Drop or paste anything on the slide, double-click to type anywhere. Click to select, drag to move, the corner resizes, Delete removes.</p>
-      )}
+      ) : null}
     </div>
   );
 }
@@ -318,7 +316,6 @@ export function DeckPanel(p: Props): ReactElement {
   return (
     <>
       <Section title="Templates" count={String(DECK_TEMPLATES.length)}>
-        <p className="hint">Outlines of decks that raise, with starter copy and the guidance in each slide's notes. Replaces the slides; the company and the look stay.</p>
         <div className="templates">
           {DECK_TEMPLATES.map((t) => (
             <button key={t.id} type="button" className="pcard tcard" onClick={() => p.onTemplate(t)}>
@@ -332,7 +329,6 @@ export function DeckPanel(p: Props): ReactElement {
       </Section>
 
       <Section title="Themes" count={String(DECK_THEMES.length)}>
-        <p className="hint">A whole look: background, type, colour, where the art shows. The slides stay.</p>
         <div className="presetgrid">
           {DECK_THEMES.map((t) => {
             const bg = PRESETS.find((x) => x.id === t.background);
@@ -373,9 +369,7 @@ export function DeckPanel(p: Props): ReactElement {
           </div>
           <Switch label="Skip when presenting and in the PDF" checked={slide.skip} onChange={(skip) => p.onSlide({ skip })} />
           <Select<SlideKind> label="Kind" value={slide.kind} options={KIND_IDS.map((id) => ({ id, label: kindOf(id).label }))} onChange={p.onKind} />
-          <p className="hint">{spec.hint}</p>
           <Segmented label="Art" value={slide.art} onChange={(art) => p.onSlide({ art })} options={ARTS.map((x) => ({ value: x.id, label: x.label, tip: x.hint }))} />
-          <p className="hint">Double-click text on the slide to edit it there.</p>
           {spec.eyebrow && (slide.kind === "cover" || deck.tokens.labels) ? <Text label={slide.kind === "cover" ? "Eyebrow · empty shows the round" : spec.eyebrow} value={slide.eyebrow} onChange={(eyebrow) => p.onSlide({ eyebrow })} /> : null}
           <Text label={`${spec.headline} · *stars* for accent`} value={slide.headline} area={3} onChange={(headline) => p.onSlide({ headline })} />
           {spec.body ? <Text label={spec.body} value={slide.body} area={2} onChange={(body) => p.onSlide({ body })} /> : null}

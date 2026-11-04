@@ -262,9 +262,7 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
           </button>
         ))}
       </div>
-      {off ? (
-        <p className="hint">Pick an effect, then move the pointer over the preview.</p>
-      ) : (
+      {off ? null : (
         <>
           <Slider label="Radius" value={params.interactRadius} min={0.1} max={2} step={0.01} reset={0.6} onChange={(v) => set("interactRadius", v)} />
           <Slider label="Strength" value={params.interactStrength} min={0} max={3} step={0.01} reset={1} onChange={(v) => set("interactStrength", v)} />
@@ -278,7 +276,6 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
             format={(v) => (v < 0.05 ? "Instant" : `${Math.round(v * 100)}%`)}
             onChange={(v) => set("interactEase", v)}
           />
-          <p className="hint">Exports render without the pointer; the HTML embed follows the visitor's.</p>
         </>
       )}
     </Section>
@@ -347,7 +344,7 @@ export function EmbedPanel({
         onChange={onPlacement}
         options={PLACEMENTS.map((p) => ({ value: p.id, label: p.id === "page" ? "Page" : p.id === "fill" ? "Fill" : "Inline", tip: p.label }))}
       />
-      <p className="hint">{PLACEMENTS.find((p) => p.id === placement)?.hint}. One canvas and one script, no dependencies; it animates, follows the pointer and pauses offscreen.</p>
+      <p className="hint">{PLACEMENTS.find((p) => p.id === placement)?.hint}</p>
       <Row>
         <button type="button" className="go sm" onClick={onCopy}>
           <Ic name="code" size={12} /> Copy HTML
@@ -401,7 +398,6 @@ export function ImagePanel({
           : "Brightness runs along the palette, dark to light: a gradient map. Order the swatches to taste."}
       </p>
       <Segmented label="Fit" value={params.fit} onChange={(v) => set("fit", v)} options={FITS.map((f) => ({ value: f.id, label: f.label }))} />
-      <p className="hint">Scale zooms out, warp and twist distort, and animation drifts the warp.</p>
     </Section>
   );
 }
@@ -468,11 +464,8 @@ export function LogoPanel({
             <Slider label="Y" value={params.logoY} min={-1} max={1} step={0.01} reset={0} onChange={(v) => set("logoY", v)} />
           </Row>
           <Switch label="Keep the logo's own shading" checked={params.logoColors} onChange={(v) => set("logoColors", v)} />
-          <p className="hint">The mark breaks into the same pixels and palette as the pattern. Lower Solid to let the pattern dither through it; Halo clears a ring so it reads.</p>
         </>
-      ) : (
-        <p className="hint">A PNG or SVG with transparency works best. A logo on a flat background has that background keyed out.</p>
-      )}
+      ) : null}
     </Section>
   );
 }
@@ -563,7 +556,6 @@ export function VideoPanel({ options, onChange }: { options: VideoOptions; onCha
         format={(v) => `${v}×`}
         onChange={(v) => onChange({ ...options, cycles: v })}
       />
-      <p className="hint">Every clip loops seamlessly: the last frame flows back into the first.</p>
     </Section>
   );
 }

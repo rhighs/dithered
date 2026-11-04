@@ -124,16 +124,28 @@ function noApp(): Error {
   return new Error(
     bridgeError ??
       [
-        "No Dithered tab is connected.",
-        `Start the app with \`bun run dev\` in ${REPO} and open ${APP_URL} in a browser with WebGL2.`,
+        "Dithered isn't open.",
+        "Open the Dithered app, or run `bun run dev` in a clone and open it in a browser.",
         "It connects on its own within a couple of seconds; then retry.",
       ].join(" "),
   );
 }
 
+/** With the desktop app installed, a request brings it up instead of failing. */
+async function appTab(): Promise<ServerWebSocket<unknown>> {
+  const open = current();
+  if (open) return open;
+  if (process.platform === "darwin") Bun.spawn(["open", "-g", "-a", "Dithered"], { stdout: "ignore", stderr: "ignore" });
+  for (let i = 0; i < 40; i++) {
+    await Bun.sleep(250);
+    const ws = current();
+    if (ws) return ws;
+  }
+  throw noApp();
+}
+
 async function ask<T extends Result>(request: Request, timeoutMs = 60_000, note?: string): Promise<T> {
-  const ws = current();
-  if (!ws) throw noApp();
+  const ws = await appTab();
   const id = nextId++;
   const reply = await new Promise<Reply>((resolveReply) => {
     const timer = setTimeout(() => {
@@ -789,6 +801,16 @@ server.registerTool(
 
 const imageRef = z.string().max(4_000_000).describe("A local file path, an https URL, or a data: URL; '' removes it");
 
+const crop = z
+  .object({
+    x: z.number().min(0).max(100).describe("Point kept in view, left to right; 50 is the centre"),
+    y: z.number().min(0).max(100).describe("Point kept in view, top to bottom"),
+    z: z.number().min(1).max(8).describe("Zoom; 1 fills the frame"),
+    s: z.number().min(0).max(900).describe("Team portraits only: frame size in px; 0 keeps the layout's"),
+  })
+  .partial()
+  .describe("How the image sits in its frame");
+
 const extra = z
   .object({
     id: z.string().max(40).describe("Keep it to change an element in place; new elements get one"),
@@ -805,6 +827,7 @@ const extra = z
     align: z.enum(["left", "center", "right"]),
     color: z.string().describe("#rrggbb, or '' to follow the theme"),
     fit: z.enum(["cover", "contain"]).describe("Images and video: fill the box, or show all of it"),
+    crop,
     shape: z.enum(Object.keys(SHAPE_PATHS) as [ShapeName, ...ShapeName[]]).describe("Draw: a ready-made path stretched over the box: rect, ellipse, line (top-left to bottom-right), hline, vline, arrow (pointing right; flip with a path)"),
     path: z.string().max(200_000).describe("Draw: SVG path data in a 0–1000 square stretched over the box, e.g. 'M0 1000L500 0L1000 1000Z'. Overrides shape"),
     stroke: z.number().min(0).max(120).describe("Draw: line width in px; 0 for a fill only"),
@@ -820,7 +843,7 @@ const slidePatch = z
     headline: z.string().max(240).describe("The takeaway as a sentence; *stars* for accent words, \n breaks the line. Under ~10 words"),
     body: z.string().max(600).describe("One or two lines backing the headline. Quote slides: the attribution"),
     items: z
-      .array(z.object({ title: z.string().max(80), value: z.string().max(24), body: z.string().max(240), image: imageRef }).partial())
+      .array(z.object({ title: z.string().max(80), value: z.string().max(24), body: z.string().max(240), image: imageRef, crop }).partial())
       .max(12)
       .describe("Per kind: points (title, value = a figure, body), metric/chart (value, title = label, body), market tiers (value, title, body = the math), team (title = name, value = role, body = proof, image = photo), logos (title, image), product callouts (title, body), ask use of funds (title, value = '55%', body)"),
     list: z.array(z.string().max(160)).max(6).describe("Statement proof points, or the ask's milestones"),
@@ -840,6 +863,7 @@ const slidePatch = z
       })
       .partial(),
     image: imageRef.describe("Product slide screenshot"),
+    imageCrop: crop,
     notes: z.string().max(2000).describe("Speaker notes: shown with N while presenting, never printed"),
     skip: z.boolean().describe("Keep in the deck but leave out of the presentation and PDF"),
     extras: z.array(extra).max(40).describe("Free elements over the layout; replaces the slide's list (use place/unplace in set_deck to add or remove one)"),
@@ -1133,6 +1157,19 @@ server.registerTool(
 );
 
 server.registerTool(
+  "present_deck",
+  {
+    title: "Present deck",
+    description: "Open the deck fullscreen in the desktop app's Present window, from a slide. In a browser tab, popup blocking usually stops it.",
+    inputSchema: { slide: z.number().int().min(0).optional().describe("0-based index; default the slide in hand"), note },
+  },
+  async ({ slide, note: why }) => {
+    await ask<DesignResult>({ type: "present", slide }, 30_000, why);
+    return { content: [{ type: "text", text: "Presenting." }] };
+  },
+);
+
+server.registerTool(
   "clear_media",
   {
     title: "Remove image or logo",
@@ -1185,7 +1222,7 @@ server.registerTool(
     description:
       "Save the deck. html: one self-contained file that presents (arrows, F fullscreen, N notes, the art drifting between slides) and prints. pdf: one slide per page, text selectable, for DocSend and email; needs Chrome.",
     inputSchema: {
-      format: z.enum(["html", "pdf"]).default("pdf"),
+      format: z.enum(["html", "pdf", "dithered"]).default("pdf").describe("dithered: a deck file (deck, design, all media), to open in the desktop app or another browser"),
       save_to: z.string().optional().describe(`File path; relative paths land in ${OUT_DIR}. Default: <company>-deck.<format>`),
     },
   },
@@ -1195,7 +1232,10 @@ server.registerTool(
     const path = outPath(save_to ? (extname(save_to) ? save_to : `${save_to}.${format}`) : name, "");
     await mkdir(dirname(path), { recursive: true });
     if (format === "pdf") await printPdf(r.html, path);
-    else await writeFile(path, r.html);
+    else if (format === "dithered") {
+      const { design } = await ask<DesignResult>({ type: "get_design" });
+      await writeFile(path, JSON.stringify({ app: "dithered", version: 1, deck: r.deck, design }));
+    } else await writeFile(path, r.html);
     const kb = (await stat(path)).size / 1024;
     tell(`Saved deck ${format.toUpperCase()} to ${path}`);
     return { content: [{ type: "text", text: `Saved ${r.deck.slides.filter((x) => !x.skip).length}-slide deck as ${format.toUpperCase()} (${kb.toFixed(0)} KB) to ${path}` }] };

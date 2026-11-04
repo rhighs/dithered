@@ -12,7 +12,7 @@
       // Apply a stored theme choice before first paint, so a dark shell never
       // flashes white. "system" leaves the root unstamped.
       try {
-        const theme = localStorage.getItem("dither-avatar:theme");
+        const theme = localStorage.getItem("dithered:theme") ?? localStorage.getItem("dither-avatar:theme");
         if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
       } catch (error) {
         console.debug("theme: stored choice unreadable", error);

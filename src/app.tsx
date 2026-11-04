@@ -84,8 +84,8 @@ import {
   isDeckEdit,
   isDeckKey,
   isDeckOp,
-  changeExtra,
   cleanExtra,
+  setImageAt,
   mapDeckText,
   embedUrl,
   patchDeck,
@@ -96,6 +96,7 @@ import {
 } from "./deck.ts";
 import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
 import { DeckPanel } from "./deckpanel.tsx";
+import { copyPng as clipboardPng, copyText, desktop, onMenu, openInBrowser, pickDeckFile, present } from "./desktop.ts";
 import { getItem, setItem } from "./store.ts";
 import { DeckFrame, Filmstrip } from "./deckpreview.tsx";
 import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
@@ -516,8 +517,7 @@ export function App(): ReactElement {
     const { width, height } = outputSize(d);
     const p = d[d.mode];
     const blob = await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase));
-    download(blob, fileName(p, width, height, "png"));
-    notify(`Saved ${width}×${height} PNG`);
+    if (await download(blob, fileName(p, width, height, "png"))) notify(`Saved ${width}×${height} PNG`);
   }, [outputSize, notify]);
 
   const saveVideo = useCallback(async () => {
@@ -529,8 +529,7 @@ export function App(): ReactElement {
     setProgress(0);
     try {
       const blob = await exclusive(() => renderVideo(exportRenderer(), p, width, height, video, setProgress, controller.signal));
-      download(blob, fileName(p, width, height, video.format));
-      notify(`Saved ${width}×${height} ${video.format.toUpperCase()}`);
+      if (await download(blob, fileName(p, width, height, video.format))) notify(`Saved ${width}×${height} ${video.format.toUpperCase()}`);
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) notify(e instanceof Error ? e.message : String(e));
     } finally {
@@ -635,20 +634,20 @@ export function App(): ReactElement {
   const downloadLanding = useCallback(async () => {
     const html = await landingFor(latestLanding.current, latest.current);
     const name = latestLanding.current.brand.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "landing";
-    download(new Blob([html], { type: "text/html" }), `${name}.html`);
-    notify(`Saved ${name}.html · ${(html.length / 1024).toFixed(0)} KB, one file, no dependencies`);
+    if (await download(new Blob([html], { type: "text/html" }), `${name}.html`)) notify(`Saved ${name}.html`);
   }, [landingFor, notify]);
 
   const copyLanding = useCallback(async () => {
     const html = await landingFor(latestLanding.current, latest.current);
-    navigator.clipboard.writeText(html).then(
-      () => notify(`Page HTML copied · ${(html.length / 1024).toFixed(0)} KB`),
+    copyText(html).then(
+      () => notify("HTML copied"),
       () => notify("Clipboard unavailable"),
     );
   }, [landingFor, notify]);
 
   const openLanding = useCallback(async () => {
     const html = await landingFor(latestLanding.current, latest.current);
+    if (desktop) return openInBrowser(html, "landing.html");
     window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank", "noopener");
   }, [landingFor]);
 
@@ -912,7 +911,7 @@ export function App(): ReactElement {
           await im.decode().catch(() => {});
           const box = fit(im.naturalWidth || 640, im.naturalHeight || 480);
           if (d.onto && d.files.length === 1) {
-            commitDeck(changeExtra(latestDeck.current, at, d.onto, (x) => ({ ...x, src, type: "image" })));
+            commitDeck(setImageAt(latestDeck.current, at, d.onto, d.onto.startsWith("x:") ? src : await readImage(f, 1600), "image"));
             return;
           }
           put({ type: "image", src, text: f.name, ...box, fit: "contain" });
@@ -925,8 +924,8 @@ export function App(): ReactElement {
             v.onerror = r;
           });
           const box = fit(v.videoWidth || 1280, v.videoHeight || 720, 960);
-          if (d.onto && d.files.length === 1) {
-            commitDeck(changeExtra(latestDeck.current, at, d.onto, (x) => ({ ...x, src, type: "video" })));
+          if (d.onto.startsWith("x:") && d.files.length === 1) {
+            commitDeck(setImageAt(latestDeck.current, at, d.onto, src, "video"));
             return;
           }
           put({ type: "video", src, text: f.name, ...box, fit: "cover" });
@@ -952,7 +951,7 @@ export function App(): ReactElement {
       if (added) picked.current = { id: added.id, edit: false };
       notify(made.length === 1 ? `Added ${made[0]?.type === "file" ? (made[0]?.text ?? "a file") : `a ${made[0]?.type}`}` : `Added ${made.length} things`);
     },
-    [commitDeck, notify],
+    [commitDeck, notify, readImage],
   );
 
   const deckOp = useCallback(
@@ -966,11 +965,22 @@ export function App(): ReactElement {
         return;
       }
       if (m.op === "drop") return dropOnSlide(m.slide, m);
+      if (m.op === "replace") {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = m.key.startsWith("x:") ? "image/*,video/*" : "image/*";
+        input.onchange = () => {
+          const files = [...(input.files ?? [])];
+          if (files.length) void dropOnSlide(m.slide, { x: 960, y: 540, files, uri: "", text: "", onto: m.key });
+        };
+        input.click();
+        return;
+      }
       const dk = latestDeck.current;
       const next = applyDeckOp(dk, m, { accent: dk.tokens.accent, muted: dk.tokens.muted, fg: dk.tokens.fg, palette: latest.current.background.palette.slice(-4) });
       if (next === dk) return;
       const local = m.op === "add" && m.local;
-      if (m.op === "move" || m.op === "remove" || local) shownInPage.current = true;
+      if (m.op === "move" || m.op === "remove" || m.op === "crop" || local) shownInPage.current = true;
       commitDeck(next);
       const before = new Set(dk.slides[m.slide]?.extras.map((x) => x.id));
       const added = next.slides[m.slide]?.extras.find((x) => !before.has(x.id));
@@ -1054,19 +1064,65 @@ export function App(): ReactElement {
 
   const downloadDeck = useCallback(async () => {
     const html = await deckFor(latestDeck.current, latest.current, "present");
-    download(new Blob([html], { type: "text/html" }), `${deckName()}.html`);
-    notify(`Saved ${deckName()}.html · ${(html.length / 1024).toFixed(0)} KB, presents and prints on its own`);
+    if (await download(new Blob([html], { type: "text/html" }), `${deckName()}.html`)) notify(`Saved ${deckName()}.html`);
   }, [deckFor, notify]);
 
   const openDeck = useCallback(
     async (print: boolean) => {
       const html = await deckFor(latestDeck.current, latest.current, "present");
+      if (print) notify("In the print dialog: Save as PDF, margins None, background graphics on");
+      if (desktop) {
+        // Presenting stays in the app; printing goes to the browser, which makes the better PDF.
+        await (print ? openInBrowser(html, `${deckName()}.html`, "print") : present(html, latestSlide.current + 1));
+        return;
+      }
       const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
       window.open(print ? `${url}#print` : `${url}#${latestSlide.current + 1}`, "_blank");
-      if (print) notify("In the print dialog: Save as PDF, margins None, background graphics on");
     },
     [deckFor, notify],
   );
+
+  /* A deck file: the deck and the design behind it, photos and video included.
+     It's how a deck moves between browsers, the desktop app and other people. */
+  const saveDeckFile = useCallback(async () => {
+    const file = JSON.stringify({ app: "dithered", version: 1, deck: latestDeck.current, design: latest.current });
+    if (await download(new Blob([file], { type: "application/json" }), `${slug(latestDeck.current.company, "deck")}.dithered`)) notify("Deck saved");
+  }, [notify]);
+
+  const loadDeckFile = useCallback(
+    (text: string) => {
+      const raw = JSON.parse(text) as { app?: string; deck?: DeckPatch; design?: Partial<Design> };
+      if (raw.app !== "dithered" || !raw.deck) throw new Error("That isn't a Dithered deck file");
+      commitDeck(patchDeck(DECK_DEFAULTS, raw.deck));
+      latestSlide.current = 0;
+      setSlideAt(0);
+      if (raw.design?.background) {
+        const d = latest.current;
+        commit({ ...d, mode: "background", background: sanitize(raw.design.background, BACKGROUND_DEFAULTS) });
+      }
+      setLandingOn(false);
+      setDeckOn(true);
+      notify(`Opened ${latestDeck.current.company || "the deck"}`);
+    },
+    [commit, commitDeck, notify],
+  );
+
+  const openDeckFile = useCallback(async () => {
+    try {
+      if (desktop) {
+        const text = await pickDeckFile();
+        if (text) loadDeckFile(text);
+        return;
+      }
+      const input = document.createElement("input");
+      input.type = "file";
+      input.accept = ".dithered,.json";
+      input.onchange = () => void input.files?.[0]?.text().then(loadDeckFile).catch((e: unknown) => notify(e instanceof Error ? e.message : "That file could not be read"));
+      input.click();
+    } catch (e) {
+      notify(e instanceof Error ? e.message : "That file could not be read");
+    }
+  }, [loadDeckFile, notify]);
 
   /** Switch tabs; the landing and deck tabs work on the background design. */
   const showTab = useCallback(
@@ -1081,8 +1137,8 @@ export function App(): ReactElement {
   const copyHtml = useCallback(async () => {
     const d = latest.current;
     const { html } = await embedFor(d, placement[d.mode]);
-    navigator.clipboard.writeText(html).then(
-      () => notify(`HTML copied · ${(html.length / 1024).toFixed(0)} KB, paste it into any page`),
+    copyText(html).then(
+      () => notify("HTML copied"),
       () => notify("Clipboard unavailable"),
     );
   }, [embedFor, placement, notify]);
@@ -1096,7 +1152,7 @@ export function App(): ReactElement {
   }, [embedFor, placement]);
 
   const copyLink = useCallback(() => {
-    navigator.clipboard.writeText(shareUrl(latest.current)).then(
+    copyText(shareUrl(latest.current)).then(
       () => notify("Link copied"),
       () => notify("Clipboard unavailable"),
     );
@@ -1293,6 +1349,15 @@ export function App(): ReactElement {
           setHistory(h.slice(0, Math.max(0, h.length - steps)));
           return result(prev);
         }
+        case "present": {
+          if (req.slide !== undefined) {
+            latestSlide.current = req.slide;
+            setSlideAt(req.slide);
+          }
+          fromMenu.current("present");
+          job.detail(`from slide ${latestSlide.current + 1}`);
+          return result(d);
+        }
         case "clear_media": {
           if (req.what === "logo") {
             clearLogo();
@@ -1463,8 +1528,8 @@ export function App(): ReactElement {
   // Each pattern tile previews with the current look, so picking one is what-you-see.
   /* The right-click menu: what it holds depends on where the click landed
      and on the tab. Rebuilt every render so it always sees current state. */
-  const menuFor = useRef<(target: Element | null, from?: "deck" | "landing") => MenuItem[]>(() => []);
-  menuFor.current = (target, from) => {
+  const menuFor = useRef<(target: Element | null, from?: "deck" | "landing", hit?: string, act?: (a: string) => void) => MenuItem[]>(() => []);
+  menuFor.current = (target, from, hit = "", act = () => {}) => {
     const tab = deckOn ? "deck" : landingOn ? "landing" : mode;
     const go: MenuItem = {
       label: "Go to",
@@ -1490,7 +1555,21 @@ export function App(): ReactElement {
         at();
         f();
       };
-      return [
+      const it = (label: string, a: string, danger = false): MenuItem => ({ label, danger, run: () => act(a) });
+      const order: MenuItem[] = [it("Bring to front", "front"), it("Send to back", "back")];
+      const element: Record<string, MenuItem[]> = {
+        text: [it("Edit text", "edit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        image: [it("Crop", "crop"), it("Replace…", "replace"), it("Fit or fill", "fit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        video: [it("Crop", "crop"), it("Replace…", "replace"), it("Fit or fill", "fit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        draw: [it("Change colour", "color"), it("Fill", "fill"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        embed: [it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        file: [it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
+        photo: [it("Crop", "crop"), it("Replace…", "replace"), "-", it("Remove", "del", true)],
+        logo: [it("Replace…", "replace"), "-", it("Remove", "del", true)],
+        frame: [it("Add photo…", "replace")],
+        field: [it("Edit text", "edit"), "-", it("Delete", "del", true)],
+      };
+      const slideMenu: MenuItem[] = [
         { label: "Present from this slide", run: on(() => void openDeck(false)) },
         "-",
         { label: "Add slide after", items: KIND_IDS.map((k) => ({ label: kindOf(k).label, run: () => addSlide(k, i + 1) })) },
@@ -1506,12 +1585,18 @@ export function App(): ReactElement {
         "-",
         { label: "Save as PDF…", run: () => void openDeck(true) },
         { label: "Download deck HTML", run: () => void downloadDeck() },
+        { label: "Save deck file…", run: () => void saveDeckFile() },
+        { label: "Open deck file…", run: () => void openDeckFile() },
         "-",
         go,
       ];
+      return element[hit] ? [...(element[hit] as MenuItem[]), "-", { label: "Slide", items: slideMenu }] : slideMenu;
     }
     if (landingOn || from === "landing") {
       return [
+        ...(hit
+          ? ([{ label: "Delete", danger: true, run: () => setLanding((l) => applyEdit(l, { dither: "remove", id: hit })) }, "-"] as MenuItem[])
+          : []),
         { label: "Randomize", hint: "R", run: shuffleLanding },
         "-",
         { label: "Open page", run: () => void openLanding() },
@@ -1548,7 +1633,7 @@ export function App(): ReactElement {
       { label: "Copy PNG", run: () => void copyPng() },
       { label: "Save video", hint: "V", disabled: progress !== null, run: () => void saveVideo() },
       { label: "Copy embed HTML", run: () => void copyHtml() },
-      { label: "Copy link", run: copyLink },
+      ...(desktop ? [] : ([{ label: "Copy link", run: copyLink }] as MenuItem[])),
       "-",
       ...(logo
         ? ([
@@ -1575,12 +1660,26 @@ export function App(): ReactElement {
     const p = d[d.mode];
     try {
       const blob = await exclusive(() => renderPng(exportRenderer(), p, width, height, p.phase));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      await clipboardPng(blob);
       notify(`Copied ${width}×${height} PNG`);
     } catch {
       notify("Clipboard unavailable");
     }
   }, [outputSize, notify]);
+
+  // The desktop app's menu bar.
+  const fromMenu = useRef<(id: string) => void>(() => {});
+  fromMenu.current = (id) => {
+    if (id.startsWith("tab-")) showTab(id.slice(4) as Mode | "landing" | "deck");
+    else if (id === "open-deck") void openDeckFile();
+    else if (id === "save-deck") void saveDeckFile();
+    else if (id === "save-png") void savePng();
+    else if (id === "deck-html") void downloadDeck();
+    else if (id === "deck-pdf") void openDeck(true);
+    else if (id === "present") void openDeck(false);
+    else if (id === "randomize") (deckOn ? shuffleDeck : landingOn ? shuffleLanding : shuffle)();
+  };
+  useEffect(() => onMenu((id) => fromMenu.current(id)), []);
 
   // Right-click anywhere but a text field opens the studio's menu; previews
   // send theirs up as a message, from inside their frames.
@@ -1592,13 +1691,14 @@ export function App(): ReactElement {
       setMenu({ x: e.clientX, y: e.clientY, items: menuFor.current(e.target as Element) });
     };
     const fromFrame = (e: MessageEvent): void => {
-      const m = e.data as { dither?: unknown; x?: unknown; y?: unknown; from?: unknown };
+      const m = e.data as { dither?: unknown; x?: unknown; y?: unknown; from?: unknown; hit?: unknown };
       if (e.origin !== "null" || m?.dither !== "menu" || typeof m.x !== "number" || typeof m.y !== "number") return;
       const frame = [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source);
       if (!frame) return;
       const r = frame.getBoundingClientRect();
       const k = r.width / (frame.offsetWidth || r.width);
-      setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, m.from === "landing" ? "landing" : "deck") });
+      const act = (a: string): void => frame.contentWindow?.postMessage({ dither: "deck-do", a }, "*");
+      setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, m.from === "landing" ? "landing" : "deck", typeof m.hit === "string" ? m.hit : "", act) });
     };
     window.addEventListener("contextmenu", open);
     window.addEventListener("message", fromFrame);
@@ -1793,8 +1893,7 @@ export function App(): ReactElement {
         ) : null}
         {deckOn ? (
           <div className="meta mono">
-            Slide {slideAt + 1} of {deck.slides.length} · 1920×1080 · <kbd>←</kbd>
-            <kbd>→</kbd> slides · double-click text to edit
+            Slide {slideAt + 1} of {deck.slides.length}
           </div>
         ) : null}
         {landingOn || deckOn ? null : (
@@ -1825,7 +1924,7 @@ export function App(): ReactElement {
         {deckOn ? (
           <div className="exportbar">
             <span className="outsize">
-              <span className="mono">{deck.slides.filter((s) => !s.skip).length} slides · 16:9</span>
+              <span className="mono">{deck.slides.filter((s) => !s.skip).length} slides</span>
             </span>
             <button type="button" className="go" onClick={() => void openDeck(false)} data-tip="Present in a new tab: arrows, F fullscreen, N notes">
               <Ic name="play" /> Present
@@ -1839,9 +1938,6 @@ export function App(): ReactElement {
           </div>
         ) : landingOn ? (
           <div className="exportbar">
-            <span className="outsize">
-              <span className="mono">one file · no scroll</span>
-            </span>
             <button type="button" className="go" onClick={() => void downloadLanding()} data-tip="Save the page as one HTML file">
               <Ic name="download" /> Page HTML
             </button>
@@ -1889,9 +1985,11 @@ export function App(): ReactElement {
             <button type="button" className="go ghost" onClick={() => void copyHtml()} data-tip="Live snippet for any web page">
               <Ic name="code" /> HTML
             </button>
+            {desktop ? null : (
             <button type="button" className="go ghost icon" onClick={copyLink} data-tip="Copy share link" aria-label="Copy share link">
               <Ic name="link" />
             </button>
+            )}
           </div>
         )}
       </main>
@@ -1932,7 +2030,6 @@ export function App(): ReactElement {
                 }}
                 onUnplace={(id) => void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "remove", id })}
               />
-              <p className="hint pad">Everything below shapes the art behind the slides.</p>
             </>
           ) : null}
           {landingOn ? (
@@ -1944,7 +2041,6 @@ export function App(): ReactElement {
                 onChange={changeLanding}
                 onTokensFromPalette={landingTokensFromPalette}
               />
-              <p className="hint pad">Everything below shapes the background behind the page.</p>
             </>
           ) : null}
           {params.pattern === "image" ? (
@@ -2015,14 +2111,12 @@ export function App(): ReactElement {
           <div>
             <Ic name="upload" size={32} />
             <strong>{deckOn ? "Drop onto the slide" : "Drop to dither"}</strong>
-            <span>{deckOn ? "Images, video, text, any file: drop on the slide itself to place it" : "The image is mapped onto the current palette"}</span>
-          </div>
+                      </div>
           {landingOn || deckOn ? null : (
             <div ref={logoZone} className="logozone">
               <Ic name="image" size={28} />
               <strong>Drop as logo</strong>
-              <span>Dithered into the pattern, in the same pixels</span>
-            </div>
+                          </div>
           )}
         </div>
       ) : null}
@@ -2097,6 +2191,8 @@ function describe(req: Request): string {
       return `Undoing in the ${req.target}`;
     case "clear_media":
       return `Removing the ${req.what}`;
+    case "present":
+      return "Presenting the deck";
     case "get_landing":
       return "Reading the landing page";
     case "set_landing":

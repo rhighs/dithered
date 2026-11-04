@@ -188,7 +188,11 @@ export const CHART_TYPES = [
 ] as const;
 export type ChartType = (typeof CHART_TYPES)[number]["id"];
 
-export type Item = { title: string; value: string; body: string; image: string };
+/** How an image sits in its frame: the point in view (0–100 each way), the zoom, and a frame size in px for portraits (0 keeps the layout's). */
+export type Crop = { x: number; y: number; z: number; s: number };
+export const NO_CROP: Crop = { x: 50, y: 50, z: 1, s: 0 };
+
+export type Item = { title: string; value: string; body: string; image: string; crop: Crop };
 
 /* Free elements: anything put on a slide by hand or by an agent, on top of
    its layout. Text typed anywhere, and whatever was dropped: images, video,
@@ -217,6 +221,8 @@ export type Extra = {
   color: string;
   /** Images and video: fill the box (cover) or show all of it (contain). */
   fit: "cover" | "contain";
+  /** Images and video: what's in view when filling the box. */
+  crop: Crop;
   /** Draw: an SVG path in a 0–1000 square stretched over the box (a pen stroke, a shape, an arrow). */
   path: string;
   /** Draw: line width in slide px. */
@@ -253,6 +259,7 @@ export type Slide = {
   table: Table;
   /** A data: URL or https URL. */
   image: string;
+  imageCrop: Crop;
   /** Speaker notes: shown with N while presenting, never printed. */
   notes: string;
   /** Left out of the presentation and the PDF, kept in the deck. */
@@ -339,7 +346,7 @@ const EMPTY_TABLE: Table = { cols: [], rows: [] };
 let made = 0;
 const newId = (): string => `s${Date.now().toString(36)}${(made++).toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 
-const item = (title: string, value = "", body = "", image = ""): Item => ({ title, value, body, image });
+const item = (title: string, value = "", body = "", image = ""): Item => ({ title, value, body, image, crop: NO_CROP });
 
 /** A slide of `kind`, with `patch` over empty fields. */
 export function makeSlide(kind: SlideKind, patch: Partial<Slide> = {}): Slide {
@@ -360,6 +367,7 @@ const BLANK: Slide = {
   image: "",
   notes: "",
   skip: false,
+  imageCrop: NO_CROP,
   extras: [],
 };
 
@@ -472,7 +480,7 @@ export function cleanSlide(v: unknown, base: Slide = BLANK): Slide {
     items: Array.isArray(o.items)
       ? o.items.slice(0, 12).map((x) => {
           const i = (x && typeof x === "object" ? x : {}) as Record<string, unknown>;
-          return { title: str(i.title, "", 80), value: str(i.value, "", 24), body: str(i.body, "", 240), image: image(i.image, "") };
+          return { title: str(i.title, "", 80), value: str(i.value, "", 24), body: str(i.body, "", 240), image: image(i.image, ""), crop: cleanCrop(i.crop) };
         })
       : base.items,
     list: strs(o.list, 6, 160, base.list),
@@ -493,10 +501,16 @@ export function cleanSlide(v: unknown, base: Slide = BLANK): Slide {
         : base.table.rows,
     },
     image: image(o.image, base.image),
+    imageCrop: o.imageCrop === undefined ? base.imageCrop : cleanCrop(o.imageCrop),
     notes: str(o.notes, base.notes, 2000),
     skip: typeof o.skip === "boolean" ? o.skip : base.skip,
     extras: Array.isArray(o.extras) ? o.extras.slice(0, 40).map((x) => cleanExtra(x)) : base.extras,
   };
+}
+
+export function cleanCrop(v: unknown): Crop {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { x: clamp(o.x, 0, 100, 50), y: clamp(o.y, 0, 100, 50), z: clamp(o.z, 1, 8, 1), s: clamp(o.s, 0, 900, 0) };
 }
 
 // Media can be big (a screen recording); the deck lives in IndexedDB, which takes it.
@@ -520,7 +534,7 @@ export function newExtraId(): string {
 export function cleanExtra(v: unknown, base?: Extra): Extra {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   const type = EXTRA_TYPES.includes(o.type as ExtraType) ? (o.type as ExtraType) : (base?.type ?? "text");
-  const b: Extra = base ?? { id: newExtraId(), type, x: 760, y: 440, w: type === "text" ? 640 : 480, h: type === "text" ? 0 : 270, text: "", src: "", size: 40, font: "body", weight: 500, align: "left", color: "", fit: type === "image" ? "contain" : "cover", path: "", stroke: 6, fill: "" };
+  const b: Extra = base ?? { id: newExtraId(), type, x: 760, y: 440, w: type === "text" ? 640 : 480, h: type === "text" ? 0 : 270, text: "", src: "", size: 40, font: "body", weight: 500, align: "left", color: "", fit: type === "image" ? "contain" : "cover", crop: NO_CROP, path: "", stroke: 6, fill: "" };
   const shape = typeof o.shape === "string" && o.shape in SHAPE_PATHS ? SHAPE_PATHS[o.shape as ShapeName] : undefined;
   return {
     id: str(o.id, b.id, 40) || newExtraId(),
@@ -537,6 +551,7 @@ export function cleanExtra(v: unknown, base?: Extra): Extra {
     align: o.align === "left" || o.align === "center" || o.align === "right" ? o.align : b.align,
     color: typeof o.color === "string" && (o.color === "" || HEX.test(o.color)) ? o.color : b.color,
     fit: o.fit === "cover" || o.fit === "contain" ? o.fit : b.fit,
+    crop: o.crop === undefined ? b.crop : cleanCrop(o.crop),
     path: typeof o.path === "string" && o.path.length < 200_000 && /^[MLHVCSQTAZmlhvcsqtaz0-9 ,.eE+-]*$/.test(o.path) ? o.path : (shape ?? b.path),
     stroke: clamp(Number(o.stroke ?? b.stroke), 0, 120, b.stroke),
     fill: typeof o.fill === "string" && (o.fill === "" || HEX.test(o.fill)) ? o.fill : b.fill,
@@ -544,10 +559,12 @@ export function cleanExtra(v: unknown, base?: Extra): Extra {
 }
 
 /** Loose on purpose, for agents: missing item fields come out empty, a row without `us` isn't us. */
-export type SlidePatch = Partial<Omit<Slide, "chart" | "table" | "items" | "extras">> & {
-  items?: Partial<Item>[];
+export type ExtraPatch = Partial<Omit<Extra, "crop">> & { crop?: Partial<Crop> };
+export type SlidePatch = Partial<Omit<Slide, "chart" | "table" | "items" | "extras" | "imageCrop">> & {
+  items?: (Partial<Omit<Item, "crop">> & { crop?: Partial<Crop> })[];
+  imageCrop?: Partial<Crop>;
   /** Replaces the list; each element's missing fields are filled in. */
-  extras?: Partial<Extra>[];
+  extras?: ExtraPatch[];
   chart?: Partial<Chart>;
   table?: { cols?: string[]; rows?: (Omit<Row, "us"> & { us?: boolean })[] };
 };
@@ -1160,10 +1177,20 @@ function identicon(name: string): string {
   return `<svg viewBox="0 0 7 7" class="face" aria-hidden="true" shape-rendering="crispEdges"><rect width="7" height="7" fill="color-mix(in srgb,var(--fg) 7%,var(--ink))"/>${cells.join("")}</svg>`;
 }
 
-/** A photo, dithered onto the palette at runtime when the theme asks for it. */
-function photo(src: string, alt: string, cls: string, aspect: number, cells: number, dither: boolean): string {
-  return `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}"${dither ? ` data-dither="${cells}" data-aspect="${aspect}"` : ""}>`;
+/** The crop as styles on the image: the same point anchors the fit and the zoom, so panning is linear at any zoom. */
+function cropCss(c: Crop): string {
+  if (c.x === 50 && c.y === 50 && c.z === 1) return "";
+  return `object-fit:cover;object-position:${c.x}% ${c.y}%;transform-origin:${c.x}% ${c.y}%;transform:scale(${c.z});`;
 }
+
+/** A photo, dithered onto the palette at runtime when the theme asks for it. */
+function photo(src: string, alt: string, cls: string, aspect: number, cells: number, dither: boolean, crop: Crop = NO_CROP): string {
+  const css = cropCss(crop);
+  return `<img class="${cls}" src="${esc(src)}" alt="${esc(alt)}" draggable="false"${css ? ` style="${css}"` : ""} data-z="${crop.z}"${dither ? ` data-dither="${cells}" data-aspect="${aspect}"` : ""}>`;
+}
+
+/** Marks a frame in the editor: click to select, crop or replace the image in it. */
+const box = (on: boolean, key: string): string => (on ? ` data-imgbox="${key}"` : "");
 
 /** Dither densities for allocation and market bars, solid first. */
 const FILLS = ["d100", "d75", "d50", "d25"] as const;
@@ -1240,8 +1267,8 @@ function slideContent(deck: Deck, slide: Slide, at: number, e: boolean): string 
     }
     case "product": {
       const shot = s.image
-        ? photo(s.image, s.headline.replace(/\*/g, ""), "shot", 16 / 10, 0, false)
-        : `<div class="shot empty mono">Drop in a screenshot</div>`;
+        ? `<div class="shotbox"${box(e, "image")}>${photo(s.image, s.headline.replace(/\*/g, ""), "shot", 16 / 10, 0, false, s.imageCrop)}</div>`
+        : `<div class="shot empty mono"${box(e, "image")}>Drop in a screenshot</div>`;
       const callouts = s.items.length
         ? `<ul class="callouts">${itemsHtml(s, e, (it, _i, k) => `<li><b${k("title")}>${esc(it.title)}</b>${it.body ? `<span${k("body")}>${esc(it.body)}</span>` : ""}</li>`)}</ul>`
         : "";
@@ -1262,12 +1289,12 @@ function slideContent(deck: Deck, slide: Slide, at: number, e: boolean): string 
       return `<div class="main stack">${head(s, "h2", e)}<div class="people n${s.items.length}">${itemsHtml(
         s,
         e,
-        (it, _i, k) =>
-          `<div class="person"><div class="portrait">${it.image ? photo(it.image, it.title, "face", 1, 72, t.ditherPhotos) : identicon(it.title || "?")}</div><h3${k("title")}>${esc(it.title)}</h3><span class="role mono"${k("value")}>${esc(it.value)}</span>${it.body ? `<p${k("body")}>${esc(it.body)}</p>` : ""}</div>`,
+        (it, i, k) =>
+          `<div class="person"><div class="portrait"${box(e, `item:${i}`)}${it.crop.s ? ` style="width:${it.crop.s}px;height:${it.crop.s}px"` : ""}>${it.image ? photo(it.image, it.title, "face", 1, 72, t.ditherPhotos, it.crop) : identicon(it.title || "?")}</div><h3${k("title")}>${esc(it.title)}</h3><span class="role mono"${k("value")}>${esc(it.value)}</span>${it.body ? `<p${k("body")}>${esc(it.body)}</p>` : ""}</div>`,
       )}</div></div>`;
     case "logos":
-      return `<div class="main stack">${head(s, "h2", e)}<div class="logos n${s.items.length}">${itemsHtml(s, e, (it, _i, k) =>
-        it.image ? `<div class="logo"><img src="${esc(it.image)}" alt="${esc(it.title)}"></div>` : `<div class="logo"><span${k("title")}>${esc(it.title)}</span></div>`,
+      return `<div class="main stack">${head(s, "h2", e)}<div class="logos n${s.items.length}">${itemsHtml(s, e, (it, i, k) =>
+        it.image ? `<div class="logo"${box(e, `item:${i}`)}><img src="${esc(it.image)}" alt="${esc(it.title)}" draggable="false"></div>` : `<div class="logo"><span${k("title")}>${esc(it.title)}</span></div>`,
       )}</div></div>`;
     case "quote": {
       const eyebrow = s.eyebrow ? `<p class="eyebrow"><span class="pip"></span><span${ed(e, "eyebrow")}>${esc(s.eyebrow)}</span></p>` : "";
@@ -1327,33 +1354,33 @@ function bytes(n: number): string {
 
 /** A free element, placed in slide pixels. In the editor it carries its id, for picking, moving and typing. */
 function extraHtml(x: Extra, editor: boolean, still: boolean): string {
-  const box = `left:${x.x}px;top:${x.y}px;width:${x.w}px;${x.h ? `height:${x.h}px;` : ""}`;
+  const frame = `left:${x.x}px;top:${x.y}px;width:${x.w}px;${x.h ? `height:${x.h}px;` : ""}`;
   const tag = editor ? ` data-x="${esc(x.id)}"` : "";
   const cls = `xel x-${x.type}`;
   switch (x.type) {
     case "text": {
       const font = `font:${x.weight} ${x.size}px/1.2 var(--${x.font});text-align:${x.align};${x.color ? `color:${x.color};` : ""}`;
-      return `<div class="${cls}"${tag} style="${box}${font}"><div class="xt"${editor ? ` data-edit="x:${esc(x.id)}"` : ""}>${headlineHtml(x.text) || "&nbsp;"}</div></div>`;
+      return `<div class="${cls}"${tag} style="${frame}${font}"><div class="xt"${editor ? ` data-edit="x:${esc(x.id)}"` : ""}>${headlineHtml(x.text) || "&nbsp;"}</div></div>`;
     }
     case "image":
-      return `<div class="${cls}"${tag} style="${box}"><img src="${esc(x.src)}" alt="${esc(x.text)}" style="object-fit:${x.fit}" draggable="false"></div>`;
+      return `<div class="${cls}"${tag} style="${frame}"><div class="xc"><img src="${esc(x.src)}" alt="${esc(x.text)}" style="object-fit:${x.fit};${cropCss(x.crop)}" data-z="${x.crop.z}" draggable="false"></div></div>`;
     case "video":
-      return `<div class="${cls}"${tag} style="${box}"><video src="${esc(x.src)}" style="object-fit:${x.fit}" autoplay muted loop playsinline preload="auto"></video></div>`;
+      return `<div class="${cls}"${tag} style="${frame}"><div class="xc"><video src="${esc(x.src)}" style="object-fit:${x.fit};${cropCss(x.crop)}" data-z="${x.crop.z}" autoplay muted loop playsinline preload="auto"></video></div></div>`;
     case "embed": {
       // YouTube won't play in a page without a web address (a saved file, the present tab):
       // its poster, opening the video, works everywhere, the PDF included.
       const yt = x.src.match(/(?:youtube\.com\/(?:watch\?v=|shorts\/|embed\/)|youtu\.be\/)([\w-]{6,})/)?.[1];
-      if (yt) return `<div class="${cls}"${tag} style="${box}"><a class="yt" href="https://youtu.be/${yt}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="${esc(x.text || "Video")}" draggable="false"><i></i></a></div>`;
+      if (yt) return `<div class="${cls}"${tag} style="${frame}"><a class="yt" href="https://youtu.be/${yt}" target="_blank" rel="noopener"><img src="https://i.ytimg.com/vi/${yt}/hqdefault.jpg" alt="${esc(x.text || "Video")}" draggable="false"><i></i></a></div>`;
       // Thumbnails have no network to spare: a still stand-in for the player.
-      if (still) return `<div class="${cls}"${tag} style="${box}"><div class="ph"><i></i><span>${esc(x.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] ?? "")}</span></div></div>`;
-      return `<div class="${cls}"${tag} style="${box}"><iframe src="${esc(embedUrl(x.src))}" title="${esc(x.text || "Embedded page")}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
+      if (still) return `<div class="${cls}"${tag} style="${frame}"><div class="ph"><i></i><span>${esc(x.src.replace(/^https?:\/\/(www\.)?/, "").split("/")[0] ?? "")}</span></div></div>`;
+      return `<div class="${cls}"${tag} style="${frame}"><iframe src="${esc(embedUrl(x.src))}" title="${esc(x.text || "Embedded page")}" loading="lazy" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>`;
     }
     case "draw":
       // Strokes keep their width however the box is stretched.
-      return `<div class="${cls}"${tag} style="${box}"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="${esc(x.path)}" fill="${x.fill || "none"}" stroke="${x.stroke ? x.color || "var(--accent)" : "none"}" stroke-width="${x.stroke}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
+      return `<div class="${cls}"${tag} style="${frame}"><svg viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"><path d="${esc(x.path)}" fill="${x.fill || "none"}" stroke="${x.stroke ? x.color || "var(--accent)" : "none"}" stroke-width="${x.stroke}" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`;
     case "file": {
       const size = x.src.startsWith("data:") ? bytes((x.src.length - x.src.indexOf(",") - 1) * 0.75) : "";
-      return `<div class="${cls}"${tag} style="${box}"><a href="${esc(x.src)}" download="${esc(x.text || "file")}" target="_blank" rel="noopener"><svg class="xic" viewBox="0 0 8 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h5v1H0zM0 1h1v9H0zM1 9h7v1H1zM7 3h1v6H7zM5 1h1v1H5zM6 2h1v1H6zM4 1h1v3h3v1H4z"/></svg><span><b>${esc(x.text || "File")}</b>${size ? `<small>${size}</small>` : ""}</span></a></div>`;
+      return `<div class="${cls}"${tag} style="${frame}"><a href="${esc(x.src)}" download="${esc(x.text || "file")}" target="_blank" rel="noopener"><svg class="xic" viewBox="0 0 8 10" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M0 0h5v1H0zM0 1h1v9H0zM1 9h7v1H1zM7 3h1v6H7zM5 1h1v1H5zM6 2h1v1H6zM4 1h1v3h3v1H4z"/></svg><span><b>${esc(x.text || "File")}</b>${size ? `<small>${size}</small>` : ""}</span></a></div>`;
     }
   }
 }
@@ -1413,6 +1440,9 @@ html.livebg .still{display:none}
 .xel{position:absolute;z-index:3}
 .xel img,.xel video,.xel iframe{display:block;width:100%;height:100%;border:0;border-radius:var(--radius)}
 .x-image img{border-radius:0}
+.xc{width:100%;height:100%;overflow:hidden;border-radius:var(--radius)}
+.x-image .xc{border-radius:0}
+.shotbox{overflow:hidden}
 .x-embed .yt{position:relative;display:block;height:100%;overflow:hidden;border-radius:var(--radius);background:#000}
 .x-embed .yt img{object-fit:cover;border-radius:0}
 .x-embed .yt i{position:absolute;left:50%;top:50%;width:96px;height:68px;translate:-50% -50%;border-radius:18px;background:#f00}
@@ -1587,6 +1617,9 @@ var bar=document.querySelector(".hud i"),help=document.querySelector(".help"),no
 ${DRIFT}
 function fit(){var k=Math.min(innerWidth/C.w,innerHeight/C.h);stage.style.transform="translate("+(innerWidth-C.w*k)/2+"px,"+(innerHeight-C.h*k)/2+"px) scale("+k+")"}
 addEventListener("resize",fit);fit();
+/* In the desktop app's Present window the shell owns fullscreen and closing; the page asks by navigating. */
+var app=location.search.indexOf("app")>=0;
+function full(){if(app)location.href="/__fullscreen";else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){})}
 function enter(el){el.classList.remove("enter");void el.offsetWidth;el.classList.add("enter");setTimeout(function(){el.classList.remove("enter")},500)}
 function show(j){j=Math.max(0,Math.min(n-1,j));if(j===i&&S[i].classList.contains("on"))return;S[i].classList.remove("on");i=j;S[i].classList.add("on");if(!root.classList.contains("boot"))enter(S[i]);
 if(bar)bar.style.width=(n>1?i/(n-1)*100:100)+"%";history.replaceState(null,"","#"+(i+1));
@@ -1599,11 +1632,12 @@ if(cm.classList.contains("open")){if(k==="Escape"){closeCm();return}if(k==="Arro
 if(k==="ArrowRight"||k==="PageDown"||k===" "||k==="Enter"||k==="ArrowDown"){e.preventDefault();show(i+1)}
 else if(k==="ArrowLeft"||k==="PageUp"||k==="Backspace"||k==="ArrowUp"){e.preventDefault();show(i-1)}
 else if(k==="Home")show(0);else if(k==="End")show(n-1);
-else if(k==="f"){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){})}
+else if(k==="f")full();
+else if(k==="Escape"&&app)location.href="/__close";
 else if(k==="n")notes.classList.toggle("open")});
 var cm=document.createElement("div");cm.className="cm";cm.setAttribute("role","menu");document.body.append(cm);
 var acts=[["Next","→",function(){show(i+1)}],["Previous","←",function(){show(i-1)}],["First slide","Home",function(){show(0)}],["Last slide","End",function(){show(n-1)}],0,
-["Fullscreen","F",function(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){})}],
+["Fullscreen","F",full],
 ["Speaker notes","N",function(){notes.classList.toggle("open")}],0,["Save as PDF…","⌘P",function(){print()}]];
 acts.forEach(function(a){if(!a){var s=document.createElement("i");cm.append(s);return}var b=document.createElement("button");b.setAttribute("role","menuitem");b.innerHTML="<span></span><kbd></kbd>";b.firstChild.textContent=a[0];b.lastChild.textContent=a[1];b.onclick=function(e){e.stopPropagation();cm.classList.remove("open");a[2]()};cm.append(b)});
 function closeCm(){cm.classList.remove("open")}
@@ -1624,12 +1658,13 @@ const PHOTO_RUNTIME = `(function(){
 var R=__RAMP__,B=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5];
 function go(im){var a=+im.dataset.aspect||1,w=+im.dataset.dither||72,h=Math.max(1,Math.round(w/a)),W=im.naturalWidth,H=im.naturalHeight;if(!W||!H)return;
 var cv=document.createElement("canvas");cv.width=w;cv.height=h;var g=cv.getContext("2d"),ia=W/H,sw,sh,sx,sy;
-if(ia>a){sh=H;sw=H*a;sx=(W-sw)/2;sy=0}else{sw=W;sh=W/a;sx=0;sy=(H-sh)/2}
+var cs=im.style.objectPosition.split(" "),px=(parseFloat(cs[0])||50)/100,py=(parseFloat(cs[1])||50)/100;
+if(ia>a){sh=H;sw=H*a;sx=(W-sw)*px;sy=0}else{sw=W;sh=W/a;sx=0;sy=(H-sh)*py}
 g.drawImage(im,sx,sy,sw,sh,0,0,w,h);var d;try{d=g.getImageData(0,0,w,h)}catch(e){return}
 var p=d.data,L=new Float32Array(w*h),lo=1,hi=0,n=R.length,j,v;
 for(j=0;j<w*h;j++){v=(.2126*p[j*4]+.7152*p[j*4+1]+.0722*p[j*4+2])/255;L[j]=v;if(v<lo)lo=v;if(v>hi)hi=v}
 for(j=0;j<w*h;j++){var x=j%w,y=(j/w)|0;v=(L[j]-lo)/((hi-lo)||1);var s=Math.max(0,Math.min(n-1,Math.floor(v*(n-1)+B[(x&3)+(y&3)*4]/16))),c=R[s];p[j*4]=c[0];p[j*4+1]=c[1];p[j*4+2]=c[2];p[j*4+3]=255}
-g.putImageData(d,0,0);cv.className=im.className;cv.setAttribute("role","img");cv.setAttribute("aria-label",im.alt);im.replaceWith(cv)}
+g.putImageData(d,0,0);cv.className=im.className;cv.style.cssText=im.style.cssText;cv.dataset.z=im.dataset.z||"1";cv.setAttribute("role","img");cv.setAttribute("aria-label",im.alt);im.replaceWith(cv)}
 [].forEach.call(document.querySelectorAll("img[data-dither]"),function(im){if(im.complete)go(im);else im.addEventListener("load",function(){go(im)})})})();`;
 
 /* Only in the app's preview: double-click text to edit it in place. The
@@ -1645,6 +1680,10 @@ const EDITOR_CSS = `:root{--ui:1}
 [data-x] .xt{cursor:inherit;outline:none!important}
 [data-x] iframe,[data-x] video,[data-x] a{pointer-events:none}
 .sel{outline:calc(2px*var(--ui)) solid var(--accent)!important}
+[data-imgbox]{cursor:pointer;outline:calc(1.5px*var(--ui)) solid transparent;outline-offset:calc(3px*var(--ui))}
+[data-imgbox]:hover{outline-color:color-mix(in srgb,var(--accent) 60%,transparent)}
+html.cropping,html.cropping *{cursor:grab!important}
+html.cropping .sel{outline-style:dashed!important}
 .ed-grip{position:absolute;right:calc(-8px*var(--ui));bottom:calc(-8px*var(--ui));width:calc(16px*var(--ui));height:calc(16px*var(--ui));box-sizing:border-box;background:var(--accent);border:calc(3px*var(--ui)) solid var(--ink);cursor:nwse-resize}
 .ed-bar{position:fixed;z-index:99;display:none;transform:scale(var(--ui));transform-origin:0 0;gap:2px;padding:3px;border-radius:7px;background:#0b0b0d;box-shadow:0 4px 16px #0008;font:500 12px/1 ui-monospace,Menlo,monospace}
 .ed-bar.on{display:flex}
@@ -1687,16 +1726,22 @@ function isX(el){return !!(el&&el.hasAttribute("data-x"))}
 var bar=document.createElement("div");bar.className="ed-bar";var grip=document.createElement("i");grip.className="ed-grip";
 var gx=document.createElement("b"),gy=document.createElement("b");gx.className="ed-guide x";gy.className="ed-guide y";document.body.append(bar,gx,gy);
 var TOOLS={text:[["smaller","A−"],["bigger","A+"],["bold","B"],["align","Align"],["font","Font"],["color","Colour"],["dup","Copy"],["del","✕"]],
-image:[["fit","Fit"],["dup","Copy"],["back","Back"],["del","✕"]],video:[["fit","Fit"],["dup","Copy"],["back","Back"],["del","✕"]],embed:[["dup","Copy"],["del","✕"]],file:[["dup","Copy"],["del","✕"]],
+image:[["crop","Crop"],["replace","Replace"],["fit","Fit"],["dup","Copy"],["del","✕"]],video:[["crop","Crop"],["replace","Replace"],["fit","Fit"],["dup","Copy"],["del","✕"]],embed:[["dup","Copy"],["del","✕"]],file:[["dup","Copy"],["del","✕"]],
 draw:[["color","Colour"],["thinner","−"],["thicker","+"],["fill","Fill"],["dup","Copy"],["back","Back"],["del","✕"]]};
+function isBox(el){return !!(el&&el.hasAttribute("data-imgbox"))}
+function hasPic(el){return !!el.querySelector("img,canvas,video")}
 function tools(){if(!sel||act&&act.moved||editing){bar.classList.remove("on");return}
-var list=isX(sel)?TOOLS[sel.className.match(/x-(\\w+)/)[1]]||[]:[["del","Clear"]];
+var list=cropping?[["zoomout","−"],["zoomin","+"],["reset","Reset"],["done","Done"]]:isX(sel)?TOOLS[sel.className.match(/x-(\\w+)/)[1]]||[]:
+isBox(sel)?(sel.classList.contains("logo")?[["replace","Replace"],["del","Remove"]]:hasPic(sel)?[["crop","Crop"],["replace","Replace"],["del","Remove"]]:[["replace","Add photo"]]):[["del","Clear"]];
 bar.innerHTML="";list.forEach(function(t){var b=document.createElement("button");b.type="button";b.dataset.a=t[0];b.textContent=t[1];bar.append(b)});
 bar.classList.add("on");var r=sel.getBoundingClientRect(),k=parseFloat(getComputedStyle(root).getPropertyValue("--ui"))||1,h=bar.offsetHeight*k,w=bar.offsetWidth*k;
 var top=r.top-h-10*k;if(top<4)top=r.bottom+10*k;bar.style.left=Math.max(4,Math.min(innerWidth-w-4,r.left))+"px";bar.style.top=Math.min(innerHeight-h-4,top)+"px"}
-function select(el,quiet){if(sel&&sel!==el){sel.classList.remove("sel");grip.remove()}sel=el;if(el){el.classList.add("sel");if(isX(el))el.append(grip)}
+function placeGrip(){var r=sel.getBoundingClientRect(),k=parseFloat(getComputedStyle(root).getPropertyValue("--ui"))||1;grip.style.cssText="position:fixed;right:auto;bottom:auto;z-index:98;left:"+(r.right-8*k)+"px;top:"+(r.bottom-8*k)+"px"}
+function select(el,quiet){if(sel&&sel!==el){sel.classList.remove("sel");grip.remove();grip.removeAttribute("style")}sel=el;if(el){el.classList.add("sel");if(isX(el))el.append(grip);
+/* A portrait clips what's inside it, so its handle sits on the page. */
+else if(el.classList.contains("portrait")){document.body.append(grip);placeGrip()}}
 if(!quiet)send({dither:"deck-op",op:"select",slide:+cur.dataset.s,id:isX(el)?el.dataset.x:""});tools()}
-function remove(){if(!sel)return;if(isX(sel))op({op:"remove",id:sel.dataset.x});else op({op:"clear",key:sel.dataset.edit});sel.style.visibility="hidden";select(null,true)}
+function remove(){if(!sel)return;if(isX(sel))op({op:"remove",id:sel.dataset.x});else if(isBox(sel))op({op:"clear",key:"img:"+sel.dataset.imgbox});else op({op:"clear",key:sel.dataset.edit});sel.style.visibility="hidden";select(null,true)}
 function serial(el){var out="";el.childNodes.forEach(function(n){if(n.nodeType===3)out+=n.textContent;else if(n.nodeName==="BR")out+="\\n";
 else if(n.nodeName==="EM")out+="*"+serial(n)+"*";else if(n.nodeName==="DIV"||n.nodeName==="P")out+=(out?"\\n":"")+serial(n);else if(n.nodeName!=="I")out+=serial(n)});return out}
 function rich(t){return t.dataset.edit==="headline"||t.dataset.edit.indexOf("x:")===0}
@@ -1707,7 +1752,20 @@ function at(x){var cs=x.style;return{x:parseFloat(cs.left)||0,y:parseFloat(cs.to
 var VX=[112,960,1808],VY=[64,540,1016];
 function snap(v,len,lines,guide,axis){var best=null;[0,len/2,len].forEach(function(o){lines.forEach(function(l){var d=l-(v+o);if(Math.abs(d)<10&&(!best||Math.abs(d)<Math.abs(best.d)))best={d:d,l:l}})});
 if(best){guide.style.display="block";if(axis==="x")guide.style.left=best.l+"px";else guide.style.top=best.l+"px";return v+best.d}guide.style.display="none";return v}
-addEventListener("message",function(e){var m=e.data;if(!m||m.dither!=="deck-show")return;if(m.scale)root.style.setProperty("--ui",String(1/m.scale));
+/* Cropping: drag to reframe, scroll or the bar to zoom, Enter or a click away to keep, Esc to drop. */
+var cropping=null,pan=null;
+function keyOf(el){return isX(el)?"x:"+el.dataset.x:el.dataset.imgbox}
+function showCrop(){var c=cropping,s=c.im.style;s.objectFit="cover";s.objectPosition=c.x+"% "+c.y+"%";s.transformOrigin=c.x+"% "+c.y+"%";s.transform="scale("+c.z+")"}
+function startCrop(b){if(!b||!hasPic(b))return;var im=b.querySelector("img,canvas,video");var was=im.style.cssText;im.style.objectFit="cover";var p=getComputedStyle(im).objectPosition.split(" ");
+cropping={b:b,im:im,was:was,x:parseFloat(p[0])||0,y:parseFloat(p[1])||0,z:+im.dataset.z||1};busy(true);root.classList.add("cropping");grip.style.display="none";showCrop();tools()}
+function endCrop(keep){var c=cropping;if(!c)return;cropping=null;pan=null;busy(false);root.classList.remove("cropping");grip.style.display="";
+if(keep){c.im.dataset.z=c.z;op({op:"crop",key:keyOf(c.b),crop:{x:Math.round(c.x*10)/10,y:Math.round(c.y*10)/10,z:Math.round(c.z*100)/100}})}else c.im.style.cssText=c.was;tools()}
+function zoom(k){cropping.z=Math.max(1,Math.min(8,cropping.z*k));showCrop()}
+function doTool(a){if(!sel)return;
+if(cropping){if(a==="zoomin")zoom(1.2);else if(a==="zoomout")zoom(1/1.2);else if(a==="reset"){cropping.x=cropping.y=50;cropping.z=1;showCrop()}else if(a==="done")endCrop(true);return}
+if(a==="del")remove();else if(a==="dup")op({op:"duplicate",id:sel.dataset.x});else if(a==="crop")startCrop(sel);else if(a==="replace")op({op:"replace",key:keyOf(sel)});
+else if(a==="edit")edit(sel.matches("[data-edit]")?sel:sel.querySelector("[data-edit]"));else op({op:"style",id:sel.dataset.x,style:a})}
+addEventListener("message",function(e){var m=e.data;if(m&&m.dither==="deck-do"){doTool(m.a);return}if(!m||m.dither!=="deck-show")return;if(m.scale)root.style.setProperty("--ui",String(1/m.scale));
 if(m.tool){tool=m.tool.tool;ink=m.tool.ink;wid=m.tool.wid;paint()}
 var t=S.filter(function(x){return +x.dataset.s===m.slide})[0];if(!t)return;
 if(m.now)root.classList.add("boot");
@@ -1715,21 +1773,27 @@ if(t!==cur){if(editing)editing.blur();select(null,true);if(cur)cur.classList.rem
 if(!m.now){t.classList.remove("enter");void t.offsetWidth;t.classList.add("enter");setTimeout(function(){t.classList.remove("enter")},500)}}
 drift(+t.dataset.shift||0,m.now);if(m.now)requestAnimationFrame(function(){requestAnimationFrame(function(){root.classList.remove("boot")})});
 if(m.select){var x=cur.querySelector('[data-x="'+m.select+'"]');if(x){select(x,true);if(m.edit)edit(x.querySelector("[data-edit]"))}}});
-addEventListener("contextmenu",function(e){if(editing)return;e.preventDefault();send({dither:"menu",from:"deck",x:e.clientX,y:e.clientY})});
+addEventListener("contextmenu",function(e){if(editing)return;e.preventDefault();if(cropping)endCrop(true);
+var x=e.target.closest("[data-x]"),b=x?null:e.target.closest("[data-imgbox]"),f=x||b?null:e.target.closest("[data-edit]");select(x||b||f);
+var hit=x?x.className.match(/x-(\\w+)/)[1]:b?(b.classList.contains("logo")?"logo":hasPic(b)?"photo":"frame"):f?"field":"";
+send({dither:"menu",from:"deck",x:e.clientX,y:e.clientY,hit:hit})});
 addEventListener("click",function(e){if(e.target.closest("a"))e.preventDefault()},true);
 bar.addEventListener("pointerdown",function(e){e.stopPropagation();e.preventDefault()});
-bar.addEventListener("click",function(e){var b=e.target.closest("button");if(!b||!sel)return;var a=b.dataset.a;
-if(a==="del")remove();else if(a==="dup")op({op:"duplicate",id:sel.dataset.x});else op({op:"style",id:sel.dataset.x,style:a})});
+bar.addEventListener("click",function(e){var b=e.target.closest("button");if(b)doTool(b.dataset.a)});
 addEventListener("pointermove",function(e){last={x:e.clientX,y:e.clientY};if(!act)return;var dx=e.clientX-act.x0,dy=e.clientY-act.y0,r=act.r,el=act.el;
 if(!act.moved&&Math.abs(dx)+Math.abs(dy)<4)return;if(!act.moved){act.moved=true;tools()}
+if(act.mode==="portrait"){var n=Math.round(Math.max(64,Math.min(700,act.w+Math.max(dx,dy))));el.style.width=el.style.height=n+"px";placeGrip();return}
 if(act.mode==="move"){var nx=r.x+dx,ny=r.y+dy;if(!e.altKey){nx=snap(nx,r.w,VX,gx,"x");ny=snap(ny,r.h,VY,gy,"y")}el.style.left=Math.round(nx)+"px";el.style.top=Math.round(ny)+"px"}
 else{var nw=Math.max(40,r.w+dx);el.style.width=Math.round(nw)+"px";if(r.fixed)el.style.height=Math.round(e.shiftKey?Math.max(24,r.h+dy):nw*r.h/r.w)+"px"}});
 addEventListener("pointerdown",function(e){if(e.button!==0)return;if(!document.hasFocus())window.focus();if(editing){if(editing.contains(e.target))return;editing.blur()}
-var x=e.target.closest("[data-x]"),f=x?null:e.target.closest("[data-edit]");
+if(e.target===grip&&isBox(sel)){act={el:sel,mode:"portrait",x0:e.clientX,y0:e.clientY,w:sel.offsetWidth,moved:false};busy(true);e.preventDefault();return}
+var x=e.target.closest("[data-x]"),b=x?null:e.target.closest("[data-imgbox]"),f=x||b?null:e.target.closest("[data-edit]");if(b){select(b);return}
 if(x){select(x);act={el:x,mode:e.target===grip?"size":"move",x0:e.clientX,y0:e.clientY,r:at(x),moved:false};busy(true)}else select(f)});
 addEventListener("pointerup",function(){if(!act)return;var a=act;act=null;busy(false);gx.style.display=gy.style.display="none";
+if(a.mode==="portrait"){if(a.moved)op({op:"crop",key:a.el.dataset.imgbox,crop:{s:a.el.offsetWidth}});tools();return}
 if(a.moved){var b=at(a.el);op({op:"move",id:a.el.dataset.x,x:b.x,y:b.y,w:b.w,h:b.fixed?b.h:0})}tools()});
-addEventListener("dblclick",function(e){if(tool!=="select")return;var t=e.target.closest("[data-edit]");if(t){e.preventDefault();select(t.closest("[data-x]")||t,true);edit(t);return}
+addEventListener("dblclick",function(e){if(tool!=="select"||cropping)return;var pic=e.target.closest("[data-imgbox],.x-image,.x-video");if(pic&&hasPic(pic)&&!pic.classList.contains("logo")){select(pic,true);startCrop(pic);return}
+var t=e.target.closest("[data-edit]");if(t){e.preventDefault();select(t.closest("[data-x]")||t,true);edit(t);return}
 if(e.target.closest("[data-x],.ed-bar"))return;op({op:"add",edit:true,extra:{type:"text",x:Math.round(e.clientX-16),y:Math.round(e.clientY-30),text:"Type here"}})});
 var nudged=0;
 addEventListener("keydown",function(e){var k=e.key,mod=e.metaKey||e.ctrlKey;
@@ -1740,7 +1804,7 @@ if(mod&&k==="d"&&isX(sel)){e.preventDefault();op({op:"duplicate",id:sel.dataset.
 if(mod||e.altKey)return;
 if(sel&&(k==="Delete"||k==="Backspace")){e.preventDefault();remove();return}
 if(sel&&k==="Escape"){select(null);return}
-if(sel&&k==="Enter"){e.preventDefault();edit(sel.matches("[data-edit]")?sel:sel.querySelector("[data-edit]"));return}
+if(sel&&k==="Enter"){e.preventDefault();if(isBox(sel)||sel.matches(".x-image,.x-video"))startCrop(sel);else edit(sel.matches("[data-edit]")?sel:sel.querySelector("[data-edit]"));return}
 if(isX(sel)&&k.indexOf("Arrow")===0){e.preventDefault();var n=e.shiftKey?10:1,b=at(sel);
 sel.style.left=b.x+(k==="ArrowLeft"?-n:k==="ArrowRight"?n:0)+"px";sel.style.top=b.y+(k==="ArrowUp"?-n:k==="ArrowDown"?n:0)+"px";tools();
 clearTimeout(nudged);var el=sel;nudged=setTimeout(function(){var c=at(el);op({op:"move",id:el.dataset.x,x:c.x,y:c.y,w:c.w,h:c.fixed?c.h:0})},350);return}
@@ -1750,7 +1814,7 @@ var v=rich(t)?serial(t):t.textContent;if(t.innerHTML!==t.dataset.before)send({di
 function payload(d,x,y,onto){op({op:"drop",x:Math.round(x),y:Math.round(y),onto:onto||"",files:[].slice.call(d.files||[]),uri:(d.getData("text/uri-list")||"").split("\\n").filter(function(l){return l&&l[0]!=="#"})[0]||"",text:d.getData("text/plain")||""})}
 addEventListener("dragover",function(e){e.preventDefault();if(e.dataTransfer)e.dataTransfer.dropEffect="copy";root.classList.add("dragging")});
 addEventListener("dragleave",function(e){if(!e.relatedTarget)root.classList.remove("dragging")});
-addEventListener("drop",function(e){e.preventDefault();root.classList.remove("dragging");var x=e.target.closest&&e.target.closest(".x-image,.x-video");payload(e.dataTransfer,e.clientX,e.clientY,x&&x.dataset.x)});
+addEventListener("drop",function(e){e.preventDefault();root.classList.remove("dragging");var x=e.target.closest&&e.target.closest(".x-image,.x-video,[data-imgbox]");payload(e.dataTransfer,e.clientX,e.clientY,x&&keyOf(x))});
 addEventListener("paste",function(e){var d=e.clipboardData;if(!d)return;e.preventDefault();
 if(editing){document.execCommand("insertText",false,d.getData("text/plain"));return}payload(d,last.x,last.y)});
 addEventListener("resize",tools);
@@ -1815,6 +1879,13 @@ sv.append(pa);el.append(sv);cur.append(el);op({op:"add",local:true,extra:x})},tr
 addEventListener("keydown",function(e){if(editing||e.metaKey||e.ctrlKey||e.altKey)return;var k=e.key.toLowerCase(),M={v:"select",t:"text",p:"pen",r:"rect",o:"ellipse",l:"line",a:"arrow"};
 if(M[k]&&!(k==="v"&&tool==="select")){e.preventDefault();e.stopImmediatePropagation();use(M[k]);return}
 if(k==="escape"&&tool!=="select"){e.stopImmediatePropagation();use("select")}},true);
+addEventListener("pointerdown",function(e){if(!cropping||e.target.closest(".ed-bar"))return;e.stopImmediatePropagation();e.preventDefault();
+if(cropping.b.contains(e.target))pan={x0:e.clientX,y0:e.clientY,x:cropping.x,y:cropping.y};else endCrop(true)},true);
+addEventListener("pointermove",function(e){if(!pan)return;e.stopImmediatePropagation();var c=cropping,w=c.b.clientWidth,h=c.b.clientHeight,nw=c.im.naturalWidth||c.im.videoWidth||c.im.width,nh=c.im.naturalHeight||c.im.videoHeight||c.im.height,k=Math.max(w/nw,h/nh),rx=nw*k*c.z-w,ry=nh*k*c.z-h;
+if(rx>1)c.x=Math.max(0,Math.min(100,pan.x-(e.clientX-pan.x0)/rx*100));if(ry>1)c.y=Math.max(0,Math.min(100,pan.y-(e.clientY-pan.y0)/ry*100));showCrop()},true);
+addEventListener("pointerup",function(e){if(pan){pan=null;e.stopImmediatePropagation()}},true);
+addEventListener("wheel",function(e){if(!cropping)return;e.preventDefault();zoom(Math.exp(-e.deltaY*.0025))},{passive:false});
+addEventListener("keydown",function(e){if(!cropping)return;if(e.key==="Enter"){e.preventDefault();e.stopImmediatePropagation();endCrop(true)}else if(e.key==="Escape"){e.stopImmediatePropagation();endCrop(false)}},true);
 // Ready once painted: the load event waits for every embed on every slide.
 requestAnimationFrame(function(){requestAnimationFrame(function(){send({dither:"deck-ready"})})});
 })();`;
@@ -1924,6 +1995,10 @@ export type DeckOp = { dither: "deck-op"; slide: number } & (
   | { op: "clear"; key: string }
   /** `local`: the page already shows it, under the id it made. */
   | { op: "add"; extra: Partial<Extra>; edit?: boolean; local?: boolean }
+  /** Reframe an image, or resize a portrait. `key`: x:<id>, item:<i> or image. */
+  | { op: "crop"; key: string; crop: Partial<Crop> }
+  /** Ask for a new file for an image. */
+  | { op: "replace"; key: string }
   /** Anything dropped or pasted. `onto` names an image or video it landed on, to replace. */
   | { op: "drop"; x: number; y: number; files: File[]; uri: string; text: string; onto: string }
 );
@@ -1957,7 +2032,31 @@ export function addExtras(deck: Deck, at: number, extras: Partial<Extra>[]): Dec
   return patchDeck(deck, { slides: deck.slides.map((x, i) => (i === at ? { ...x, extras: [...x.extras, ...extras.map((e) => cleanExtra({ ...e, id: e.id || newExtraId() }))] } : x)) });
 }
 
-/** The ops that only change the recipe (select and drop need the app). */
+/** Change the crop of the image at `key` (x:<id>, item:<i> or image). */
+function cropAt(deck: Deck, at: number, key: string, crop: Partial<Crop>): Deck {
+  const s = deck.slides[at];
+  if (!s) return deck;
+  if (key.startsWith("x:")) return changeExtra(deck, at, key.slice(2), (x) => ({ ...x, fit: "cover", crop: cleanCrop({ ...x.crop, ...crop }) }));
+  const put = (patch: SlidePatch): Deck => patchDeck(deck, { slides: deck.slides.map((x, j) => (j === at ? patchSlide(x, patch) : x)) });
+  if (key === "image") return put({ imageCrop: cleanCrop({ ...s.imageCrop, ...crop }) });
+  const i = Number(key.split(":")[1]);
+  return put({ items: s.items.map((it, j) => (j === i ? { ...it, crop: cleanCrop({ ...it.crop, ...crop }) } : it)) });
+}
+
+/** Put a new image at `key`, framed afresh; an empty `src` takes it away. A bare id is a free element. */
+export function setImageAt(deck: Deck, at: number, key: string, src: string, type?: "image" | "video"): Deck {
+  const s = deck.slides[at];
+  if (!s) return deck;
+  const put = (patch: SlidePatch): Deck => patchDeck(deck, { slides: deck.slides.map((x, j) => (j === at ? patchSlide(x, patch) : x)) });
+  if (key === "image") return put({ image: src, imageCrop: NO_CROP });
+  if (key.startsWith("item:")) {
+    const i = Number(key.split(":")[1]);
+    return put({ items: s.items.map((it, j) => (j === i ? { ...it, image: src, crop: { ...NO_CROP, s: it.crop.s } } : it)) });
+  }
+  return changeExtra(deck, at, key.replace(/^x:/, ""), (x) => ({ ...x, src, crop: NO_CROP, type: type ?? x.type }));
+}
+
+/** The ops that only change the recipe (select, drop and replace need the app). */
 export function applyDeckOp(deck: Deck, m: DeckOp, theme: { accent: string; muted: string; fg: string; palette: string[] }): Deck {
   const at = m.slide;
   switch (m.op) {
@@ -1970,12 +2069,13 @@ export function applyDeckOp(deck: Deck, m: DeckOp, theme: { accent: string; mute
       return x ? addExtras(deck, at, [{ ...x, id: "", x: x.x + 40, y: x.y + 40 }]) : deck;
     }
     case "style":
-      if (m.style === "back") {
-        // Behind the other free elements (they all sit over the layout).
+      if (m.style === "back" || m.style === "front") {
+        // Order among the free elements (they all sit over the layout).
         const s = deck.slides[at];
         const x = s?.extras.find((e) => e.id === m.id);
         if (!s || !x) return deck;
-        return patchDeck(deck, { slides: deck.slides.map((y, i) => (i === at ? { ...y, extras: [x, ...y.extras.filter((e) => e !== x)] } : y)) });
+        const rest = s.extras.filter((e) => e !== x);
+        return patchDeck(deck, { slides: deck.slides.map((y, i) => (i === at ? { ...y, extras: m.style === "back" ? [x, ...rest] : [...rest, x] } : y)) });
       }
       return changeExtra(deck, at, m.id, (x) => {
         const colours = ["", theme.fg, theme.muted, ...theme.palette];
@@ -1993,9 +2093,12 @@ export function applyDeckOp(deck: Deck, m: DeckOp, theme: { accent: string; mute
           : {};
         return cleanExtra({ ...x, ...style }, x);
       });
+    case "crop":
+      return cropAt(deck, at, m.key, m.crop);
     case "clear": {
       const s = deck.slides[at];
       if (!s) return deck;
+      if (m.key.startsWith("img:")) return setImageAt(deck, at, m.key.slice(4), "");
       const [list, a] = m.key.split(":");
       const i = Number(a);
       const put = (patch: SlidePatch): Deck => patchDeck(deck, { slides: deck.slides.map((x, j) => (j === at ? patchSlide(x, patch) : x)) });

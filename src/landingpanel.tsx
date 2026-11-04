@@ -110,7 +110,6 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
   return (
     <>
       <Section title="Presets" count={String(LANDING_PRESETS.length)}>
-        <p className="hint">A whole look: background, layout, type, colour, effects. Your copy stays.</p>
         <div className="presetgrid">
           {LANDING_PRESETS.map((p) => {
             const bg = PRESETS.find((x) => x.id === p.background);
@@ -136,7 +135,6 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
       </Section>
 
       <Section title="Components" count={`${COMPONENTS.length - l.hidden.length} shown`}>
-        <p className="hint">In the preview: drag a part to move it, double-click text to edit it, ✕ to delete.</p>
         <div className="comps">
           {COMPONENTS.map((c) => {
             const shown = !l.hidden.includes(c.id);

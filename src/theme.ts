@@ -4,13 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 export type ThemePreference = "system" | "light" | "dark";
 export type ResolvedTheme = "light" | "dark";
 
-const KEY = "dither-avatar:theme";
+const KEY = "dithered:theme";
+const OLD_KEY = "dither-avatar:theme";
 const QUERY = "(prefers-color-scheme: dark)";
 
 function read(): ThemePreference {
   let preference: ThemePreference = "system";
   bestEffort("theme: storage can be blocked; fall back to the system", () => {
-    const stored = localStorage.getItem(KEY);
+    const stored = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
     if (stored === "light" || stored === "dark" || stored === "system") preference = stored;
   });
   return preference;

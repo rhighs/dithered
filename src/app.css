@@ -946,6 +946,7 @@ kbd {
 }
 
 .feed {
+  pointer-events: none;
   position: absolute;
   left: var(--ca-space-3);
   bottom: var(--ca-space-3);
