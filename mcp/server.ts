@@ -28,7 +28,7 @@ import { PRESETS } from "../src/presets.ts";
 import { ARTS, CHART_TYPES, DECK_TEMPLATES, DECK_THEMES, EXTRA_TYPES, KIND_IDS, SHAPE_PATHS, type ShapeName, SLIDE_KINDS } from "../src/deck.ts";
 import { BRIDGE_PORT, type DeckResult, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
 
-/* Dither Studio over MCP.
+/* Superdither over MCP.
 
    The server holds no renderer of its own: drawing takes WebGL and video
    takes WebCodecs, which only a browser has. It listens on a local WebSocket,
@@ -64,7 +64,7 @@ function listen(): void {
       port: PORT,
       fetch(req, server) {
         if (server.upgrade(req)) return undefined;
-        return new Response("Dither Studio MCP bridge", { status: 426 });
+        return new Response("Superdither MCP bridge", { status: 426 });
       },
       websocket: {
         maxPayloadLength: 512 * 1024 * 1024,
@@ -108,7 +108,7 @@ function listen(): void {
     if (!bridgeError) log(`port ${PORT} taken, retrying`, error);
     bridgeError = [
       `The bridge port ${PORT} is taken, so the app tab cannot reach this server.`,
-      `Usually another Dither Studio MCP server, or a second \`bun run dev\` that fell back onto ${PORT}: stop it (\`lsof -iTCP:${PORT} -sTCP:LISTEN\`) and this server picks the port up within seconds.`,
+      `Usually another Superdither MCP server, or a second \`bun run dev\` that fell back onto ${PORT}: stop it (\`lsof -iTCP:${PORT} -sTCP:LISTEN\`) and this server picks the port up within seconds.`,
     ].join(" ");
     setTimeout(listen, BIND_RETRY_MS);
   }
@@ -124,7 +124,7 @@ function noApp(): Error {
   return new Error(
     bridgeError ??
       [
-        "No Dither Studio tab is connected.",
+        "No Superdither tab is connected.",
         `Start the app with \`bun run dev\` in ${REPO} and open ${APP_URL} in a browser with WebGL2.`,
         "It connects on its own within a couple of seconds; then retry.",
       ].join(" "),
@@ -239,10 +239,10 @@ function summary(r: DesignResult): string {
 // ---- server ----
 
 const server = new McpServer(
-  { name: "dither-studio", version: "0.1.0" },
+  { name: "superdither", version: "0.1.0" },
   {
     instructions: [
-      "Dither Studio makes pixel-art dithered avatars (square) and backgrounds (desktop, mobile, reels, social and web sizes), as PNG or seamlessly looping MP4/WebM.",
+      "Superdither makes pixel-art dithered avatars (square) and backgrounds (desktop, mobile, reels, social and web sizes), as PNG or seamlessly looping MP4/WebM.",
       "It renders in an open browser tab of the app; tools fail with setup instructions if none is connected.",
       "Workflow: describe_options once, then set_design (or randomize) to shape a design, render_image with include_image to look at it, iterate, then render_image / render_video with save_to for final files.",
       "set_design patches the current recipe unless reset is true. Palettes are ramps: list colours dark to light for a natural look.",

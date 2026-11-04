@@ -2,7 +2,7 @@
 
 <p align="center"><strong>One WebGL2 shader. Your agent can drive it.</strong></p>
 
-Dither Studio turns patterns, palettes and your own images into pixel-art
+Superdither turns patterns, palettes and your own images into pixel-art
 avatars, page backgrounds, one-screen landing pages and investor pitch decks.
 Everything loops, so
 videos are seamless and live backgrounds never jump.
@@ -20,7 +20,7 @@ An agent can do all of it over MCP while you watch it happen in the app.
 > what you are going for, and it shows up in the app beside the step.
 
 <p align="center">
-  <img src="docs/media/studio.png" alt="Dither Studio with the Planet Rise background" width="100%">
+  <img src="docs/media/studio.png" alt="Superdither with the Planet Rise background" width="100%">
 </p>
 
 ## Run it
@@ -149,7 +149,7 @@ the art is loud on the cover and quiet behind the numbers.
 this folder. Elsewhere:
 
 ```json
-{ "mcpServers": { "dither-studio": { "command": "bun", "args": ["run", "/path/to/dither-studio/mcp/server.ts"] } } }
+{ "mcpServers": { "superdither": { "command": "bun", "args": ["run", "/path/to/superdither/mcp/server.ts"] } } }
 ```
 
 Rendering needs a browser, so the server opens a bridge on `127.0.0.1:5200` and
