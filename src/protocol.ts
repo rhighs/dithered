@@ -1,6 +1,6 @@
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 import type { Placement } from "./embed.ts";
-import type { Landing, LandingPatch } from "./landing.ts";
+import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./landing.ts";
 import type { Deck, DeckPatch, ExtraPatch, SlideKind, SlidePatch } from "./deck.ts";
 import type { VideoFormat } from "./export.ts";
 
@@ -22,7 +22,7 @@ export type Request =
       params?: Partial<Params>;
       /** Start from the tab's defaults instead of patching the current recipe. */
       reset?: boolean;
-      /** Start from a background preset (see PRESETS); `params` then patch it. */
+      /** Start from a curated art preset (see PRESETS); `params` then patch it. */
       preset?: string;
       format?: { id: FormatId; width?: number; height?: number };
     }
@@ -51,12 +51,13 @@ export type Request =
     }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
   /** Step back through the app's own history, as ⌘Z does. */
-  | { type: "undo"; target: "design" | "deck"; steps?: number }
+  | { type: "undo"; target: "design" | "landing" | "deck"; steps?: number }
   /** Open the deck's Present window (desktop app), from a slide. */
   | { type: "present"; slide?: number }
   /** Take the dropped image or the logo away. */
   | { type: "clear_media"; what: "image" | "logo" }
-  | { type: "get_landing" }
+  /** A flat section ID or page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2. */
+  | { type: "get_landing"; section?: string }
   | {
       type: "set_landing";
       patch?: LandingPatch;
@@ -68,6 +69,10 @@ export type Request =
       randomize?: number;
       /** Take text, accent and shade colours from the background palette, before `patch`. */
       tokensFromPalette?: boolean;
+      /** Reusable library operations after page changes, before section operations. */
+      variants?: VariantOperation[];
+      /** Scoped root/flat section operations by stable ID, after library changes. */
+      sections?: SectionOperation[];
     }
   | { type: "export_landing" }
   | { type: "get_deck" }
@@ -128,9 +133,11 @@ export type FileResult = { mime: string; data: string; width: number; height: nu
 export type HtmlResult = { html: string; placement: Placement; width: number; height: number };
 /** The page recipe and the full HTML it builds, background included. */
 export type LandingResult = { landing: Landing; html: string; background: { pattern: string; width: number; height: number } };
+/** One canonical editable root, without the full page or background shader. */
+export type LandingRootResult = { section: { id: string; html: string; css: string; revision: string; generated: boolean } };
 /** The deck recipe and the presenting HTML; `slides` are single-slide pages with still art, when asked for. */
 export type DeckResult = { deck: Deck; html: string; slides?: string[]; background: { pattern: string } };
-export type Result = DesignResult | FileResult | HtmlResult | LandingResult | DeckResult;
+export type Result = DesignResult | FileResult | HtmlResult | LandingResult | LandingRootResult | DeckResult;
 
 /** `note` is the agent's own one-line account of why, shown beside the step in the app. */
 export type Envelope = { id: number; request: Request; note?: string };

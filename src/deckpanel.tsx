@@ -17,9 +17,11 @@ import {
   type SlideKind,
   type SlidePatch,
   kindOf,
+  setImageAt,
 } from "./deck.ts";
-import { ACCENTS, FONTS, SYSTEM_FONT } from "./landing.ts";
-import { Colour, Text, withCurrent } from "./landingpanel.tsx";
+import { ACCENTS } from "./landing.ts";
+import { Colour, FontField, Text } from "./landingpanel.tsx";
+import { ImageSourceField } from "./mediafield.tsx";
 import { PRESETS, applyPreset } from "./presets.ts";
 import { Thumb } from "./thumb.tsx";
 
@@ -45,8 +47,6 @@ type Props = {
   onTokensFromPalette: () => void;
   /** Dithered portraits for everyone on the team slide without a photo, from the Avatar tab's design. */
   onFaces: () => void;
-  /** A picked file as a data: URL no larger than `max` on a side. */
-  readImage: (file: File, max: number) => Promise<string>;
   /** Put things on the slide: picked files, a link, or a new text box. */
   onPlace: (what: { files?: File[]; link?: string; text?: string }) => void;
   onUnplace: (id: string) => void;
@@ -113,7 +113,6 @@ function Placed({ slide, onPlace, onUnplace }: { slide: Slide; onPlace: Props["o
   );
 }
 
-const FONT_OPTIONS = [{ id: SYSTEM_FONT, label: "System" }, ...Object.keys(FONTS).map((f) => ({ id: f, label: f }))];
 const RESOLVED_ARTS = ARTS.filter((a) => a.id !== "auto");
 
 /** A comma-separated list, kept as typed while focused and parsed when it settles. */
@@ -151,42 +150,8 @@ function CommaField({ label, value, onChange, placeholder }: { label: string; va
   );
 }
 
-/** A file picker behind a small button: the file comes back as a data: URL. */
-function ImagePick({ label, value, max, readImage, onChange }: { label: string; value: string; max: number; readImage: Props["readImage"]; onChange: (src: string) => void }): ReactElement {
-  const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
-  return (
-    <span className="imgpick">
-      {value ? <img src={value} alt="" /> : null}
-      <button type="button" className="go ghost sm" onClick={() => input.current?.click()} disabled={busy}>
-        <Ic name="upload" size={12} /> {value ? "Replace" : label}
-      </button>
-      {value ? (
-        <button type="button" className="go ghost sm" aria-label={`Remove ${label.toLowerCase()}`} onClick={() => onChange("")}>
-          <Ic name="x" size={12} />
-        </button>
-      ) : null}
-      <input
-        ref={input}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = "";
-          if (!file) return;
-          setBusy(true);
-          readImage(file, max)
-            .then(onChange)
-            .finally(() => setBusy(false));
-        }}
-      />
-    </span>
-  );
-}
-
 /** The slide's items, with the fields its kind uses. */
-function Items({ slide, readImage, onSlide }: { slide: Slide; readImage: Props["readImage"]; onSlide: Props["onSlide"] }): ReactElement | null {
+function Items({ slide, revision, onImage, onSlide }: { slide: Slide; revision: string; onImage: (key: string, src: string) => void; onSlide: Props["onSlide"] }): ReactElement | null {
   const spec = kindOf(slide.kind).items;
   if (!spec) return null;
   const put = (i: number, next: Partial<Item>): void => onSlide({ items: slide.items.map((it, j) => (j === i ? { ...it, ...next } : it)) });
@@ -217,7 +182,7 @@ function Items({ slide, readImage, onSlide }: { slide: Slide; readImage: Props["
           {spec.value ? <Text label={spec.value} value={it.value} onChange={(value) => put(i, { value })} /> : null}
           {spec.title ? <Text label={spec.title} value={it.title} onChange={(title) => put(i, { title })} /> : null}
           {spec.body ? <Text label={spec.body} value={it.body} area={2} onChange={(body) => put(i, { body })} /> : null}
-          {spec.image ? <ImagePick label={spec.image} value={it.image} max={slide.kind === "team" ? 512 : 800} readImage={readImage} onChange={(image) => put(i, { image })} /> : null}
+          {spec.image ? <ImageSourceField label={spec.image} value={it.image} max={slide.kind === "team" ? 512 : 1600} revision={`${revision}:item:${i}`} onChange={(image) => onImage(`item:${i}`, image)} /> : null}
         </div>
       ))}
       {slide.items.length < spec.max ? (
@@ -312,6 +277,11 @@ export function DeckPanel(p: Props): ReactElement {
   const slide = deck.slides[at];
   const spec = slide ? kindOf(slide.kind) : null;
   const tok = <K extends keyof DeckTokens>(key: K, value: DeckTokens[K]): void => p.onChange({ tokens: { [key]: value } });
+  const version = useRef({ deck, at, n: 0 });
+  if (version.current.deck !== deck || version.current.at !== at) version.current = { deck, at, n: version.current.n + 1 };
+  const revision = `${slide?.id ?? "deck"}:${version.current.n}`;
+  const onImage = (key: string, src: string): void => p.onChange({ slides: setImageAt(deck, at, key, src).slides });
+  const markImage = /^(?:data:image\/|https?:\/\/)/i.test(deck.mark) ? deck.mark : "";
 
   return (
     <>
@@ -370,13 +340,13 @@ export function DeckPanel(p: Props): ReactElement {
           <Switch label="Skip when presenting and in the PDF" checked={slide.skip} onChange={(skip) => p.onSlide({ skip })} />
           <Select<SlideKind> label="Kind" value={slide.kind} options={KIND_IDS.map((id) => ({ id, label: kindOf(id).label }))} onChange={p.onKind} />
           <Segmented label="Art" value={slide.art} onChange={(art) => p.onSlide({ art })} options={ARTS.map((x) => ({ value: x.id, label: x.label, tip: x.hint }))} />
-          {spec.eyebrow && (slide.kind === "cover" || deck.tokens.labels) ? <Text label={slide.kind === "cover" ? "Eyebrow · empty shows the round" : spec.eyebrow} value={slide.eyebrow} onChange={(eyebrow) => p.onSlide({ eyebrow })} /> : null}
+          {spec.eyebrow && (slide.kind === "cover" || slide.kind === "divider" || deck.tokens.labels) ? <Text label={slide.kind === "cover" ? "Eyebrow · empty shows the round" : spec.eyebrow} value={slide.eyebrow} onChange={(eyebrow) => p.onSlide({ eyebrow })} /> : null}
           <Text label={`${spec.headline} · *stars* for accent`} value={slide.headline} area={3} onChange={(headline) => p.onSlide({ headline })} />
           {spec.body ? <Text label={spec.body} value={slide.body} area={2} onChange={(body) => p.onSlide({ body })} /> : null}
-          {spec.image ? <ImagePick label={spec.image} value={slide.image} max={1600} readImage={p.readImage} onChange={(image) => p.onSlide({ image })} /> : null}
+          {spec.image ? <ImageSourceField label={spec.image} value={slide.image} max={1600} revision={`${revision}:image`} onChange={(image) => onImage("image", image)} /> : null}
           {spec.chart ? <ChartFields slide={slide} onSlide={p.onSlide} /> : null}
           {spec.table ? <TableFields slide={slide} onSlide={p.onSlide} /> : null}
-          <Items slide={slide} readImage={p.readImage} onSlide={p.onSlide} />
+          <Items slide={slide} revision={revision} onImage={onImage} onSlide={p.onSlide} />
           {slide.kind === "team" ? (
             <button type="button" className="go ghost sm" onClick={p.onFaces} data-tip="Dithered portraits from the Avatar tab, one seed per person">
               <Ic name="sparkle" size={12} /> Faces from the Avatar tab
@@ -390,6 +360,12 @@ export function DeckPanel(p: Props): ReactElement {
 
       <Section title="Company" count={deck.company}>
         <Text label="Company" value={deck.company} onChange={(company) => p.onChange({ company })} />
+        <ImageSourceField label="Header logo" value={markImage} max={512} revision={`${revision}:mark`} onChange={(mark) => p.onChange({ mark })} />
+        <Row>
+          <button type="button" className="go ghost sm" aria-pressed={deck.mark === ""} onClick={() => p.onChange({ mark: "" })}>Default mark</button>
+          <button type="button" className="go ghost sm" aria-pressed={deck.mark === "none"} onClick={() => p.onChange({ mark: "none" })}>No mark</button>
+        </Row>
+        <Text label="Inline SVG mark (optional)" value={markImage || deck.mark === "none" ? "" : deck.mark} area={2} onChange={(mark) => p.onChange({ mark })} />
         <Text label="Round" value={deck.round} placeholder="Seed · raising $3M" onChange={(round) => p.onChange({ round })} />
         <Text label="Contact" value={deck.contact} onChange={(contact) => p.onChange({ contact })} />
         <Text label="Footer" value={deck.footer} onChange={(footer) => p.onChange({ footer })} />
@@ -401,9 +377,9 @@ export function DeckPanel(p: Props): ReactElement {
       </Section>
 
       <Section title="Type" count={deck.fonts.display}>
-        <Select label="Display" value={deck.fonts.display} options={withCurrent(deck.fonts.display)} onChange={(display) => p.onChange({ fonts: { display } })} />
-        <Select label="Body" value={deck.fonts.body} options={withCurrent(deck.fonts.body)} onChange={(body) => p.onChange({ fonts: { body } })} />
-        <Select label="Mono" value={deck.fonts.mono} options={FONT_OPTIONS.some((o) => o.id === deck.fonts.mono) ? FONT_OPTIONS : withCurrent(deck.fonts.mono)} onChange={(mono) => p.onChange({ fonts: { mono } })} />
+        <FontField label="Display" value={deck.fonts.display} onChange={(display) => p.onChange({ fonts: { display } })} />
+        <FontField label="Body" value={deck.fonts.body} onChange={(body) => p.onChange({ fonts: { body } })} />
+        <FontField label="Mono" value={deck.fonts.mono} onChange={(mono) => p.onChange({ fonts: { mono } })} />
         <Slider label="Headline size" value={deck.tokens.headlineScale} min={0.5} max={1.6} step={0.05} reset={1} onChange={(v) => tok("headlineScale", v)} />
         <Slider label="Weight" value={deck.tokens.headlineWeight} min={100} max={900} step={100} reset={400} onChange={(v) => tok("headlineWeight", v)} />
         <Slider label="Tracking" value={deck.tokens.tracking} min={-0.12} max={0.3} step={0.005} reset={-0.02} onChange={(v) => tok("tracking", v)} />

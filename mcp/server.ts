@@ -7,8 +7,11 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import type { ServerWebSocket } from "bun";
 import { z } from "zod";
+import { generate, parse, walk } from "css-tree";
 import { PLACEMENTS } from "../src/embed.ts";
-import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, POINTERS, SHADES, SOCIALS, WORDMARKS } from "../src/landing.ts";
+import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, PAIRINGS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/landing.ts";
+import { mapCssAssets, mapMarkupAssets, type Composition, type ElementChange, type SectionVariant } from "../src/composition.ts";
+import { screenshot } from "./capture.ts";
 import {
   CELL_STYLES,
   COLOR_MAPS,
@@ -25,8 +28,9 @@ import {
   SHAPES,
 } from "../src/params.ts";
 import { PRESETS } from "../src/presets.ts";
+import { fetchImageSource } from "../src/media.ts";
 import { ARTS, CHART_TYPES, DECK_TEMPLATES, DECK_THEMES, EXTRA_TYPES, KIND_IDS, SHAPE_PATHS, type ShapeName, SLIDE_KINDS } from "../src/deck.ts";
-import { BRIDGE_PORT, type DeckResult, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
+import { BRIDGE_PORT, type DeckResult, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type LandingRootResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
 
 /* Dithered over MCP.
 
@@ -176,7 +180,7 @@ const params = z
   .object({
     pattern: z.enum(ids(PATTERNS)),
     seed: z.number().int().min(0).max(999).describe("Varies noise, cell layout and light direction"),
-    cells: z.number().int().min(4).max(512).describe("Pixel-art grid across the shorter side. Avatars 16–128, backgrounds 72–320"),
+    cells: z.number().int().min(4).max(512).describe("Cells across the shorter output side; ASCII needs roughly 8 output pixels per cell, so use at most shortSide/8 cells for legibility"),
     scale: z.number().min(0.05).max(12).describe("Zoom of the pattern; higher = busier"),
     warp: z.number().min(0).max(4).describe("Noise distortion of the domain"),
     rotation: z.number().min(-360).max(360).describe("Degrees"),
@@ -193,8 +197,8 @@ const params = z
     shift: z.number().int().min(0).max(7).describe("Rotates which colour each value lands on"),
     invert: z.boolean(),
     shape: z.enum(ids(SHAPES)).describe("Avatar mask; backgrounds ignore it"),
-    background: hex.describe("Colour outside the avatar shape"),
-    transparent: z.boolean().describe("Transparent outside the avatar shape instead"),
+    background: hex.describe("Colour outside the avatar and in pixel gaps or empty ASCII glyph pixels"),
+    transparent: z.boolean().describe("Transparent outside the avatar and in pixel gaps or empty ASCII glyph pixels"),
     animate: z.boolean().describe("Animate the live preview in the app"),
     speed: z.number().min(0).max(8).describe("Preview animation speed"),
     fit: z.enum(ids(FITS)).describe("Image pattern: cover crops to fill, contain letterboxes"),
@@ -204,8 +208,8 @@ const params = z
     stretch: z.number().min(-2).max(2).describe("Anisotropic squash: negative widens, positive heightens"),
     mirror: z.enum(ids(MIRRORS)).describe("Fold the pattern for symmetry"),
     grain: z.number().min(0).max(1).describe("Per-pixel noise before the palette snap; 0.05–0.2 reads as film grain"),
-    cellStyle: z.enum(ids(CELL_STYLES)).describe("Pixel shape: square, round (LED dots) or diamond"),
-    cellGap: z.number().min(0).max(0.9).describe("Gap between pixels as a share of a cell, painted in `background`"),
+    cellStyle: z.enum(ids(CELL_STYLES)).describe("Treatment: square, round LED dots, diamond, or real ASCII characters. Works with any pattern/image and existing animation"),
+    cellGap: z.number().min(0).max(0.9).describe("Inset within each pixel/character cell, painted in background or transparent"),
     interact: z.enum(ids(INTERACTIONS)).describe("What the pointer does in the live preview and HTML embed"),
     interactRadius: z.number().min(0.05).max(3).describe("Pointer effect radius, frame units"),
     interactStrength: z.number().min(0).max(3),
@@ -254,13 +258,15 @@ const server = new McpServer(
   { name: "dithered", version: "0.1.0" },
   {
     instructions: [
-      "Dithered makes pixel-art dithered avatars (square) and backgrounds (desktop, mobile, reels, social and web sizes), as PNG or seamlessly looping MP4/WebM.",
+      "Dithered makes portable dithered and ASCII art for icons, badges, component textures, loading-loop artwork, illustrations, avatars, backgrounds, landing pages and pitch decks, with PNG, live HTML and looping MP4/WebM exports.",
       "It renders in an open browser tab of the app; tools fail with setup instructions if none is connected.",
-      "Workflow: describe_options once, then set_design (or randomize) to shape a design, render_image with include_image to look at it, iterate, then render_image / render_video with save_to for final files.",
-      "set_design patches the current recipe unless reset is true. Palettes are ramps: list colours dark to light for a natural look.",
-      "For website backgrounds: set_design with a preset (see describe_options), tune interact/drive, then export_html gives a self-contained <canvas>+<script> snippet to paste into the page.",
-      "To dither a photo or logo, load_image a file: it becomes the 'image' pattern, mapped onto the palette (extract_palette takes the image's own colours).",
-      "For a startup landing page: shape a background (set_design, presets), then set_landing for copy, layout, fonts and tokens, render_landing to look at desktop and mobile, iterate, export_landing to save one HTML file.",
+      "Workflow: describe_options once, choose supplied imagery or simple abstract primitives to match the brief, set_design, render_image with include_image to inspect, iterate, then export. Use picture scenes only when the context asks for them; there is no default scene.",
+      "set_design patches the current recipe unless reset is true. Presets are art recipes, not page templates. Palettes are ramps: list colours dark to light for a natural look.",
+      "For a small component: choose mode:'background' and format:{id:'custom',width:128,height:128}, tune cells to the shorter side, and set transparent:true for transparent gaps. ASCII needs about 8 output pixels per cell; 128px art should use at most 16 ASCII cells.",
+      "For loading-loop artwork, use the loading-loop recipe or abstract geometry and render_video with the requested dimensions/cycles, or export_html with placement:'inline'/'fill'. This is art, not a loader API: the host provides accessible loading/status text, state and reduced-motion alternatives.",
+      "For embeds: export_html placement:'inline' keeps the export aspect; 'fill' covers a position:relative host with explicit nonzero width and height. Give meaningful component art an accessible host label, or hide decorative art from assistive technology. Use placement:'page' only for an actual page background.",
+      "To dither supplied imagery, load_image accepts a local file or an explicit HTTP(S) URL; load_logo overlays a supplied mark. URL tools fetch server-side and embed bytes, not a browser CORS workaround. UI URL imports require the image host to permit browser CORS; failures leave the accepted asset unchanged.",
+      "For a landing page: shape context-appropriate art with set_design, then set_landing for the hero and shared look. Flat sections support generated layouts or custom HTML/CSS with multiple images, rich writing and reusable variants. Read get_landing first; use get_landing section:<id> to discover canonical node IDs for element edits, including page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2. Scoped edits preserve other roots and page fonts/tokens. render_landing shows desktop/mobile; export_landing saves one HTML file.",
       "For an investor pitch deck: set_deck with a template (pre-seed, seed, demo-day, eu-efficient) and a theme, then rewrite every slide with edit (headlines that state the takeaway, real numbers), render_deck to look, iterate, export_deck to save HTML or PDF. Each slide's notes carry the guidance for it.",
       "Every tool that changes something takes a `note`: a short line on what you are going for, shown live in the app. Use it.",
     ].join("\n"),
@@ -271,7 +277,7 @@ server.registerTool(
   "describe_options",
   {
     title: "Describe options",
-    description: "List every pattern, dither, shape, palette preset and background format, with what the parameters do. Works without the app.",
+    description: "Discover art recipes, patterns, dithers, formats, fonts, hero/section layouts and slide kinds, with component/export guidance and parameter descriptions. Works without the app.",
     annotations: { readOnlyHint: true },
   },
   async () =>
@@ -287,17 +293,42 @@ server.registerTool(
       mirrors: MIRRORS,
       cellStyles: CELL_STYLES,
       placements: PLACEMENTS,
+      componentWorkflow: {
+        source: "Prefer supplied images/logos or abstract primitives (checker, rings, linear, folds); choose a semantic scene only when requested.",
+        dimensions: "Use set_design mode:'background', format:{id:'custom',width,height} for component dimensions; render_image/render_video also accept explicit dimensions.",
+        grid: "cells counts the shorter side. ASCII needs roughly 8 output pixels per cell; at 128×128 use cells:16 or fewer.",
+        transparency: "transparent:true clears mask exterior, pixel gaps and empty ASCII glyph pixels, not every dark palette colour.",
+        embed: "export_html placement:'inline' preserves aspect; placement:'fill' needs a position:relative host with explicit nonzero dimensions.",
+        accessibility: "Host supplies an accessible label for meaningful art or aria-hidden for decoration. Loading status/state and reduced-motion alternatives belong to the host, not a dedicated loader API.",
+        assets: "load_image/load_logo path accepts local files or explicit HTTP(S) URLs. Server URL imports validate MIME/size and embed bytes; browser UI URL imports require CORS. A failed import preserves the accepted asset.",
+        examples: [
+          { tool: "set_design", arguments: { mode: "background", reset: true, preset: "badge-grid", format: { id: "custom", width: 96, height: 96 }, params: { transparent: true, cells: 12 }, note: "compact neutral badge art" } },
+          { tool: "set_design", arguments: { mode: "background", reset: true, preset: "loading-loop", format: { id: "custom", width: 128, height: 128 }, params: { transparent: true, cells: 16 }, note: "abstract loading-loop artwork" } },
+          { tool: "export_html", arguments: { mode: "background", placement: "inline", page: false } },
+          { tool: "render_video", arguments: { mode: "background", width: 128, height: 128, seconds: 2, cycles: 1, format: "webm" } },
+        ],
+      },
       landing: {
         layouts: LAYOUTS,
+        sectionLayouts: SECTION_LAYOUTS,
+        editableRoots: ["page:header", "page:hero", "page:footer", "page:wordmark", "page:corner1", "page:corner2"],
+        authoring: {
+          operations: ["add", "edit", "duplicate", "remove", "move", "compose", "element", "apply-variant", "insert-variant"],
+          elementChanges: ["text", "html", "attributes", "style", "remove", "insert"],
+          discovery: "get_landing section:<ordinary section ID or virtual root ID> returns canonical html/css/revision with data-node-id on every element; node:'root' targets wrapper children.",
+          styling: "Custom HTML is inert; CSS is local to one root, supports :scope/media/grid/flex, and inherits shared typography/tokens. Global rules and selectors escaping a root are rejected.",
+          variants: "Save named reusable CSS-only layouts or HTML/CSS component templates via variants operations. Library updates do not rewrite existing instances. Full layout application preserves data-content-key content/media slots or fails rather than discarding copy; insertion adds a new component.",
+          assets: "Composition/variant HTML and CSS, inserted HTML, image src attributes and local style url() values can reference local image files; MCP embeds them before the atomic page update.",
+        },
         buttonStyles: BUTTON_STYLES,
         shades: SHADES,
-        pointers: POINTERS,
         accents: ACCENTS,
         wordmarks: WORDMARKS,
         presets: LANDING_PRESETS.map((p) => ({ id: p.id, name: p.name, background: p.background, layout: p.style.layout, fonts: p.style.fonts })),
         socials: SOCIALS.map((x) => ({ id: x.id, label: x.label })),
         fonts: Object.keys(FONTS),
-        note: "Any Google Fonts family name works; the listed ones load all their weights. 'system' uses the platform font.",
+        fontPairings: PAIRINGS,
+        note: "Listed Google Fonts families use their supported axes/weights; arbitrary family names load regular weight. 'system' uses the platform font. Ambient geometric marks are opt-in (tokens.ambient). All modes use the art recipe's Params.interact as the single pointer control; 'none' disables it.",
       },
       deck: {
         kinds: SLIDE_KINDS,
@@ -334,7 +365,7 @@ server.registerTool(
   {
     title: "Set design",
     description:
-      "Change the design in the app. Switches to `mode` if given, patches its recipe with `params` (starting from a background preset, or from defaults with reset, if asked), and for backgrounds sets the output format.",
+      "Change the art recipe in the app. Switches to `mode` if given, patches its recipe with `params` (starting from a curated art preset, or from defaults with reset, if asked). Background mode supports custom output dimensions for components as well as page formats.",
     inputSchema: {
       mode,
       params: params.optional(),
@@ -342,7 +373,7 @@ server.registerTool(
       preset: z
         .enum(PRESETS.map((p) => p.id) as [string, ...string[]])
         .optional()
-        .describe("Start from a curated background preset"),
+        .describe("Start from a curated art recipe; useful for components, avatars, illustrations or backgrounds"),
       format: z
         .object({
           id: z.enum(ids(FORMATS)),
@@ -350,7 +381,7 @@ server.registerTool(
           height: z.number().int().min(16).max(4096).optional().describe("Only for id 'custom'"),
         })
         .optional()
-        .describe("Background output size"),
+        .describe("Output dimensions in background mode; choose custom for badges, icons, loading loops and other component art"),
       note,
     },
   },
@@ -371,14 +402,36 @@ const MIME: Record<string, string> = {
   ".svg": "image/svg+xml",
 };
 
+/** Resolve explicit remote images or local files before changing the accepted asset. */
+async function loadImageAsset(source: string, maxBytes: number): Promise<{ data: string; mime: string; name: string }> {
+  try {
+    if (/^https?:/i.test(source)) {
+      const { blob, name } = await fetchImageSource(source, maxBytes);
+      return { data: Buffer.from(await blob.arrayBuffer()).toString("base64"), mime: blob.type, name };
+    }
+    if (/^[a-z][a-z0-9+.-]*:/i.test(source)) throw new Error("Use an HTTP(S) URL or a local image file path");
+    const file = isAbsolute(source) ? source : resolve(process.cwd(), source.replace(/^~(?=\/)/, homedir()));
+    const mime = MIME[extname(file).toLowerCase()];
+    if (!mime) throw new Error(`Unsupported image type: ${extname(file) || "no extension"}`);
+    const info = await stat(file);
+    if (info.size > maxBytes) throw new Error(`Image is over ${maxBytes / (1024 * 1024)} MB`);
+    const bytes = await readFile(file);
+    if (bytes.byteLength > maxBytes) throw new Error(`Image is over ${maxBytes / (1024 * 1024)} MB`);
+    return { data: bytes.toString("base64"), mime, name: basename(file) };
+  } catch (error) {
+    tell(`Could not load image: ${error instanceof Error ? error.message : String(error)}`, "error");
+    throw error;
+  }
+}
+
 server.registerTool(
   "load_image",
   {
     title: "Load image",
     description:
-      "Dither an image file: it becomes the source of the 'image' pattern in the chosen tab and is mapped onto the palette. Geometry resets so the image shows undistorted; tone, dither, grid and palette stay unless changed.",
+      "Dither an image from a local file or explicit HTTP(S) URL (40 MB maximum): it becomes the source of the 'image' pattern and is mapped onto the palette. URL fetches run server-side, validate image MIME and embed the bytes. Failed imports leave the accepted image unchanged. Geometry resets so the image shows undistorted; tone, dither, grid and palette stay unless changed.",
     inputSchema: {
-      path: z.string().describe("Image file on this machine (png, jpg, webp, gif, avif, bmp, svg)"),
+      path: z.string().min(1).describe("Local image file path (png, jpg, webp, gif, avif, bmp, svg) or explicit HTTP(S) image URL, including extensionless image endpoints"),
       mode,
       extract_palette: z.number().int().min(2).max(8).optional().describe("Replace the palette with this many of the image's dominant colours"),
       color_map: z.enum(ids(COLOR_MAPS)).optional(),
@@ -387,26 +440,13 @@ server.registerTool(
     },
   },
   async ({ path, mode: m, extract_palette, color_map, fit, note: why }) => {
-    const file = isAbsolute(path) ? path : resolve(process.cwd(), path);
-    let data: string;
-    let mime: string | undefined;
-    try {
-      mime = MIME[extname(file).toLowerCase()];
-      if (!mime) throw new Error(`Unsupported image type: ${extname(file) || "no extension"}`);
-      const info = await stat(file);
-      if (info.size > 40 * 1024 * 1024) throw new Error("Image is over 40 MB");
-      data = (await readFile(file)).toString("base64");
-    } catch (error) {
-      // The tab never sees this request, so say in the feed why nothing happened.
-      tell(`Could not load ${basename(file)}: ${error instanceof Error ? error.message : String(error)}`, "error");
-      throw error;
-    }
+    const { data, mime, name } = await loadImageAsset(path, 40 * 1024 * 1024);
     const r = await ask<DesignResult>(
-      { type: "set_image", mode: m, data, mime, name: basename(file), extractPalette: extract_palette, colorMap: color_map, fit },
+      { type: "set_image", mode: m, data, mime, name, extractPalette: extract_palette, colorMap: color_map, fit },
       120_000,
       why,
     );
-    return { content: [{ type: "text", text: `Loaded ${basename(file)}.\n${summary(r)}\n(The image itself is not in the link.)` }] };
+    return { content: [{ type: "text", text: `Loaded ${name}.\n${summary(r)}\n(The image itself is not in the link.)` }] };
   },
 );
 
@@ -415,9 +455,9 @@ server.registerTool(
   {
     title: "Load logo",
     description:
-      "Put a logo into the design: it is dithered into the pattern, in the same cells and palette, centred by default. A logo without transparency has its flat background keyed out. Tune it with set_params (logoSize, logoTone, logoMix, logoHalo, logoX/logoY).",
+      "Put a supplied logo from a local file or explicit HTTP(S) URL into the design (20 MB maximum): it is dithered in the same cells and palette, centred by default. URL fetches run server-side, validate image MIME and embed bytes; failure leaves the accepted logo unchanged. A logo without transparency has its flat background keyed out. Tune it with set_design params (logoSize, logoTone, logoMix, logoHalo, logoX/logoY).",
     inputSchema: {
-      path: z.string().describe("Logo file on this machine (svg or png with transparency work best)"),
+      path: z.string().min(1).describe("Local logo file path or explicit HTTP(S) image URL; SVG or PNG with transparency work best"),
       mode,
       size: z.number().min(0.05).max(2).optional().describe("Logo's longer side as a share of the frame's short side"),
       tone: z.number().min(0).max(1).optional().describe("0 darkest palette colour, 1 lightest"),
@@ -425,22 +465,10 @@ server.registerTool(
     },
   },
   async ({ path, mode: m, size, tone, note: why }) => {
-    const file = isAbsolute(path) ? path : resolve(process.cwd(), path);
-    let data: string;
-    let mime: string | undefined;
-    try {
-      mime = MIME[extname(file).toLowerCase()];
-      if (!mime) throw new Error(`Unsupported image type: ${extname(file) || "no extension"}`);
-      const info = await stat(file);
-      if (info.size > 20 * 1024 * 1024) throw new Error("Logo is over 20 MB");
-      data = (await readFile(file)).toString("base64");
-    } catch (error) {
-      tell(`Could not load ${basename(file)}: ${error instanceof Error ? error.message : String(error)}`, "error");
-      throw error;
-    }
+    const { data, mime, name } = await loadImageAsset(path, 20 * 1024 * 1024);
     const patch = { ...(size !== undefined ? { logoSize: size } : {}), ...(tone !== undefined ? { logoTone: tone } : {}) };
-    const r = await ask<DesignResult>({ type: "set_logo", mode: m, data, mime, name: basename(file), patch }, 120_000, why);
-    return { content: [{ type: "text", text: `Logo ${basename(file)} in.\n${summary(r)}\n(The logo itself is not in the link.)` }] };
+    const r = await ask<DesignResult>({ type: "set_logo", mode: m, data, mime, name, patch }, 120_000, why);
+    return { content: [{ type: "text", text: `Logo ${name} in.\n${summary(r)}\n(The logo itself is not in the link.)` }] };
   },
 );
 
@@ -503,7 +531,7 @@ server.registerTool(
   {
     title: "Export HTML",
     description:
-      "The current design as a live, self-contained HTML snippet (<canvas> + inline <script>, no dependencies) to paste into a web page: it animates, follows the pointer, and pauses offscreen. With page: true, a complete demo page instead.",
+      "The current art as a live, self-contained HTML snippet (<canvas> + inline <script>, no dependencies): animates, follows the pointer and pauses offscreen. Components should use inline/fill placement, not page; fill requires a position:relative host with explicit nonzero dimensions. Host supplies accessible labels/loading status or hides decorative art. With page:true, returns a complete demo page.",
     annotations: { readOnlyHint: true },
     inputSchema: {
       mode,
@@ -556,13 +584,155 @@ server.registerTool(
 
 // ---- landing pages ----
 
-const link = z.object({ label: z.string().max(60), href: z.string().max(500) });
+const link = z.object({ label: z.string().max(60), href: z.string().max(500) }).strict();
+const sectionId = z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/);
+const rootId = z.union([sectionId, z.enum(["page:header", "page:hero", "page:footer", "page:wordmark", "page:corner1", "page:corner2"])]);
+const variantId = sectionId;
+const markup = z.string().max(16_000_000);
+const localCss = z.string().max(40_000).describe("Local CSS scoped to this root; :scope targets its wrapper. Inherits page fonts/tokens (--fg, --muted, --accent, --display, --body, --mono) unless explicitly overridden. Global rules and escaping selectors are rejected.");
+const composition = z.object({ html: markup, css: localCss }).strict();
+const sectionVariant = z.object({
+  id: variantId,
+  name: z.string().min(1).max(120),
+  html: markup.optional().describe("Omit for a CSS-only layout; include a component template for insertion or a layout with data-content-key slots to preserve existing copy/media."),
+  css: localCss,
+}).strict();
+const variantOperation = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("save"), variant: sectionVariant }).strict(),
+  z.object({ op: z.literal("remove"), id: variantId }).strict(),
+]);
+const elementValues = z.record(z.string().min(1).max(200), z.string().max(16_000_000).nullable());
+const elementStyles = z.record(z.string().min(1).max(200), z.string().max(40_000).nullable());
+const insertion = z.enum(["before", "after", "start", "end"]);
+const elementChange = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("text"), value: markup }).strict(),
+  z.object({ kind: z.literal("html"), html: markup }).strict(),
+  z.object({ kind: z.literal("attributes"), values: elementValues }).strict(),
+  z.object({ kind: z.literal("style"), values: elementStyles }).strict(),
+  z.object({ kind: z.literal("remove") }).strict(),
+  z.object({ kind: z.literal("insert"), where: insertion, html: markup }).strict(),
+]);
+const sectionFields = z.object({
+  layout: z.enum(ids(SECTION_LAYOUTS)),
+  headline: z.string().max(240),
+  body: z.string().max(6000),
+  image: z.string().max(16_000_000).describe("Image URL, data URL, or local file path; empty keeps the section copy-only. Composition HTML can contain any number of images."),
+  alt: z.string().max(500),
+  items: z.array(z.object({ headline: z.string().max(240), body: z.string().max(3000) }).strict()).max(12),
+  composition: composition.optional().describe("Canonical custom HTML/CSS, including html:'' for an intentionally empty root. Generated fields no longer compete with it."),
+  variant: variantId.optional(),
+});
+const sectionPatch = sectionFields.partial().strict();
+const sectionOperation = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("add"), layout: z.enum(ids(SECTION_LAYOUTS)), after: sectionId.optional(), patch: sectionPatch.optional() }).strict(),
+  z.object({ op: z.literal("edit"), id: sectionId, patch: sectionPatch }).strict(),
+  z.object({ op: z.literal("duplicate"), id: sectionId }).strict(),
+  z.object({ op: z.literal("remove"), id: sectionId }).strict(),
+  z.object({ op: z.literal("move"), id: sectionId, to: z.number().int().min(0).max(63) }).strict(),
+  z.object({ op: z.literal("compose"), id: rootId, html: markup, css: localCss.optional() }).strict(),
+  z.object({ op: z.literal("element"), id: rootId, node: z.string().min(1).max(200), change: elementChange }).strict(),
+  z.object({ op: z.literal("apply-variant"), id: rootId, variant: variantId }).strict(),
+  z.object({ op: z.literal("insert-variant"), id: rootId, node: z.string().min(1).max(200).optional(), variant: variantId, where: insertion.optional() }).strict(),
+]);
+
+async function inlineAsset(src: string): Promise<string> {
+  return (await inline(src)) ?? src;
+}
+
+async function inlineComposition(value: Composition): Promise<Composition> {
+  const [html, css] = await Promise.all([mapMarkupAssets(value.html, inlineAsset), mapCssAssets(value.css, inlineAsset)]);
+  return { html, css };
+}
+
+async function inlineVariant(value: SectionVariant): Promise<SectionVariant> {
+  const [html, css] = await Promise.all([
+    value.html === undefined ? undefined : mapMarkupAssets(value.html, inlineAsset),
+    mapCssAssets(value.css, inlineAsset),
+  ]);
+  return { ...value, ...(html === undefined ? {} : { html }), css };
+}
+
+/** Reuse the stylesheet asset mapper for inline declarations without string slicing. */
+async function inlineStyle(style: string): Promise<string> {
+  const declarations = parse(style, { context: "declarationList" });
+  const mapped = await mapCssAssets(`:scope{${generate(declarations)}}`, inlineAsset);
+  const result: string[] = [];
+  walk(parse(mapped), {
+    visit: "Declaration",
+    enter(node) { result.push(generate(node)); },
+  });
+  return result.join(";");
+}
+
+async function inlineElementChange(change: ElementChange): Promise<ElementChange> {
+  if (change.kind === "html" || change.kind === "insert") return { ...change, html: await mapMarkupAssets(change.html, inlineAsset) };
+  if (change.kind === "attributes") {
+    const entries = await Promise.all(Object.entries(change.values).map(async ([key, value]) => {
+      if (value === null) return [key, value] as const;
+      if (key.toLowerCase() === "src") return [key, await inlineAsset(value)] as const;
+      if (key.toLowerCase() === "style") return [key, await inlineStyle(value)] as const;
+      return [key, value] as const;
+    }));
+    return { ...change, values: Object.fromEntries(entries) };
+  }
+  if (change.kind === "style") {
+    const entries = await Promise.all(Object.entries(change.values).map(async ([key, value]) => {
+      if (value === null) return [key, value] as const;
+      const mapped = await mapCssAssets(`:scope{${key}:${value}}`, inlineAsset);
+      let result = value;
+      walk(parse(mapped), {
+        visit: "Declaration",
+        enter(node) {
+          if (node.property === key) result = `${generate(node.value)}${node.important ? " !important" : ""}`;
+        },
+      });
+      return [key, result] as const;
+    }));
+    return { ...change, values: Object.fromEntries(entries) };
+  }
+  return change;
+}
+
+async function inlineSection<T extends { image?: string; composition?: Composition }>(section: T): Promise<T> {
+  return {
+    ...section,
+    ...(section.image === undefined ? {} : { image: await inline(section.image) }),
+    ...(section.composition === undefined ? {} : { composition: await inlineComposition(section.composition) }),
+  };
+}
+
+async function inlineSectionOperation(operation: SectionOperation): Promise<SectionOperation> {
+  if ((operation.op === "add" || operation.op === "edit") && operation.patch) return { ...operation, patch: await inlineSection(operation.patch) };
+  if (operation.op === "compose") {
+    const [html, css] = await Promise.all([
+      mapMarkupAssets(operation.html, inlineAsset),
+      operation.css === undefined ? undefined : mapCssAssets(operation.css, inlineAsset),
+    ]);
+    return { ...operation, html, ...(css === undefined ? {} : { css }) };
+  }
+  if (operation.op === "element") return { ...operation, change: await inlineElementChange(operation.change) };
+  return operation;
+}
+
+async function inlineLandingPatch(patch: LandingPatch): Promise<LandingPatch> {
+  const [sections, regions, sectionVariants] = await Promise.all([
+    patch.sections === undefined ? undefined : Promise.all(patch.sections.map(inlineSection)),
+    patch.regions === undefined ? undefined : Promise.all(Object.entries(patch.regions).map(async ([id, value]) => [id, value === undefined ? undefined : await inlineComposition(value)] as const)),
+    patch.sectionVariants === undefined ? undefined : Promise.all(patch.sectionVariants.map(inlineVariant)),
+  ]);
+  return {
+    ...patch,
+    ...(sections === undefined ? {} : { sections }),
+    ...(regions === undefined ? {} : { regions: Object.fromEntries(regions) }),
+    ...(sectionVariants === undefined ? {} : { sectionVariants }),
+  };
+}
 
 const landingPatch = z
   .object({
     layout: z.enum(ids(LAYOUTS)).describe(LAYOUTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
     brand: z.string().max(60),
-    mark: z.string().max(20000).describe("Logo: inline <svg> markup (use currentColor / var(--accent)), '' for the default pixel mark, 'none' for no mark"),
+    mark: z.string().max(4_000_000).describe("Logo: inline <svg> markup (currentColor / var(--accent)), HTTP(S) image URL or image data URL; '' uses the default pixel mark, 'none' removes it"),
     nav: z.array(link).max(4).describe("Pill links top-right"),
     eyebrow: z.string().max(120).describe("Small mono label above the headline"),
     headline: z.string().max(240).describe("Wrap words in *stars* for the accent colour; \n breaks the line. Short and strong: 3 to 9 words"),
@@ -572,12 +742,23 @@ const landingPatch = z
       .max(3)
       .describe("Buttons; one primary is usual"),
     note: z.string().max(120).describe("Status line beside the buttons, with a pulsing dot, e.g. 'Launching Q1'"),
-    socials: z.array(z.object({ kind: z.enum(ids(SOCIALS)), href: z.string().max(500) })).max(8),
+    socials: z.array(z.object({ kind: z.enum(ids(SOCIALS)), href: z.string().max(500) }).strict()).max(8),
     footer: z.string().max(200),
     corners: z.tuple([z.string().max(80), z.string().max(80)]).describe("Two tiny mono corner labels, top-right and bottom-right; '' hides one"),
+    sections: z.array(sectionFields.extend({ id: sectionId }).strict()).max(64).describe("Whole section-list replacement. Prefer sections operations by stable ID for ordinary edits; shared fonts/tokens belong only to the page"),
+    regions: z.object({
+      header: composition.optional(),
+      hero: composition.optional(),
+      footer: composition.optional(),
+      wordmark: composition.optional(),
+      corner1: composition.optional(),
+      corner2: composition.optional(),
+    }).strict().describe("Explicit canonical content for page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2. Empty HTML deliberately clears a region; use targeted operations for normal edits."),
+    sectionVariants: z.array(sectionVariant).max(128).describe("Whole reusable library replacement; prefer variants save/remove operations. Updates never propagate into existing instances."),
     fonts: z
       .object({ display: z.string(), body: z.string(), mono: z.string() })
       .partial()
+      .strict()
       .describe("Google Fonts family names, or 'system'"),
     tokens: z
       .object({
@@ -597,20 +778,19 @@ const landingPatch = z
         italicAccent: z.boolean(),
         accentStyle: z.enum(ids(ACCENTS)).describe(ACCENTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
         wordmark: z.enum(ids(WORDMARKS)).describe(WORDMARKS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
-        sky: z.boolean().describe("Little pixel ships, UFOs, satellites and shooting stars cross the sky"),
-        pointer: z.enum(ids(POINTERS)).describe(POINTERS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
+        ambient: z.boolean().describe("Opt-in drifting geometric marks (cross, diamond, ring, dash, dot); off by default"),
       })
-      .partial(),
+      .partial().strict(),
     css: z.string().max(40000).describe("Extra CSS after the generated styles. Variables: --fg --muted --accent --accent-fg --ink --radius --display --body --mono --hs"),
     html: z
       .string()
-      .max(80000)
+      .max(16_000_000)
       .describe(
-        "Replaces the generated content (inside .page, a full-viewport grid with rows auto/1fr/auto) while keeping the background, shade, fonts and tokens. '' goes back to generated. Classes .btn.primary/.btn.secondary, .pill, .eyebrow, .note>.dot, .soc are styled",
+        "Replaces generated hero and sections inside .page; keeps background, shade, fonts and tokens but disables inline/section editing. '' returns to generated. Use sections operations for structured long pages; reserve HTML for an explicit custom page",
       ),
     hidden: z.array(z.enum(ids(COMPONENTS))).describe("Parts not shown; their copy is kept, so removing one from the list brings it back"),
     place: z
-      .record(
+      .partialRecord(
         z.enum(ids(COMPONENTS)),
         z.object({
           x: z.number().min(-0.2).max(1.2),
@@ -618,7 +798,7 @@ const landingPatch = z
           ax: z.number().min(0).max(1),
           ay: z.number().min(0).max(1),
           w: z.number().min(0.05).max(1).optional(),
-        }),
+        }).strict(),
       )
       .describe(
         "Parts pulled out of the layout and pinned (wide screens only; phones stack): x, y in 0..1 of the content box, ax, ay which point of the part sits there (1,0 = its top-right), w its width as a share. {} unpins all",
@@ -626,7 +806,7 @@ const landingPatch = z
     title: z.string().max(120),
     description: z.string().max(300),
   })
-  .partial();
+  .partial().strict();
 
 const CHROMES = [
   process.env.DITHER_CHROME,
@@ -640,55 +820,16 @@ const CHROMES = [
 
 const LANDING_DEVICES = { desktop: [1440, 900], laptop: [1280, 720], mobile: [390, 844] } as const;
 
-/** Screenshot `html` at a device size in headless Chrome. Fonts load from the network. */
-async function screenshot(html: string, width: number, height: number, scale = 1): Promise<Buffer> {
-  const chrome = CHROMES.find((p) => existsSync(p));
-  if (!chrome) throw new Error("render_landing needs Chrome or Chromium installed (or DITHER_CHROME set to its binary).");
-  const dir = await mkdtemp(resolve(tmpdir(), "dither-landing-"));
-  try {
-    // Headless windows can't go narrower than ~500px, so phones render in a
-    // frame of their real width inside a wider window.
-    const page = resolve(dir, "page.html");
-    const shell = resolve(dir, "shell.html");
-    await writeFile(page, html);
-    await writeFile(
-      shell,
-      `<!doctype html><style>html,body{margin:0;height:100%;background:#111}body{display:grid;place-items:center}iframe{display:block;border:0;width:${width}px;height:${height}px}</style><iframe src="page.html"></iframe>`,
-    );
-    const png = resolve(dir, "shot.png");
-    const proc = Bun.spawn(
-      [
-        chrome,
-        "--headless=new",
-        "--use-angle=swiftshader",
-        "--enable-unsafe-swiftshader",
-        "--hide-scrollbars",
-        "--allow-file-access-from-files",
-        `--window-size=${Math.max(width, 600)},${height}`,
-        `--force-device-scale-factor=${scale}`,
-        "--virtual-time-budget=5000",
-        `--user-data-dir=${resolve(dir, "profile")}`,
-        `--screenshot=${png}`,
-        `file://${shell}`,
-      ],
-      { stdout: "ignore", stderr: "ignore" },
-    );
-    const timer = setTimeout(() => proc.kill(), 60_000);
-    await proc.exited;
-    clearTimeout(timer);
-    if (!existsSync(png)) throw new Error("Chrome did not produce a screenshot");
-    return await readFile(png);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
 
 function landingSummary(r: LandingResult): string {
   const l = r.landing;
   return [
     `Landing page: ${l.layout} layout over the ${r.background.pattern} background (${r.background.width}×${r.background.height}).`,
     `Headline: ${JSON.stringify(l.headline)} · fonts ${l.fonts.display} / ${l.fonts.body} / ${l.fonts.mono} · accent ${l.tokens.accent} · buttons ${l.tokens.buttonStyle} · shade ${l.tokens.shade} ${l.tokens.shadeStrength}`,
-    l.html.trim() ? "Custom HTML is on." : "",
+    ...l.sections.map((s, i) => `Section ${i}: ${s.id} · ${s.layout}${s.composition !== undefined ? " · custom composition" : ""}${s.variant ? ` · variant ${s.variant}` : ""} · ${JSON.stringify(s.headline)}`),
+    `Editable roots: page:header, page:hero, page:footer, page:wordmark, page:corner1, page:corner2${l.sections.length ? `, ${l.sections.map((s) => s.id).join(", ")}` : ""}. Use get_landing section:<id> for canonical HTML/CSS/revision and node IDs.`,
+    `Reusable variants: ${l.sectionVariants.length ? l.sectionVariants.map((v) => `${v.id} (${v.html === undefined ? "CSS layout" : "HTML/CSS component"})`).join(", ") : "none"}.`,
+    l.html.trim() ? "Legacy whole-page custom HTML is on; root authoring applies to generated page mode." : "",
     `HTML ${(r.html.length / 1024).toFixed(0)} KB. Look at it with render_landing.`,
   ]
     .filter(Boolean)
@@ -699,11 +840,15 @@ server.registerTool(
   "get_landing",
   {
     title: "Get landing page",
-    description: "The landing page recipe in the app's Landing tab: copy, layout, fonts, tokens, custom CSS/HTML. The background is the Background tab's design.",
+    description: "The landing page recipe: copy, layouts, inherited fonts/tokens and reusable variants. With section, return only that root's canonical HTML/CSS/revision with data-node-id identities for targeted element edits, without the full page/background shader. Virtual roots: page:header, page:hero, page:footer, page:wordmark, page:corner1, page:corner2.",
     annotations: { readOnlyHint: true },
-    inputSchema: { include_html: z.boolean().optional().describe("Also return the full built HTML") },
+    inputSchema: {
+      include_html: z.boolean().optional().describe("Also return the full built HTML when section is omitted"),
+      section: rootId.optional().describe("Ordinary section ID or page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2; response is {section:{id,html,css,revision,generated}}"),
+    },
   },
-  async ({ include_html }) => {
+  async ({ include_html, section }) => {
+    if (section !== undefined) return json(await ask<LandingRootResult>({ type: "get_landing", section }));
     const r = await ask<LandingResult>({ type: "get_landing" });
     const text = `${landingSummary(r)}\n\n${JSON.stringify(r.landing, null, 2)}${include_html ? `\n\n${r.html}` : ""}`;
     return { content: [{ type: "text", text }] };
@@ -715,14 +860,19 @@ server.registerTool(
   {
     title: "Design landing page",
     description: [
-      "Design a one-screen, no-scroll startup landing page over the current background (shape that with set_design first; presets work well).",
-      "Patches the recipe (tokens and fonts merge key by key) and switches the app to its Landing tab so the person sees it live.",
-      "Aim for big, confident type and few words: brand, a headline that carries the page, one or two lines of copy, one primary button, maybe a secondary, a status note, socials.",
-      "tokens_from_palette derives text/accent/ink colours from the background palette, a good start. For layouts the recipe can't express, write css, or html to replace the content entirely.",
-      "Check the result with render_landing, at desktop and mobile.",
+      "Design a landing page over the current background (shape that with set_design first; ASCII is cellStyle:'ascii').",
+      "Page patch/preset/randomize explicitly change the hero or shared look. Fonts and tokens remain page-wide; root HTML/CSS inherit them unless explicitly styled locally.",
+      "For local changes use sections by stable ID: add/edit/duplicate/remove/move, compose for arbitrary HTML/CSS, element for text/HTML/attributes/style/remove/insert on a discovered node, apply-variant or insert-variant. Virtual roots page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2 support composition/element/variant operations. node:'root' addresses wrapper children; removing it clears content.",
+      "Read get_landing section:<id> to discover current node identities before editing. Composition presence, even empty HTML, is canonical; generated-field edits cannot silently override it. Multiple images and rich semantic HTML are supported. Custom scripts/events/unsafe URLs are removed, CSS stays inside the targeted root, and local file assets are embedded.",
+      "variants save/remove update the named reusable library after page patch and before section operations. CSS-only layout application preserves HTML; HTML layouts preserve matching data-content-key slots and fail rather than discard meaningful copy/media. insert-variant adds a component; library updates do not propagate to instances.",
+      "Omitted add.after appends; move.to is the final zero-based index. All changes commit atomically after assets resolve; unknown root/node/variant IDs fail without a partial commit. A local operation cannot change page tokens/fonts or other roots.",
+      "Preserve accepted copy and design decisions outside the request. Use real content, not invented customer proof.",
+      "Check the full page and relevant sections with render_landing at desktop and mobile.",
     ].join(" "),
     inputSchema: {
       patch: landingPatch.optional(),
+      sections: z.array(sectionOperation).max(128).optional().describe("Scoped root/flat section operations after page patch and variant changes. Ordinary edits preserve other roots, fonts and page tokens."),
+      variants: z.array(variantOperation).max(128).optional().describe("Reusable library save/remove operations, after page patch and before sections, in the same atomic commit."),
       reset: z.boolean().optional().describe("Start from the defaults"),
       preset: z
         .enum(LANDING_PRESETS.map((p) => p.id) as [string, ...string[]])
@@ -733,13 +883,18 @@ server.registerTool(
         .int()
         .min(0)
         .optional()
-        .describe("A new random composition from this seed: layout, which parts show and where, type, buttons, effects, a background preset. Keeps the copy; patch applies after"),
+        .describe("A new random composition from this seed: layout, which parts show and where, type, buttons, effects, a curated art recipe. Keeps the copy; patch applies after"),
       tokens_from_palette: z.boolean().optional().describe("Derive colour tokens from the background palette, before patch"),
       note,
     },
   },
-  async ({ patch, reset, preset, randomize, tokens_from_palette, note: why }) => {
-    const r = await ask<LandingResult>({ type: "set_landing", patch, reset, preset, randomize, tokensFromPalette: tokens_from_palette }, undefined, why);
+  async ({ patch, sections, variants, reset, preset, randomize, tokens_from_palette, note: why }) => {
+    const [p, operations, library] = await Promise.all([
+      patch === undefined ? undefined : inlineLandingPatch(patch),
+      sections === undefined ? undefined : Promise.all(sections.map(inlineSectionOperation)),
+      variants === undefined ? undefined : Promise.all(variants.map(async (operation): Promise<VariantOperation> => operation.op === "save" ? { ...operation, variant: await inlineVariant(operation.variant) } : operation)),
+    ]);
+    const r = await ask<LandingResult>({ type: "set_landing", patch: p, sections: operations, variants: library, reset, preset, randomize, tokensFromPalette: tokens_from_palette }, undefined, why);
     return { content: [{ type: "text", text: landingSummary(r) }] };
   },
 );
@@ -748,7 +903,7 @@ server.registerTool(
   "render_landing",
   {
     title: "Render landing page",
-    description: "Screenshot the landing page as a browser shows it, at desktop, laptop and/or mobile size, to check the design. Needs Chrome or Chromium on this machine. save_to writes the PNG too.",
+    description: "Screenshot the rendered landing page at desktop, laptop and/or mobile. Multi-section pages default to full-page capture; use section for a close-up by stable ID, or full_page:false for the opening viewport. Needs Chrome/Chromium. save_to writes PNGs.",
     annotations: { readOnlyHint: true },
     inputSchema: {
       devices: z
@@ -757,19 +912,21 @@ server.registerTool(
         .max(3)
         .optional()
         .describe("Default: desktop and mobile"),
+      full_page: z.boolean().optional().describe("Capture the full document without changing viewport layout; defaults on when sections exist"),
+      section: rootId.optional().describe("Capture one section or page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2, instead of the full document"),
       save_to: z.string().optional().describe(`Directory or file prefix for the PNGs; relative paths land in ${OUT_DIR}`),
     },
   },
-  async ({ devices = ["desktop", "mobile"], save_to }) => {
+  async ({ devices = ["desktop", "mobile"], full_page, section, save_to }) => {
     const r = await ask<LandingResult>({ type: "export_landing" });
     const content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] = [];
     for (const d of devices) {
       const [w, h] = LANDING_DEVICES[d];
-      const png = await screenshot(r.html, w, h);
-      content.push({ type: "text", text: `${d} ${w}×${h}` });
+      const png = await screenshot(r.html, w, h, 1, { fullPage: !section && (full_page ?? r.landing.sections.length > 0), section });
+      content.push({ type: "text", text: `${d} ${w}×${h} viewport${section ? ` · section ${section}` : (full_page ?? r.landing.sections.length > 0) ? " · full page" : ""}` });
       content.push({ type: "image", data: png.toString("base64"), mimeType: "image/png" });
       if (save_to) {
-        const path = outPath(`${save_to.replace(/\.png$/i, "")}-${d}.png`, "");
+        const path = outPath(`${save_to.replace(/\.png$/i, "")}${section ? `-${section}` : ""}-${d}.png`, "");
         await mkdir(dirname(path), { recursive: true });
         await writeFile(path, png);
         tell(`Saved ${d} screenshot to ${path}`);
@@ -845,7 +1002,7 @@ const slidePatch = z
     items: z
       .array(z.object({ title: z.string().max(80), value: z.string().max(24), body: z.string().max(240), image: imageRef, crop }).partial())
       .max(12)
-      .describe("Per kind: points (title, value = a figure, body), metric/chart (value, title = label, body), market tiers (value, title, body = the math), team (title = name, value = role, body = proof, image = photo), logos (title, image), product callouts (title, body), ask use of funds (title, value = '55%', body)"),
+      .describe("Per kind: points (title, value = a figure, body), metric/chart (value, title = label, body), market tiers (value, title, body = the math), team (title = name, value = role, body = proof, image = photo), logos (title, image), product callouts (title, body), process steps (title, body), ask use of funds (title, value = '55%', body)"),
     list: z.array(z.string().max(160)).max(6).describe("Statement proof points, or the ask's milestones"),
     chart: z
       .object({
@@ -862,7 +1019,7 @@ const slidePatch = z
         rows: z.array(z.object({ label: z.string().max(40), cells: z.array(z.string().max(40)).max(6).describe("yes, partial, no, or short text"), us: z.boolean().optional() })).max(8),
       })
       .partial(),
-    image: imageRef.describe("Product slide screenshot"),
+    image: imageRef.describe("Product screenshot or photo slide image"),
     imageCrop: crop,
     notes: z.string().max(2000).describe("Speaker notes: shown with N while presenting, never printed"),
     skip: z.boolean().describe("Keep in the deck but leave out of the presentation and PDF"),
@@ -873,7 +1030,7 @@ const slidePatch = z
 const deckPatch = z
   .object({
     company: z.string().max(60),
-    mark: z.string().max(20000).describe("Logo: inline <svg> (currentColor / var(--accent)), '' for the pixel mark, 'none' for none"),
+    mark: z.string().max(4_000_000).describe("Logo: inline <svg> (currentColor / var(--accent)), HTTP(S) image URL or image data URL; '' uses the pixel mark, 'none' removes it"),
     round: z.string().max(80).describe("e.g. 'Seed · raising $4M'; the cover shows it"),
     contact: z.string().max(120),
     footer: z.string().max(80).describe("Bottom-left on every slide, e.g. 'Confidential'"),
@@ -1147,12 +1304,12 @@ server.registerTool(
   "undo",
   {
     title: "Undo",
-    description: "Step back through the app's own history, as ⌘Z does: the design (avatar and background recipes) or the deck. The person's own edits are in the same history.",
-    inputSchema: { target: z.enum(["design", "deck"]), steps: z.number().int().min(1).max(50).optional(), note },
+    description: "Step back through the app's own history, as ⌘Z does: design (avatar/background recipes), landing page (including section edits), or deck. Human and agent edits share history.",
+    inputSchema: { target: z.enum(["design", "landing", "deck"]), steps: z.number().int().min(1).max(50).optional(), note },
   },
   async ({ target, steps, note: why }) => {
     const r = await ask<Result>({ type: "undo", target, steps }, 120_000, why);
-    return { content: [{ type: "text", text: "deck" in r ? deckSummary(r as DeckResult) : summary(r as DesignResult) }] };
+    return { content: [{ type: "text", text: "deck" in r ? deckSummary(r) : "landing" in r ? landingSummary(r) : summary(r as DesignResult) }] };
   },
 );
 

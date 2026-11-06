@@ -1,8 +1,8 @@
 import { BACKGROUND_DEFAULTS, type Params } from "./params.ts";
 
-/* Curated backgrounds: each one a recipe that holds up at any format, moves
-   well, and answers the pointer. Applied over the background defaults, so a
-   preset only names what makes it itself. */
+/* Curated art: portable recipes for components, illustrations and backgrounds.
+   Applied over the background defaults, so a preset only names what makes
+   it itself. Output dimensions belong to the design, not the recipe. */
 
 export type Preset = { id: string; name: string; params: Partial<Params> };
 
@@ -12,6 +12,108 @@ const MIDNIGHT = ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"];
 const INK = ["#000000", "#ffffff"];
 
 export const PRESETS: Preset[] = [
+  {
+    id: "paper-folds",
+    name: "Paper Folds",
+    params: {
+      pattern: "folds",
+      palette: ["#17212b", "#46566b", "#8a9cac", "#d4dce2", "#f5f2eb"],
+      background: "#050507",
+      cells: 180,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      bias: -0.18,
+      gamma: 1.9,
+      vignette: 0.3,
+      ditherMode: "ign",
+      ditherMotion: "flow",
+      interact: "lens",
+      interactRadius: 0.4,
+      interactStrength: 0.8,
+      speed: 0.05,
+    },
+  },
+  {
+    id: "soft-horizon",
+    name: "Soft Horizon",
+    params: {
+      pattern: "horizon",
+      palette: ["#162228", "#34595e", "#7b9d9a", "#c3cfbb", "#f4ebd3"],
+      background: "#162228",
+      cells: 170,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      vignette: 0.2,
+      ditherMode: "ign",
+      interact: "push",
+      interactRadius: 0.5,
+      interactStrength: 0.5,
+      speed: 0.06,
+    },
+  },
+  {
+    id: "ink-horizon",
+    name: "Ink Horizon",
+    params: {
+      pattern: "horizon",
+      palette: INK,
+      background: "#000000",
+      cells: 200,
+      scale: 1,
+      detail: 5,
+      warp: 0,
+      vignette: 0.2,
+      ditherMode: "bayer4",
+      interact: "push",
+      interactRadius: 0.5,
+      interactStrength: 0.5,
+      speed: 0.06,
+    },
+  },
+  {
+    id: "badge-grid",
+    name: "Badge Grid",
+    params: {
+      pattern: "checker",
+      palette: ["#253047", "#8eacc5", "#eef2ed"],
+      cells: 24,
+      scale: 1.5,
+      warp: 0,
+      rotation: 0,
+      ditherMode: "bayer4",
+      cellStyle: "round",
+      cellGap: 0.24,
+      transparent: true,
+      vignette: 0,
+      interact: "spotlight",
+      interactRadius: 0.6,
+      speed: 0.2,
+    },
+  },
+  {
+    id: "loading-loop",
+    name: "Loading Loop",
+    params: {
+      pattern: "rings",
+      palette: ["#182132", "#687eaa", "#ecf0f5"],
+      cells: 16,
+      scale: 1.2,
+      detail: 2,
+      warp: 0,
+      twist: 0.3,
+      ditherMode: "bayer4",
+      cellStyle: "round",
+      cellGap: 0.18,
+      transparent: true,
+      vignette: 0,
+      steps: 12,
+      ditherMotion: "locked",
+      interact: "none",
+      speed: 0.6,
+    },
+  },
   {
     id: "northern-lights",
     name: "Northern Lights",
@@ -45,28 +147,6 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    id: "outer-space",
-    name: "Outer Space",
-    params: {
-      pattern: "space",
-      palette: MIDNIGHT,
-      background: "#050507",
-      cells: 180,
-      scale: 1,
-      detail: 5,
-      warp: 0,
-      bias: -0.18,
-      gamma: 1.9,
-      vignette: 0.3,
-      ditherMode: "ign",
-      ditherMotion: "flow",
-      interact: "lens",
-      interactRadius: 0.4,
-      interactStrength: 0.8,
-      speed: 0.05,
-    },
-  },
-  {
     id: "spiral-galaxy",
     name: "Spiral Galaxy",
     params: {
@@ -87,25 +167,6 @@ export const PRESETS: Preset[] = [
     },
   },
   {
-    id: "planet-rise",
-    name: "Planet Rise",
-    params: {
-      pattern: "horizon",
-      palette: MIDNIGHT,
-      background: "#050507",
-      cells: 170,
-      scale: 1,
-      detail: 5,
-      warp: 0,
-      vignette: 0.2,
-      ditherMode: "ign",
-      interact: "push",
-      interactRadius: 0.5,
-      interactStrength: 0.5,
-      speed: 0.06,
-    },
-  },
-  {
     id: "ink-galaxy",
     name: "Ink Galaxy",
     params: {
@@ -123,25 +184,6 @@ export const PRESETS: Preset[] = [
       interactRadius: 0.5,
       interactStrength: 0.6,
       speed: 0.08,
-    },
-  },
-  {
-    id: "ink-planet",
-    name: "Ink Planet",
-    params: {
-      pattern: "horizon",
-      palette: INK,
-      background: "#000000",
-      cells: 200,
-      scale: 1,
-      detail: 5,
-      warp: 0,
-      vignette: 0.2,
-      ditherMode: "bayer4",
-      interact: "push",
-      interactRadius: 0.5,
-      interactStrength: 0.5,
-      speed: 0.06,
     },
   },
   {

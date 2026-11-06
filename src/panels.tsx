@@ -3,6 +3,7 @@ import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "./controls.
 import { PLACEMENTS, type Placement } from "./embed.ts";
 import type { VideoOptions } from "./export.ts";
 import type { LoadedImage } from "./image.ts";
+import { UrlImport } from "./mediafield.tsx";
 import { PRESETS, type Preset, applyPreset } from "./presets.ts";
 import { Thumb, fit } from "./thumb.tsx";
 import {
@@ -70,14 +71,15 @@ export function ParamsPanel({
       </Section>
 
       <Section title="Pixels & dither">
+        <Segmented label="Cell style" value={params.cellStyle} onChange={(v) => set("cellStyle", v)} options={CELL_STYLES.map((c) => ({ value: c.id, label: c.label }))} />
         <Slider
-          label={mode === "avatar" ? "Grid" : "Grid (short side)"}
+          label={params.cellStyle === "ascii" ? "Characters (short side)" : mode === "avatar" ? "Grid" : "Grid (short side)"}
           value={params.cells}
           min={8}
           max={mode === "avatar" ? 256 : 512}
           step={1}
           reset={d.cells}
-          format={(v) => `${v} px`}
+          format={(v) => params.cellStyle === "ascii" ? `${v} chars` : `${v} px`}
           onChange={(v) => set("cells", v)}
         />
         <Row>
@@ -87,6 +89,7 @@ export function ParamsPanel({
             </button>
           ))}
         </Row>
+        {params.cellStyle === "ascii" ? <p className="hint">Fewer characters make glyphs clearer. Allow at least 8 pixels per cell; gaps need more room.</p> : null}
         <Select label="Dither" value={params.ditherMode} options={DITHERS} onChange={(v) => set("ditherMode", v)} />
         <Slider
           label="Spread"
@@ -304,11 +307,10 @@ export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }
       />
 
       <span className="fcap">Pixels</span>
-      <Segmented label="Pixel style" value={params.cellStyle} onChange={(v) => set("cellStyle", v)} options={CELL_STYLES.map((c) => ({ value: c.id, label: c.label }))} />
       <Slider label="Gap" value={params.cellGap} min={0} max={0.8} step={0.01} reset={0} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => set("cellGap", v)} />
       {params.cellGap > 0 || params.cellStyle !== "square" ? (
         <div className="fld inline">
-          <label htmlFor="gapc">Gap colour</label>
+          <label htmlFor="gapc">{params.cellStyle === "ascii" ? "Empty space" : "Gap colour"}</label>
           <label className="swatch" style={{ background: params.background }}>
             <input id="gapc" type="color" value={params.background} onChange={(e) => set("background", e.target.value)} />
           </label>
@@ -364,12 +366,14 @@ export function ImagePanel({
   set,
   onPick,
   onClear,
+  onImport,
 }: {
   image: LoadedImage | null;
   params: Params;
   set: SetParam;
   onPick: () => void;
   onClear: () => void;
+  onImport: (source: string) => Promise<void>;
 }): ReactElement {
   return (
     <Section title="Image" count={image ? `${image.width}×${image.height}` : "None"}>
@@ -391,6 +395,7 @@ export function ImagePanel({
           <Ic name="upload" /> Choose image…
         </button>
       )}
+      <UrlImport label="Image URL" onImport={onImport} />
       <Segmented label="Colour mapping" value={params.colorMap} onChange={(v) => set("colorMap", v)} options={COLOR_MAPS.map((c) => ({ value: c.id, label: c.label }))} />
       <p className="hint">
         {params.colorMap === "nearest"
@@ -410,6 +415,7 @@ export function LogoPanel({
   onPick,
   onDropFile,
   onClear,
+  onImport,
 }: {
   logo: LoadedImage | null;
   params: Params;
@@ -417,6 +423,7 @@ export function LogoPanel({
   onPick: () => void;
   onDropFile: (file: File) => void;
   onClear: () => void;
+  onImport: (source: string) => Promise<void>;
 }): ReactElement {
   const pct = (v: number): string => `${Math.round(v * 100)}%`;
   return (
@@ -452,6 +459,7 @@ export function LogoPanel({
           <Ic name="upload" /> Drop a logo, or choose…
         </button>
       )}
+      <UrlImport label="Logo URL" onImport={onImport} />
       {logo ? (
         <>
           <Switch label="Show logo" checked={params.logo} onChange={(v) => set("logo", v)} />

@@ -1,4 +1,5 @@
 import { extractPalette } from "./params.ts";
+import { fetchImageSource } from "./media.ts";
 
 /* Dropped images. They are decoded once, capped in size (a cell never needs
    more than a few hundred source pixels, and 4K uploads cost a lot of GPU
@@ -10,6 +11,8 @@ export type LoadedImage = { name: string; width: number; height: number; bitmap:
 const MAX_SIDE = 2048;
 // SVGs without a width/height of their own are drawn at this size.
 const SVG_SIDE = 1024;
+const MAX_DOCUMENT_IMAGE = 4_000_000;
+const DOCUMENT_IMAGE_ERROR = "Image is too large for this document. Choose a smaller image or simplify the SVG (embedded sources must be under 4 million characters).";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
@@ -39,8 +42,9 @@ async function decode(blob: Blob, name: string): Promise<ImageBitmap> {
     try {
       const bitmap = await createImageBitmap(blob, options);
       if (Math.max(bitmap.width, bitmap.height) <= MAX_SIDE) return bitmap;
+      const { width, height } = bitmap;
       bitmap.close();
-      return await resized(blob, bitmap.width, bitmap.height);
+      return await resized(blob, width, height);
     } catch {
       // Fall through to the <img> decode.
     }
@@ -99,6 +103,69 @@ export async function imageDataUrl(bitmap: ImageBitmap, max = 1024): Promise<str
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   // WebP keeps alpha at a fraction of PNG's size; browsers that can't encode it fall back to PNG.
   return canvas.toDataURL("image/webp", 0.9);
+}
+
+/** Preserve editable vector assets; raster assets use the shared alpha-preserving encoder. */
+export async function imageSourceFromFile(file: File, max = 1024): Promise<string> {
+  if (file.type.toLowerCase().split(";", 1)[0] === "image/svg+xml" || /\.svg$/i.test(file.name)) {
+    const prefix = "data:image/svg+xml;base64,";
+    if (prefix.length + 4 * Math.ceil(file.size / 3) >= MAX_DOCUMENT_IMAGE) throw new Error(DOCUMENT_IMAGE_ERROR);
+    const blob = new Blob([file], { type: "image/svg+xml" });
+    await decodeElement(blob, file.name);
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        const source = reader.result;
+        if (typeof source !== "string") reject(new Error("Could not embed this SVG image."));
+        else if (source.length >= MAX_DOCUMENT_IMAGE) reject(new Error(DOCUMENT_IMAGE_ERROR));
+        else resolve(source);
+      };
+      reader.onerror = () => reject(new Error("Could not read this SVG image. Choose the file again."));
+      reader.readAsDataURL(blob);
+    });
+  }
+  const loaded = await loadImage(file, file.name);
+  try {
+    const source = await imageDataUrl(loaded.bitmap, max);
+    if (source.length >= MAX_DOCUMENT_IMAGE) throw new Error(DOCUMENT_IMAGE_ERROR);
+    if (!source.startsWith("data:image/")) throw new Error("Could not embed this image. Choose another image.");
+    return source;
+  } finally { loaded.bitmap.close(); }
+}
+
+/** Resolve and validate a URL before committing portable bytes to a document recipe. */
+export async function imageSourceFromUrl(source: string, max = 1024): Promise<string> {
+  const value = source.trim();
+  if (/^data:image\//i.test(value)) {
+    if (value.length >= MAX_DOCUMENT_IMAGE) throw new Error(DOCUMENT_IMAGE_ERROR);
+    const match = /^data:(image\/[a-z0-9.+-]+)((?:;[^,]*)?),/i.exec(value);
+    if (!match) throw new Error("Invalid image data URL. Choose another image or upload a file.");
+    const mime = match[1]!.toLowerCase();
+    const payload = value.slice(match[0].length);
+    let bytes: Uint8Array<ArrayBuffer>;
+    try {
+      if (/;base64$/i.test(match[2]!)) {
+        bytes = Uint8Array.from(atob(decodeURIComponent(payload)), (char) => char.charCodeAt(0));
+      } else {
+        bytes = new TextEncoder().encode(payload);
+        let length = 0;
+        for (let index = 0; index < bytes.length; index++) {
+          if (bytes[index] === 37) {
+            const hex = String.fromCharCode(bytes[index + 1] ?? 0, bytes[index + 2] ?? 0);
+            if (!/^[a-f0-9]{2}$/i.test(hex)) throw new Error("Invalid percent encoding");
+            bytes[length++] = parseInt(hex, 16);
+            index += 2;
+          } else bytes[length++] = bytes[index]!;
+        }
+        bytes = bytes.subarray(0, length);
+      }
+    } catch { throw new Error("Invalid image data URL. Choose another image or upload a file."); }
+    if (!bytes.length) throw new Error("The image data URL is empty. Choose another image.");
+    return imageSourceFromFile(new File([bytes], mime === "image/svg+xml" ? "image.svg" : "image", { type: mime }), max);
+  }
+  if (!/^https?:\/\//i.test(value)) throw new Error("Enter a complete HTTP(S) URL or an image data URL.");
+  const { blob, name } = await fetchImageSource(value);
+  return imageSourceFromFile(new File([blob], name, { type: blob.type }), max);
 }
 
 /**

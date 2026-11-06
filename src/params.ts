@@ -24,9 +24,9 @@ export const PATTERNS = [
   { id: "checker", label: "Checker" },
   // From here on, new patterns are appended, so the shader's indices stay put.
   { id: "image", label: "Image" },
-  { id: "space", label: "Space" },
+  { id: "folds", label: "Folds" },
   { id: "galaxy", label: "Galaxy" },
-  { id: "horizon", label: "Planet rise" },
+  { id: "horizon", label: "Horizon" },
 ] as const;
 
 export const FITS = [
@@ -45,9 +45,10 @@ export const CELL_STYLES = [
   { id: "square", label: "Square" },
   { id: "round", label: "Dot" },
   { id: "diamond", label: "Diamond" },
+  { id: "ascii", label: "ASCII" },
 ] as const;
 
-/** What the pointer does to the pattern under it. Pixels stay on the grid; only the pattern moves. */
+/** What the pointer does to sampled art and logos. Cells, gaps and frame masks stay fixed. */
 export const INTERACTIONS = [
   { id: "none", label: "None" },
   { id: "lens", label: "Lens" },

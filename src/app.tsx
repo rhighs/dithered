@@ -3,7 +3,8 @@ import { AgentView } from "./agentview.tsx";
 import { type Activity, type BridgeStatus, type Job, blobToBase64, useBridge } from "./bridge.ts";
 import { Ic, type IconName, Segmented } from "./controls.tsx";
 import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
-import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
+import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, imageSourceFromFile, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
+import { fetchImageSource } from "./media.ts";
 import {
   AdvancedPanel,
   AspectGlyph,
@@ -38,7 +39,8 @@ import {
   rng,
   sanitize,
 } from "./params.ts";
-import type { DeckResult, DesignResult, HtmlResult, LandingResult, Request, Result } from "./protocol.ts";
+import type { DeckResult, DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
+import type { ElementChange, ElementInfo } from "./composition.ts";
 import { type Placement, buildEmbed, buildPage } from "./embed.ts";
 import {
   LANDING_DEFAULTS,
@@ -46,6 +48,12 @@ import {
   type Landing,
   type LandingPatch,
   type LandingPreset,
+  type SectionOperation,
+  type VariantOperation,
+  applySectionOperation,
+  applyVariantOperation,
+  getEditableRoot,
+  inspectEditableElement,
   applyEdit,
   applyLandingPreset,
   buildLanding,
@@ -166,6 +174,9 @@ function savedDeck(): Deck {
 /** A slug for file names: "Orbital Labs" → "orbital-labs". */
 const slug = (s: string, fallback: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
 
+/** Native ASCII keeps bitmap detail rather than collapsing each glyph to one pixel. */
+const nativeAvatarSide = (p: Params): number => p.cellStyle === "ascii" ? Math.min(4096, Math.ceil(p.cells * 8 / (1 - p.cellGap))) : p.cells;
+
 const blobUrl = async (blob: Blob): Promise<string> => `data:${blob.type};base64,${await blobToBase64(blob)}`;
 
 function shareUrl(design: Design): string {
@@ -199,14 +210,54 @@ export function App(): ReactElement {
   // Wheel travel over the preview, standing in for page scroll when motion is scroll-driven.
   const scrub = useRef(0);
   const dirty = useRef(true);
+  const wakeStage = useRef<() => void>(() => {});
   const [focus, setFocus] = useState(false);
-  // The third tab: a one-screen landing page over the background design.
+  // The third tab: a landing page over the background design.
   const [landingOn, setLandingOn] = useState(false);
   const [landing, setLanding] = useState<Landing>(savedLanding);
   const [landingHtml, setLandingHtml] = useState("");
   const [device, setDevice] = useState<DeviceId>("desktop");
   const latestLanding = useRef(landing);
   latestLanding.current = landing;
+  const [selectedSection, setSelectedSection] = useState<string | null>(null);
+  const [selectedElement, setSelectedElement] = useState<{ id: string; node: string; revision: string; info: ElementInfo } | null>(null);
+  const [landingHistory, setLandingHistory] = useState<Landing[]>([]);
+  const [landingFuture, setLandingFuture] = useState<Landing[]>([]);
+  const landingHistoryRef = useRef(landingHistory);
+  const landingFutureRef = useRef(landingFuture);
+  const lastLandingEdit = useRef(0);
+  const landingTouched = useRef(false);
+  const [landingLoaded, setLandingLoaded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void getItem<unknown>(LANDING_KEY).then((raw) => {
+      if (live && !landingTouched.current && raw && typeof raw === "object") {
+        const restored = patchLanding(LANDING_DEFAULTS, raw as LandingPatch);
+        latestLanding.current = restored;
+        setLanding(restored);
+      }
+    }).catch(() => {}).finally(() => {
+      if (live) setLandingLoaded(true);
+    });
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    if (selectedSection && !selectedSection.startsWith("page:") && !landing.sections.some((s) => s.id === selectedSection)) {
+      setSelectedSection(null);
+      setSelectedElement(null);
+    }
+  }, [landing.sections, selectedSection]);
+  useEffect(() => {
+    if (!selectedElement) return;
+    try {
+      const root = getEditableRoot(landing, selectedElement.id);
+      if (root.revision === selectedElement.revision) return;
+      const info = inspectEditableElement(landing, root.id, selectedElement.node);
+      setSelectedElement(info ? { id: root.id, node: selectedElement.node, revision: root.revision, info } : null);
+    } catch {
+      setSelectedElement(null);
+    }
+  }, [landing, selectedElement]);
   // The fourth tab: a pitch deck over the background design.
   const [deckOn, setDeckOn] = useState(false);
   const [deck, setDeck] = useState<Deck>(savedDeck);
@@ -243,7 +294,8 @@ export function App(): ReactElement {
   const stage = useRef<HTMLCanvasElement>(null);
   const area = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
-  const started = useRef(performance.now());
+  const artTime = useRef(0);
+  const interactionTime = useRef(0);
   const abort = useRef<AbortController | null>(null);
 
   const mode = design.mode;
@@ -253,6 +305,19 @@ export function App(): ReactElement {
   // that is always the newest design, not the one from the last render.
   const latest = useRef(design);
   latest.current = design;
+  const imageRequest = useRef(0);
+  const logoRequest = useRef(0);
+  const assetMounted = useRef(true);
+  const assetTarget = useRef("");
+  assetTarget.current = `${mode}:${landingOn}:${deckOn}`;
+  useEffect(() => {
+    assetMounted.current = true;
+    return () => {
+      assetMounted.current = false;
+      imageRequest.current++;
+      logoRequest.current++;
+    };
+  }, []);
 
   /** Replace the whole design, remembering the old one for undo. */
   // Redo: what undo stepped back from. Any new change clears it.
@@ -323,15 +388,21 @@ export function App(): ReactElement {
    * unless `extract` asks for one taken from the image.
    */
   const acceptImage = useCallback(
-    async (blob: Blob, name: string, opts: { mode?: Mode; extract?: number; patch?: Partial<Params> } = {}): Promise<Design> => {
+    async (blob: Blob, name: string, opts: { mode?: Mode; extract?: number; patch?: Partial<Params>; request?: number; isCurrent?: () => boolean } = {}): Promise<Design> => {
+      const m = opts.mode ?? latest.current.mode;
+      const target = latest.current[m];
+      const request = opts.request ?? ++imageRequest.current;
       const loaded = await loadImage(blob, name);
+      if (!assetMounted.current || request !== imageRequest.current || latest.current[m] !== target || opts.isCurrent?.() === false) {
+        loaded.bitmap.close();
+        throw new Error("The image target changed while loading. Load it again for the current selection.");
+      }
       setImage(loaded);
       const d = latest.current;
-      const m = opts.mode ?? d.mode;
       const palette = opts.extract ? paletteFromImage(loaded.bitmap, opts.extract) : [];
       const next: Design = {
         ...d,
-        mode: m,
+        mode: opts.mode ?? d.mode,
         [m]: { ...d[m], ...IMAGE_NEUTRAL, ...(palette.length >= 2 ? { palette } : {}), ...opts.patch },
       };
       commit(next);
@@ -340,22 +411,45 @@ export function App(): ReactElement {
     [commit],
   );
 
-  const clearImage = useCallback(() => setImage(null), []);
+  const clearImage = useCallback(() => {
+    imageRequest.current++;
+    setImage(null);
+  }, []);
+
+  const importImage = useCallback(async (source: string): Promise<void> => {
+    const d = latest.current;
+    const m = d.mode;
+    const target = d[m];
+    const context = assetTarget.current;
+    const request = ++imageRequest.current;
+    const isCurrent = (): boolean => latest.current.mode === m && latest.current[m] === target && assetTarget.current === context;
+    const { blob, name } = await fetchImageSource(source);
+    if (!assetMounted.current || request !== imageRequest.current || !isCurrent()) throw new Error("The image target changed while loading. Load it again for the current selection.");
+    await acceptImage(blob, name, { request, isCurrent });
+  }, [acceptImage]);
 
   /** The logo for an embed, when the design shows it. */
   const logoUrl = useCallback(async (p: Params): Promise<string | null> => (p.logo && logo ? imageDataUrl(logo.bitmap, 512) : null), [logo]);
 
   /** Make `blob` the logo, and show it on the tab in hand. */
   const acceptLogo = useCallback(
-    async (blob: Blob, name: string): Promise<void> => {
+    async (blob: Blob, name: string, opts: { mode?: Mode; request?: number; isCurrent?: () => boolean } = {}): Promise<void> => {
+      const m = opts.mode ?? latest.current.mode;
+      const target = latest.current[m];
+      const request = opts.request ?? ++logoRequest.current;
       const loaded = await logoFromImage(await loadImage(blob, name));
+      if (!assetMounted.current || request !== logoRequest.current || latest.current[m] !== target || opts.isCurrent?.() === false) {
+        loaded.bitmap.close();
+        throw new Error("The logo target changed while loading. Load it again for the current selection.");
+      }
       // Straight to the renderers too, so a render asked for right after has it.
       setLogoImage(loaded.bitmap);
       setLogo(loaded);
       const d = latest.current;
-      commit({ ...d, [d.mode]: { ...d[d.mode], logo: true } });
+      commit({ ...d, [m]: { ...d[m], logo: true } });
       try {
-        localStorage.setItem(LOGO_KEY, JSON.stringify({ name, url: await imageDataUrl(loaded.bitmap, 512) }));
+        const url = await imageDataUrl(loaded.bitmap, 512);
+        if (request === logoRequest.current) localStorage.setItem(LOGO_KEY, JSON.stringify({ name, url }));
       } catch {
         // Too big to keep; it still works for this visit.
       }
@@ -363,11 +457,24 @@ export function App(): ReactElement {
     [commit],
   );
   const clearLogo = useCallback(() => {
+    logoRequest.current++;
     setLogo(null);
     localStorage.removeItem(LOGO_KEY);
   }, []);
+  const importLogo = useCallback(async (source: string): Promise<void> => {
+    const d = latest.current;
+    const m = d.mode;
+    const target = d[m];
+    const context = assetTarget.current;
+    const request = ++logoRequest.current;
+    const isCurrent = (): boolean => latest.current.mode === m && latest.current[m] === target && assetTarget.current === context;
+    const { blob, name } = await fetchImageSource(source, 20 * 1024 * 1024);
+    if (!assetMounted.current || request !== logoRequest.current || !isCurrent()) throw new Error("The logo target changed while loading. Load it again for the current selection.");
+    await acceptLogo(blob, name, { request, isCurrent });
+  }, [acceptLogo]);
   // The saved logo, back on load.
   useEffect(() => {
+    const request = logoRequest.current;
     let raw: { name?: unknown; url?: unknown } | null = null;
     try {
       raw = JSON.parse(localStorage.getItem(LOGO_KEY) ?? "null");
@@ -377,7 +484,12 @@ export function App(): ReactElement {
     void fetch(raw.url)
       .then((r) => r.blob())
       .then((b) => loadImage(b, name))
-      .then(setLogo, () => localStorage.removeItem(LOGO_KEY));
+      .then((loaded) => {
+        if (assetMounted.current && request === logoRequest.current) setLogo(loaded);
+        else loaded.bitmap.close();
+      }, () => {
+        if (request === logoRequest.current) localStorage.removeItem(LOGO_KEY);
+      });
   }, []);
   // Into the renderers from an effect, like the image, so hot reloads refill it.
   const shownLogo = useRef<LoadedImage | null>(null);
@@ -410,7 +522,7 @@ export function App(): ReactElement {
   const outputSize = useCallback(
     (d: Design): { width: number; height: number } => {
       if (d.mode === "background") return { width: d.format.width, height: d.format.height };
-      const side = avatarSize === "native" ? d.avatar.cells : Number(avatarSize);
+      const side = avatarSize === "native" ? nativeAvatarSide(d.avatar) : Number(avatarSize);
       return { width: side, height: side };
     },
     [avatarSize],
@@ -433,8 +545,8 @@ export function App(): ReactElement {
   const view =
     mode === "avatar" ? { width: square, height: square } : fit(out.width, out.height, Math.max(64, Math.min(box.width, 960)), Math.max(64, Math.min(box.height, 640)));
 
-  // The stage runs one frame loop and only paints when something moved: the
-  // recipe, the clock (when time-driven), the eased pointer, or the wheel scrub.
+  // Art and interaction clocks are separate: paused art can still ripple.
+  // An idle, hidden, unfocused or offscreen stage does not keep a frame loop alive.
   useEffect(() => {
     const canvas = stage.current;
     if (!canvas || landingOn || deckOn) return;
@@ -449,28 +561,77 @@ export function App(): ReactElement {
     const h = Math.round(view.height * devicePixelRatio);
     const interactive = params.interact !== "none";
     const clocked = params.animate && params.drive === "time";
-    dirty.current = true;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = true;
     let frame = 0;
     let last = performance.now();
-    const tick = (now: number): void => {
+    dirty.current = true;
+    const active = (): boolean => visible && !document.hidden && document.hasFocus();
+    const schedule = (): void => {
+      if (frame || !active()) return;
+      last = performance.now();
       frame = requestAnimationFrame(tick);
-      const pt = pointer.current;
-      const ease = 1 - params.interactEase ** (Math.min(0.1, (now - last) / 1000) * 60);
+    };
+    const tick = (now: number): void => {
+      frame = 0;
+      if (!active()) return;
+      const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
+      const pt = pointer.current;
+      const ease = 1 - params.interactEase ** (dt * 60);
       if (interactive && Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4) {
         pt.x += (pt.tx - pt.x) * ease;
         pt.y += (pt.ty - pt.y) * ease;
         pt.on += (pt.ton - pt.on) * ease;
         dirty.current = true;
       }
-      if (!clocked && !dirty.current) return;
-      dirty.current = false;
-      const scrolled = params.animate && params.drive === "scroll" ? scrub.current * params.speed : 0;
-      r.render(params, w, h, phaseAt(params, (now - started.current) / 1000) + scrolled, interactive ? pt : NO_POINTER);
+      const movingArt = clocked && !reduced.matches;
+      const ripple = params.interact === "ripple" && params.interactStrength > 0 && pt.ton > 0 && !reduced.matches;
+      if (movingArt) artTime.current += dt;
+      if (ripple) interactionTime.current += dt;
+      if (movingArt || ripple || dirty.current) {
+        dirty.current = false;
+        const scrolled = params.animate && params.drive === "scroll" && !reduced.matches ? scrub.current * params.speed : 0;
+        r.render(params, w, h, phaseAt(params, artTime.current) + scrolled, interactive ? pt : NO_POINTER, interactionTime.current);
+      }
+      const easing = interactive && Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4;
+      if (movingArt || ripple || easing) frame = requestAnimationFrame(tick);
     };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    const sync = (): void => {
+      if (!active()) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        Object.assign(pointer.current, { on: 0, ton: 0 });
+      }
+      dirty.current = true;
+      schedule();
+    };
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry?.isIntersecting ?? false;
+      sync();
+    });
+    observer.observe(canvas);
+    wakeStage.current = schedule;
+    document.addEventListener("visibilitychange", sync);
+    window.addEventListener("blur", sync);
+    window.addEventListener("focus", sync);
+    reduced.addEventListener("change", sync);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+      window.removeEventListener("blur", sync);
+      window.removeEventListener("focus", sync);
+      reduced.removeEventListener("change", sync);
+      wakeStage.current = () => {};
+      Object.assign(pointer.current, { on: 0, ton: 0 });
+    };
   }, [params, view.width, view.height, imageVersion, landingOn, deckOn]);
+
+  useEffect(() => {
+    if (params.interact !== "none") lastInteract.current[mode] = params.interact;
+  }, [mode, params.interact]);
 
   const toggleAnimate = useCallback(() => {
     const p = latest.current[latest.current.mode];
@@ -500,6 +661,8 @@ export function App(): ReactElement {
   const onStagePointer = useCallback((e: React.PointerEvent<HTMLCanvasElement>) => {
     const at = pointerIn(e.currentTarget.getBoundingClientRect(), e.clientX, e.clientY);
     Object.assign(pointer.current, { tx: at.x, ty: at.y, ton: 1 });
+    dirty.current = true;
+    wakeStage.current();
   }, []);
 
   // Keep the design in the URL, so a reload or a shared link lands on the same thing.
@@ -552,28 +715,131 @@ export function App(): ReactElement {
   /** The landing page as one HTML file, over the background tab's design. `editor` adds in-preview editing. */
   const landingFor = useCallback(
     async (l: Landing, d: Design, editor = false): Promise<string> => {
-      // The art only follows the pointer when the page asks for it there.
-      const bg: Params = l.tokens.pointer === "background" ? d.background : { ...d.background, interact: "none" };
+      const bg = d.background;
       const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
       return buildLanding(l, buildEmbed(bg, { placement: "page", width: d.format.width, height: d.format.height, image: img, logo: await logoUrl(bg) }), bg.palette, { editor });
     },
     [image, logoUrl],
   );
 
-  const changeLanding = useCallback((patch: LandingPatch) => setLanding((l) => patchLanding(l, patch)), []);
+  /** The panel and agent share page history; continuous typing is one step per pause. */
+  const commitLanding = useCallback((next: Landing, continuous = false) => {
+    const prev = latestLanding.current;
+    if (next === prev) return;
+    const now = performance.now();
+    if (!continuous || !lastLandingEdit.current || now - lastLandingEdit.current > 700) {
+      const past = [...landingHistoryRef.current.slice(-49), prev];
+      landingHistoryRef.current = past;
+      setLandingHistory(past);
+    }
+    landingFutureRef.current = [];
+    setLandingFuture([]);
+    lastLandingEdit.current = continuous ? now : 0;
+    landingTouched.current = true;
+    latestLanding.current = next;
+    setLanding(next);
+  }, []);
+  const changeLanding = useCallback((patch: LandingPatch) => {
+    try { commitLanding(patchLanding(latestLanding.current, patch), true); }
+    catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
+  }, [commitLanding, notify]);
+  const selectLandingSection = useCallback((id: string | null) => {
+    setSelectedSection(id === "page:hero" ? null : id);
+    setSelectedElement(null);
+  }, []);
+  const selectLandingElement = useCallback((node: string) => {
+    const id = selectedElement?.id ?? selectedSection ?? "page:hero";
+    try {
+      const root = getEditableRoot(latestLanding.current, id);
+      const info = inspectEditableElement(latestLanding.current, id, node);
+      if (info) setSelectedElement({ id, node, revision: root.revision, info });
+    } catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
+  }, [selectedElement?.id, selectedSection, notify]);
+  const sectionOperation = useCallback((operation: SectionOperation) => {
+    try {
+      const before = latestLanding.current;
+      const next = applySectionOperation(before, operation);
+      const continuous = operation.op === "edit" || operation.op === "element" && ["text", "attributes", "style"].includes(operation.change.kind);
+      commitLanding(next, continuous);
+      if (operation.op === "compose" || operation.op === "apply-variant") setSelectedElement(null);
+      if (operation.op === "add" || operation.op === "duplicate") {
+        setSelectedSection(next.sections.find((s) => !before.sections.some((old) => old.id === s.id))?.id ?? null);
+        setSelectedElement(null);
+      } else if (operation.op !== "remove") setSelectedSection(operation.id === "page:hero" ? null : operation.id);
+    } catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
+  }, [commitLanding, notify]);
+  const changeLandingElement = useCallback((change: ElementChange) => {
+    if (!selectedElement) return;
+    try {
+      const root = getEditableRoot(latestLanding.current, selectedElement.id);
+      if (root.revision !== selectedElement.revision) throw new Error("That selection changed. Select the element again before editing.");
+      sectionOperation({ op: "element", id: selectedElement.id, node: selectedElement.node, change });
+    } catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
+  }, [selectedElement, sectionOperation, notify]);
+  const variantOperation = useCallback((operation: VariantOperation) => {
+    try { commitLanding(applyVariantOperation(latestLanding.current, operation)); }
+    catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
+  }, [commitLanding, notify]);
+  const undoLanding = useCallback(() => {
+    const past = landingHistoryRef.current;
+    const prev = past.at(-1);
+    if (!prev) return;
+    landingFutureRef.current = [...landingFutureRef.current.slice(-49), latestLanding.current];
+    landingHistoryRef.current = past.slice(0, -1);
+    setLandingFuture(landingFutureRef.current);
+    setLandingHistory(landingHistoryRef.current);
+    lastLandingEdit.current = 0;
+    landingTouched.current = true;
+    latestLanding.current = prev;
+    setLanding(prev);
+  }, []);
+  const redoLanding = useCallback(() => {
+    const future = landingFutureRef.current;
+    const next = future.at(-1);
+    if (!next) return;
+    landingHistoryRef.current = [...landingHistoryRef.current.slice(-49), latestLanding.current];
+    landingFutureRef.current = future.slice(0, -1);
+    setLandingHistory(landingHistoryRef.current);
+    setLandingFuture(landingFutureRef.current);
+    lastLandingEdit.current = 0;
+    landingTouched.current = true;
+    latestLanding.current = next;
+    setLanding(next);
+  }, []);
 
   // Edits made in the preview itself: drags, text typed in place, deletions.
   // The sandboxed preview has an opaque origin, so trust is the message's shape.
   useEffect(() => {
     if (!landingOn) return;
     const onMessage = (e: MessageEvent): void => {
-      if (e.origin !== "null" || !isEditorMessage(e.data)) return;
+      const frame = document.querySelector<HTMLIFrameElement>(".lframe iframe");
+      if (e.origin !== "null" || e.source !== frame?.contentWindow || !isEditorMessage(e.data)) return;
       const edit = e.data;
-      setLanding((l) => applyEdit(l, edit));
+      if (edit.dither === "section-select") {
+        const id = edit.id === "page:hero" ? null : edit.id;
+        setSelectedSection(id && (id.startsWith("page:") || latestLanding.current.sections.some((s) => s.id === id)) ? id : null);
+        return;
+      }
+      if (edit.dither === "element-select") {
+        try {
+          const root = getEditableRoot(latestLanding.current, edit.id);
+          if (root.revision !== edit.revision) return;
+          const info = inspectEditableElement(latestLanding.current, edit.id, edit.node);
+          if (!info) return;
+          setSelectedSection(edit.id === "page:hero" ? null : edit.id);
+          setSelectedElement({ id: edit.id, node: edit.node, revision: root.revision, info });
+        } catch { /* A queued selection can outlive its section. */ }
+        return;
+      }
+      try {
+        const next = applyEdit(latestLanding.current, edit);
+        commitLanding(next, edit.dither === "text" || edit.dither === "section-text" || edit.dither === "section-html");
+        if (edit.dither === "section-html" && !edit.selectedNode) setSelectedElement(null);
+      } catch (cause) { notify(cause instanceof Error ? cause.message : String(cause)); }
     };
     addEventListener("message", onMessage);
     return () => removeEventListener("message", onMessage);
-  }, [landingOn]);
+  }, [landingOn, commitLanding, notify]);
 
   /** A new landing composition over the same copy, on a random background preset. */
   const shuffleLanding = useCallback(
@@ -584,11 +850,10 @@ export function App(): ReactElement {
       const bgPreset = PRESETS.find((p) => p.id === background);
       const next: Design = { ...d, mode: "background", background: bgPreset ? applyPreset(bgPreset) : d.background };
       commit(next);
-      latestLanding.current = l;
-      setLanding(l);
+      commitLanding(l);
       return next;
     },
-    [commit],
+    [commit, commitLanding],
   );
 
   /** A landing preset: its background goes to the background tab, its look over the current copy. */
@@ -600,22 +865,24 @@ export function App(): ReactElement {
       const next: Design = { ...d, mode: "background", background };
       commit(next);
       const l = applyLandingPreset(latestLanding.current, preset, background.palette);
-      latestLanding.current = l;
-      setLanding(l);
+      commitLanding(l);
       return next;
     },
-    [commit],
+    [commit, commitLanding],
   );
   const landingTokensFromPalette = useCallback(
-    () => setLanding((l) => patchLanding(l, { tokens: tokensFromPalette(latest.current.background.palette) })),
-    [],
+    () => commitLanding(patchLanding(latestLanding.current, { tokens: tokensFromPalette(latest.current.background.palette) })),
+    [commitLanding],
   );
 
   // Keep the page saved, and its preview rebuilt, a beat after edits settle.
   useEffect(() => {
-    const id = window.setTimeout(() => localStorage.setItem(LANDING_KEY, JSON.stringify(landing)), 300);
+    if (!landingLoaded) return;
+    const id = window.setTimeout(() => {
+      void setItem(LANDING_KEY, landing).then(() => localStorage.removeItem(LANDING_KEY)).catch(() => notify("Could not save the page. Export its HTML before closing."));
+    }, 300);
     return () => window.clearTimeout(id);
-  }, [landing]);
+  }, [landing, landingLoaded, notify]);
   useEffect(() => {
     if (!landingOn && !watching) return;
     let live = true;
@@ -659,8 +926,8 @@ export function App(): ReactElement {
   const stillCache = useRef<{ key: string; stills: Map<number, Promise<string>> }>({ key: "", stills: new Map() });
   const deckArtFor = useCallback(
     async (dk: Deck, d: Design): Promise<DeckArt> => {
-      // Slides are clicked through, so the art doesn't chase the pointer.
-      const bg: Params = { ...d.background, interact: "none" };
+      // Live art uses the selected effect; still exports omit the pointer.
+      const bg = d.background;
       const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
       const live = buildEmbed(bg, { placement: "fill", width: DECK_W, height: DECK_H, image: img, logo: await logoUrl(bg) });
       // Kept per phase step, so adding a slide renders one still, not all of them;
@@ -668,7 +935,8 @@ export function App(): ReactElement {
       const key = `${encode(bg)}|${dk.tokens.drift}|${imageVersion}`;
       if (stillCache.current.key !== key) stillCache.current = { key, stills: new Map() };
       const cache = stillCache.current.stills;
-      const h = Math.max(8, bg.cells);
+      // Resolve ASCII glyphs up to the deck's native resolution; ordinary art stays one pixel per cell.
+      const h = bg.cellStyle === "ascii" ? Math.min(DECK_H, Math.ceil(bg.cells * 8 / (1 - bg.cellGap))) : Math.max(8, bg.cells);
       const w = Math.round((h * DECK_W) / DECK_H);
       const stills = Array.from({ length: stillCount(dk) }, (_, k) => {
         let src = cache.get(k);
@@ -848,16 +1116,6 @@ export function App(): ReactElement {
     setSlideAt((i) => Math.max(0, Math.min(prev.slides.length - 1, i)));
   }, [deckHistory]);
 
-  /** A picked file as a data: URL, for screenshots, photos and logos. */
-  const readImage = useCallback(async (file: File, max: number): Promise<string> => {
-    const loaded = await loadImage(file, file.name);
-    try {
-      return await imageDataUrl(loaded.bitmap, max);
-    } finally {
-      loaded.bitmap.close();
-    }
-  }, []);
-
   /** Portraits for the team slide: the Avatar tab's design, one seed per person without a photo. */
   const facesFromAvatar = useCallback(async () => {
     const dk = latestDeck.current;
@@ -911,7 +1169,7 @@ export function App(): ReactElement {
           await im.decode().catch(() => {});
           const box = fit(im.naturalWidth || 640, im.naturalHeight || 480);
           if (d.onto && d.files.length === 1) {
-            commitDeck(setImageAt(latestDeck.current, at, d.onto, d.onto.startsWith("x:") ? src : await readImage(f, 1600), "image"));
+            commitDeck(setImageAt(latestDeck.current, at, d.onto, d.onto.startsWith("x:") ? src : await imageSourceFromFile(f, 1600), "image"));
             return;
           }
           put({ type: "image", src, text: f.name, ...box, fit: "contain" });
@@ -951,7 +1209,7 @@ export function App(): ReactElement {
       if (added) picked.current = { id: added.id, edit: false };
       notify(made.length === 1 ? `Added ${made[0]?.type === "file" ? (made[0]?.text ?? "a file") : `a ${made[0]?.type}`}` : `Added ${made.length} things`);
     },
-    [commitDeck, notify, readImage],
+    [commitDeck, notify],
   );
 
   const deckOp = useCallback(
@@ -1202,7 +1460,7 @@ export function App(): ReactElement {
           return r;
         }
         case "set_logo": {
-          await acceptLogo(base64ToBlob(req.data, req.mime), req.name);
+          await acceptLogo(base64ToBlob(req.data, req.mime), req.name, { mode: m });
           const cur = latest.current;
           const next: Design = { ...cur, mode: m, [m]: sanitize({ ...cur[m], logo: true, ...req.patch }, cur[m]) };
           commit(next);
@@ -1218,27 +1476,44 @@ export function App(): ReactElement {
         case "get_landing":
         case "export_landing": {
           const l = latestLanding.current;
+          if (req.type === "get_landing" && req.section) return { section: getEditableRoot(l, req.section) } satisfies LandingRootResult;
           const html = await landingFor(l, d);
           job.detail(`${l.layout} layout, ${(html.length / 1024).toFixed(0)} KB`);
           return { landing: l, html, background: { pattern: d.background.pattern, width: d.format.width, height: d.format.height } } satisfies LandingResult;
         }
         case "set_landing": {
           const before = latestLanding.current;
-          let base = d;
+          let next = req.reset ? LANDING_DEFAULTS : before;
+          let background = d.background;
           if (req.preset) {
             const preset = LANDING_PRESETS.find((x) => x.id === req.preset);
             if (!preset) throw new Error(`Unknown landing preset "${req.preset}". Known: ${LANDING_PRESETS.map((x) => x.id).join(", ")}`);
-            if (req.reset) latestLanding.current = LANDING_DEFAULTS;
-            base = landingPreset(preset);
+            const bg = PRESETS.find((x) => x.id === preset.background);
+            if (bg) background = applyPreset(bg);
+            next = applyLandingPreset(next, preset, background.palette);
           }
-          if (req.randomize !== undefined) base = shuffleLanding(req.randomize);
-          let next = req.reset && !req.preset ? LANDING_DEFAULTS : latestLanding.current;
-          if (req.tokensFromPalette) next = patchLanding(next, { tokens: tokensFromPalette(base.background.palette) });
+          if (req.randomize !== undefined) {
+            const backgrounds = PRESETS.map((p) => ({ id: p.id, palette: applyPreset(p).palette }));
+            const randomized = randomLanding(next, req.randomize, backgrounds);
+            next = randomized.landing;
+            const bg = PRESETS.find((x) => x.id === randomized.background);
+            if (bg) background = applyPreset(bg);
+          }
+          if (req.tokensFromPalette) next = patchLanding(next, { tokens: tokensFromPalette(background.palette) });
           if (req.patch) next = patchLanding(next, req.patch);
-          latestLanding.current = next;
-          setLanding(next);
+          for (const operation of req.variants ?? []) next = applyVariantOperation(next, operation);
+          for (const operation of req.sections ?? []) next = applySectionOperation(next, operation);
+          // Only commit once every operation succeeds: a bad ID cannot leave a half-edited page.
+          const base: Design = { ...d, mode: "background", background };
+          if (background !== d.background || d.mode !== "background") commit(base);
+          commitLanding(next);
+          if (req.reset || req.patch?.sections || req.patch?.regions || req.sections?.some((operation) => operation.op === "compose" || operation.op === "apply-variant")) setSelectedElement(null);
           setLandingOn(true);
-          if (base.mode !== "background") commit({ ...base, mode: "background" });
+          setDeckOn(false);
+          const added = next.sections.find((s) => !before.sections.some((old) => old.id === s.id));
+          const last = req.sections?.at(-1);
+          if (added) setSelectedSection(added.id);
+          else if (last && "id" in last && (last.id.startsWith("page:") || next.sections.some((s) => s.id === last.id))) setSelectedSection(last.id === "page:hero" ? null : last.id);
           job.detail([req.preset ? `preset ${req.preset}` : "", req.randomize !== undefined ? `random seed ${req.randomize}` : "", landingChanges(before, next)].filter(Boolean).join(" · "));
           const html = await landingFor(next, base);
           return { landing: next, html, background: { pattern: base.background.pattern, width: base.format.width, height: base.format.height } } satisfies LandingResult;
@@ -1329,6 +1604,15 @@ export function App(): ReactElement {
         }
         case "undo": {
           const steps = Math.max(1, Math.min(50, Math.round(req.steps ?? 1)));
+          if (req.target === "landing") {
+            const past = landingHistoryRef.current;
+            if (!past.length) throw new Error("Nothing to undo in the landing page.");
+            const count = Math.min(steps, past.length);
+            for (let i = 0; i < count; i++) undoLanding();
+            const prev = latestLanding.current;
+            job.detail(`landing, ${count} step${count > 1 ? "s" : ""} back`);
+            return { landing: prev, html: await landingFor(prev, d), background: { pattern: d.background.pattern, width: d.format.width, height: d.format.height } } satisfies LandingResult;
+          }
           if (req.target === "deck") {
             const h = deckHistoryRef.current;
             const prev = h[h.length - steps] ?? h[0];
@@ -1402,7 +1686,7 @@ export function App(): ReactElement {
         }
       }
     },
-    [commit, outputSize, acceptImage, embedFor, landingFor, landingPreset, shuffleLanding, deckFor, deckTheme, shuffleDeck, commitDeck],
+    [commit, commitLanding, undoLanding, outputSize, acceptImage, embedFor, landingFor, deckFor, deckTheme, shuffleDeck, commitDeck],
   );
 
   const bridge = useBridge(handle, describe);
@@ -1489,6 +1773,7 @@ export function App(): ReactElement {
         e.preventDefault();
         const back = e.key.toLowerCase() === "z" && !e.shiftKey;
         if (deckOn) (back ? undoDeck : redoDeck)();
+        else if (landingOn) (back ? undoLanding : redoLanding)();
         else (back ? undo : redo)();
         return;
       }
@@ -1523,7 +1808,7 @@ export function App(): ReactElement {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shuffle, shuffleLanding, shuffleDeck, landingOn, deckOn, undoDeck, savePng, saveVideo, undo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+  }, [shuffle, shuffleLanding, shuffleDeck, landingOn, deckOn, undoDeck, redoDeck, undoLanding, redoLanding, savePng, saveVideo, undo, redo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
 
   // Each pattern tile previews with the current look, so picking one is what-you-see.
   /* The right-click menu: what it holds depends on where the click landed
@@ -1594,9 +1879,11 @@ export function App(): ReactElement {
     }
     if (landingOn || from === "landing") {
       return [
-        ...(hit
-          ? ([{ label: "Delete", danger: true, run: () => setLanding((l) => applyEdit(l, { dither: "remove", id: hit })) }, "-"] as MenuItem[])
-          : []),
+        ...(hit === "element"
+          ? ([{ label: "Select parent", run: () => act("parent") }, { label: "Delete element", danger: true, run: () => act("delete") }, "-"] as MenuItem[])
+          : hit
+            ? ([{ label: "Delete", danger: true, run: () => commitLanding(applyEdit(latestLanding.current, { dither: "remove", id: hit })) }, "-"] as MenuItem[])
+            : []),
         { label: "Randomize", hint: "R", run: shuffleLanding },
         "-",
         { label: "Open page", run: () => void openLanding() },
@@ -1697,7 +1984,7 @@ export function App(): ReactElement {
       if (!frame) return;
       const r = frame.getBoundingClientRect();
       const k = r.width / (frame.offsetWidth || r.width);
-      const act = (a: string): void => frame.contentWindow?.postMessage({ dither: "deck-do", a }, "*");
+      const act = (a: string): void => frame.contentWindow?.postMessage({ dither: m.from === "landing" ? "element-do" : "deck-do", a }, "*");
       setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, m.from === "landing" ? "landing" : "deck", typeof m.hit === "string" ? m.hit : "", act) });
     };
     window.addEventListener("contextmenu", open);
@@ -1809,8 +2096,8 @@ export function App(): ReactElement {
           <button
             type="button"
             className="go ghost icon"
-            onClick={deckOn ? undoDeck : undo}
-            disabled={deckOn ? deckHistory.length === 0 : history.length === 0}
+            onClick={deckOn ? undoDeck : landingOn ? undoLanding : undo}
+            disabled={deckOn ? deckHistory.length === 0 : landingOn ? landingHistory.length === 0 : history.length === 0}
             data-tip="Undo (⌘Z)"
             aria-label="Undo"
           >
@@ -1819,8 +2106,8 @@ export function App(): ReactElement {
           <button
             type="button"
             className="go ghost icon redo"
-            onClick={deckOn ? redoDeck : redo}
-            disabled={deckOn ? deckFuture.length === 0 : future.length === 0}
+            onClick={deckOn ? redoDeck : landingOn ? redoLanding : redo}
+            disabled={deckOn ? deckFuture.length === 0 : landingOn ? landingFuture.length === 0 : future.length === 0}
             data-tip="Redo (⇧⌘Z)"
             aria-label="Redo"
           >
@@ -1867,15 +2154,18 @@ export function App(): ReactElement {
               onPointerDown={onStagePointer}
               onPointerLeave={() => {
                 pointer.current.ton = 0;
+                dirty.current = true;
+                wakeStage.current();
               }}
               onWheel={(e) => {
                 if (!params.animate || params.drive !== "scroll") return;
                 scrub.current += e.deltaY * 0.004;
                 dirty.current = true;
+                wakeStage.current();
               }}
             />
           )}
-          {landingOn && !error ? <LandingFrame html={landingHtml} device={device} boxWidth={box.width} boxHeight={box.height} /> : null}
+          {landingOn && !error ? <LandingFrame html={landingHtml} device={device} selectedSection={selectedSection} selectedElement={selectedElement ? { id: selectedElement.id, node: selectedElement.node } : null} boxWidth={box.width} boxHeight={box.height} /> : null}
           {deckOn && !error ? <DeckFrame html={deckHtml} slide={slideAt} picked={picked} boxWidth={box.width} boxHeight={box.height} /> : null}
           <ActivityFeed log={bridge.log} />
           {params.pattern === "image" && !image && !error && !landingOn && !deckOn ? (
@@ -1957,8 +2247,8 @@ export function App(): ReactElement {
                 onChange={setAvatarSize}
                 options={AVATAR_SIZES.map((s) => ({
                   value: s,
-                  label: s === "native" ? "1:1" : s,
-                  tip: s === "native" ? `One pixel per cell (${params.cells}px)` : `${s}px`,
+                  label: s === "native" ? params.cellStyle === "ascii" ? "Glyph" : "1:1" : s,
+                  tip: s === "native" ? params.cellStyle === "ascii" ? `Character resolution (${nativeAvatarSide(params)}px, up to 4096px)` : `One pixel per cell (${params.cells}px)` : `${s}px`,
                 }))}
               />
             ) : (
@@ -2023,7 +2313,6 @@ export function App(): ReactElement {
                 onKind={changeKind}
                 onTokensFromPalette={deckTokensFromPalette}
                 onFaces={() => void facesFromAvatar()}
-                readImage={readImage}
                 onPlace={({ files, link, text }) => {
                   if (text) return void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "add", edit: true, extra: { type: "text", x: 760, y: 470, text } });
                   void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: files ?? [], uri: link ?? "", text: "", onto: "" });
@@ -2040,14 +2329,21 @@ export function App(): ReactElement {
                 onPreset={landingPreset}
                 onChange={changeLanding}
                 onTokensFromPalette={landingTokensFromPalette}
+                onSection={sectionOperation}
+                selectedSection={selectedSection}
+                onSelectSection={selectLandingSection}
+                selectedElement={selectedElement}
+                onElementChange={changeLandingElement}
+                onSelectElement={selectLandingElement}
+                onVariant={variantOperation}
               />
             </>
           ) : null}
           {params.pattern === "image" ? (
-            <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} />
+            <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} onImport={importImage} />
           ) : null}
           {!landingOn && !deckOn ? (
-            <LogoPanel logo={logo} params={params} set={set} onPick={() => logoPicker.current?.click()} onDropFile={onLogoFile} onClear={clearLogo} />
+            <LogoPanel logo={logo} params={params} set={set} onPick={() => logoPicker.current?.click()} onDropFile={onLogoFile} onClear={clearLogo} onImport={importLogo} />
           ) : null}
           {mode === "background" ? (
             <>
@@ -2066,7 +2362,7 @@ export function App(): ReactElement {
             set={set}
             onExtract={image ? () => set("palette", paletteFromImage(image.bitmap, params.palette.length)) : undefined}
           />
-          {mode === "background" ? <InteractionPanel params={params} set={set} /> : null}
+          <InteractionPanel params={params} set={set} />
           <AdvancedPanel params={params} set={set} />
           <EmbedPanel
             placement={placement[mode]}

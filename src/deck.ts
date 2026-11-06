@@ -38,7 +38,7 @@ import { rng } from "./params.ts";
 export const DECK_W = 1920;
 export const DECK_H = 1080;
 
-export const KIND_IDS = ["cover", "statement", "points", "metric", "chart", "market", "product", "compare", "team", "logos", "quote", "ask"] as const;
+export const KIND_IDS = ["cover", "statement", "points", "metric", "chart", "market", "product", "photo", "process", "divider", "compare", "team", "logos", "quote", "ask"] as const;
 export type SlideKind = (typeof KIND_IDS)[number];
 
 /** What a slide kind shows, and what to put in each field. Labels drive the editor panel and the agent's schema. */
@@ -123,6 +123,32 @@ export const SLIDE_KINDS: KindSpec[] = [
     image: "Screenshot",
   },
   {
+    id: "photo",
+    label: "Photo",
+    hint: "One real photograph with an editorial caption. Upload or import the image, then frame the moment that matters.",
+    eyebrow: "Location or date",
+    headline: "Image caption",
+    body: "Context or credit",
+    image: "Photograph",
+  },
+  {
+    id: "process",
+    label: "Process",
+    hint: "An ordered sequence of two to six steps. Explain the actual work, with an optional image and timing for each step.",
+    eyebrow: "Section",
+    headline: "How the process works",
+    body: "Optional context",
+    items: { max: 6, title: "Step", value: "Timing (optional)", body: "What happens", image: "Step image (optional)" },
+  },
+  {
+    id: "divider",
+    label: "Divider",
+    hint: "A section break with a prominent chapter label, a short title and a one-line introduction.",
+    eyebrow: "Chapter or section number",
+    headline: "Section title",
+    body: "Section introduction",
+  },
+  {
     id: "compare",
     label: "Competition",
     hint: "A matrix read in five seconds, honestly scored, and a line on the moat: why a model provider won't just ship this.",
@@ -180,7 +206,7 @@ export const ARTS = [
 ] as const;
 export type ArtId = (typeof ARTS)[number]["id"];
 type ResolvedArt = Exclude<ArtId, "auto">;
-const LOUD: SlideKind[] = ["cover", "statement", "quote"];
+const LOUD: SlideKind[] = ["cover", "statement", "quote", "divider"];
 
 export const CHART_TYPES = [
   { id: "line", label: "Line" },
@@ -301,7 +327,7 @@ export type DeckTokens = {
 
 export type Deck = {
   company: string;
-  /** Inline SVG markup for the logo mark, "" for the default pixel mark, or "none". */
+  /** Inline SVG, an image URL/data URL, "" for the default pixel mark, or "none". */
   mark: string;
   /** e.g. "Pre-seed · November 2026". */
   round: string;
@@ -374,7 +400,7 @@ const BLANK: Slide = {
 /* Starter slides for each kind: real-looking copy for a made-up company, so a
    new slide shows the shape it wants, with the guidance in the notes. */
 const STARTERS: Record<SlideKind, Partial<Slide>> = {
-  cover: { eyebrow: "", headline: "Close the books\nin *hours, not weeks*", body: "Orbital is the autonomous close for mid-market finance teams." },
+  cover: { eyebrow: "", headline: "Close the books\nin *hours, not weeks*", body: "Studio is the autonomous close for mid-market finance teams." },
   statement: { headline: "Finance teams spend *a third of every month* reconciling", body: "Mid-market controllers still close in spreadsheets: 9 working days, every month." },
   points: {
     headline: "Three frictions, *every close*",
@@ -401,15 +427,29 @@ const STARTERS: Record<SlideKind, Partial<Slide>> = {
   },
   product: {
     headline: "Every transaction matched *before you look*",
-    body: "Orbital reads the bank, the ledger and the inbox, and closes what it can prove.",
+    body: "Studio reads the bank, the ledger and the inbox, and closes what it can prove.",
     items: [item("Matches 94% on day one", "Trained on your history, not a template"), item("Explains every exception", "With the email thread that settles it")],
   },
+  photo: {
+    headline: "See the work *where it happens*",
+    body: "A photograph from the team, the customer or the field. Add your image and its context.",
+  },
+  process: {
+    headline: "From first question to *a working answer*",
+    body: "A clear sequence, with a decision at each stage.",
+    items: [
+      item("Discover", "Week 1", "Meet the people doing the work and map the constraints."),
+      item("Prototype", "Week 2", "Build the smallest version that tests the core idea."),
+      item("Deliver", "Week 3", "Measure the result, document the decisions and hand it over."),
+    ],
+  },
+  divider: { eyebrow: "02 · The approach", headline: "A different way\nto *do the work*", body: "The method, the decisions and what comes next." },
   compare: {
     headline: "Built for the close, *not bolted on*",
     table: {
       cols: ["Autonomous matching", "Explains exceptions", "Live in a week", "Mid-market price"],
       rows: [
-        { label: "Orbital", cells: ["yes", "yes", "yes", "yes"], us: true },
+        { label: "Studio", cells: ["yes", "yes", "yes", "yes"], us: true },
         { label: "BlackLine", cells: ["partial", "no", "no", "no"], us: false },
         { label: "FloQast", cells: ["no", "partial", "yes", "yes"], us: false },
         { label: "Spreadsheets", cells: ["no", "no", "yes", "yes"], us: false },
@@ -445,6 +485,9 @@ const NOTES: Record<SlideKind, string> = {
   chart: "Show the curve, not a cumulative vanity line. Label the last point. Say what drives it.",
   market: "Bottom-up: buyers × price, math on the slide. Then say where you start.",
   product: "One frame, captioned like a headline. Live demo beats screenshots when you present.",
+  photo: "Use a real image you have permission to share. The caption explains what to notice; the context gives place, date or credit.",
+  process: "Keep the sequence concrete. Each step names an action, explains its outcome and optionally shows the work.",
+  divider: "A pause between chapters. Keep the title short, and use the chapter label to orient the audience.",
   compare: "Criteria the buyer uses. Be honest: partial credit reads as credible.",
   team: "Founder–market fit: why you, why now. One proof line per person.",
   logos: "Only names you can stand behind. Group them: customers, partners, backers.",
@@ -459,7 +502,7 @@ export function starterSlide(kind: SlideKind): Slide {
 
 // ---- recipe hygiene ----
 
-const IMAGE = /^(data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/=\s]+|https?:\/\/\S+)$/i;
+const IMAGE = /^(data:image\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*(?:;base64,[a-z0-9+/=\s]+|,[^\s]+)|https?:\/\/\S+)$/i;
 const image = (v: unknown, fallback: string): string => (typeof v === "string" && (v === "" || (v.length < 4_000_000 && IMAGE.test(v))) ? v : fallback);
 const strs = (v: unknown, max: number, len: number, fallback: string[]): string[] =>
   Array.isArray(v) ? v.slice(0, max).map((x) => str(x, "", len)) : fallback;
@@ -590,11 +633,11 @@ export function patchDeck(base: Deck, patch: DeckPatch): Deck {
   const f = { ...base.fonts, ...patch.fonts };
   return {
     company: str(patch.company, base.company, 60),
-    mark: str(patch.mark, base.mark, 20000),
+    mark: typeof patch.mark === "string" && /^(?:data:image\/|https?:\/\/)/i.test(patch.mark) ? image(patch.mark, base.mark) : str(patch.mark, base.mark, 20000),
     round: str(patch.round, base.round, 80),
     contact: str(patch.contact, base.contact, 120),
     footer: str(patch.footer, base.footer, 80),
-    fonts: { display: str(f.display, "Inter", 60), body: str(f.body, "Inter", 60), mono: str(f.mono, "JetBrains Mono", 60) },
+    fonts: { display: str(f.display, "Instrument Sans", 60), body: str(f.body, "Inter", 60), mono: str(f.mono, "Geist Mono", 60) },
     tokens: {
       fg: hex(t.fg, base.tokens.fg),
       muted: hex(t.muted, base.tokens.muted),
@@ -643,7 +686,7 @@ const statement = (eyebrow: string, headline: string, body: string, notes: strin
    Sequoia's business plan outline, CRV's 2026 seed deck guide, Point Nine. */
 const SOLUTION = statement(
   "Solution",
-  "Orbital closes the books *on its own*, and shows its work",
+  "Studio closes the books *on its own*, and shows its work",
   "It matches bank, ledger and inbox, and leaves the controller only the exceptions it can't prove.",
   "The 'eureka', tied straight to the problem. A behaviour change, not a feature list.",
 );
@@ -678,7 +721,7 @@ const ASK = (amount: string, round: string, terms: string, miles: string[]): Out
 const THANKS: Outline = {
   kind: "cover",
   eyebrow: "Thank you",
-  patch: { headline: "Let's close the books\n*together*", body: "ada@orbital.dev · orbital.dev" },
+  patch: { headline: "Let's close the books\n*together*", body: "hello@studio.example · studio.example" },
   notes: "Contact, and the one line you want remembered.",
 };
 
@@ -756,7 +799,7 @@ export const DECK_TEMPLATES: DeckTemplate[] = [
           items: [
             item("Founder-led to first 40", "62%", "Of pipeline from customer referrals."),
             item("ERP partner channel", "3", "NetSuite partners reselling from Q1."),
-            item("Audit firms", "2", "Mid-market auditors recommending Orbital to clients."),
+            item("Audit firms", "2", "Mid-market auditors recommending Studio to clients."),
           ],
         },
         notes: "The channel that works today, with evidence, and the one you'll add with this round.",
@@ -787,7 +830,7 @@ export const DECK_TEMPLATES: DeckTemplate[] = [
       { kind: "team", eyebrow: "Team", patch: { headline: "We ran the close *at scale*" } },
       statement(
         "Close",
-        "Raising *$2M* · ada@orbital.dev",
+        "Raising *$2M* · hello@studio.example",
         "",
         "Three things to remember, the ask and how to reach you.",
         ["$1.2M ARR in 7 months", "Close in 2 days, not 9", "Team that ran it at scale"],
@@ -857,12 +900,12 @@ export function templateSlides(template: DeckTemplate): Slide[] {
 }
 
 export const DECK_DEFAULTS: Deck = {
-  company: "Orbital",
+  company: "Studio",
   mark: "",
   round: "Pre-seed · raising $1.5M",
-  contact: "ada@orbital.dev",
+  contact: "hello@studio.example",
   footer: "Confidential",
-  fonts: { display: "Instrument Serif", body: "Inter", mono: "IBM Plex Mono" },
+  fonts: { display: "Instrument Sans", body: "Inter", mono: "Geist Mono" },
   tokens: DECK_TOKENS,
   slides: templateSlides(DECK_TEMPLATES[0] as DeckTemplate),
   css: "",
@@ -895,7 +938,7 @@ export const DECK_THEMES: DeckTheme[] = [
   {
     id: "ink",
     name: "Ink",
-    background: "ink-planet",
+    background: "ink-horizon",
     fonts: { display: "Geist", body: "Geist", mono: "Geist Mono" },
     tokens: {
       fg: "#ffffff",
@@ -915,10 +958,10 @@ export const DECK_THEMES: DeckTheme[] = [
     },
   },
   {
-    id: "mission-control",
-    name: "Mission Control",
-    background: "planet-rise",
-    fonts: { display: "Space Grotesk", body: "Inter", mono: "JetBrains Mono" },
+    id: "editorial",
+    name: "Editorial",
+    background: "soft-horizon",
+    fonts: { display: "Instrument Sans", body: "Inter", mono: "Geist Mono" },
     tokens: {
       fg: "#f7f3ee",
       muted: "#b9b4c4",
@@ -938,7 +981,7 @@ export const DECK_THEMES: DeckTheme[] = [
   {
     id: "signal",
     name: "Signal",
-    background: "outer-space",
+    background: "paper-folds",
     fonts: { display: "Sora", body: "Inter", mono: "JetBrains Mono" },
     tokens: {
       fg: "#f7f3ee",
@@ -1219,8 +1262,8 @@ function itemsHtml(s: Slide, e: boolean, f: (it: Item, i: number, k: (field: key
 
 function slideContent(deck: Deck, slide: Slide, at: number, e: boolean): string {
   const t = deck.tokens;
-  // Section labels are off unless asked for; the cover keeps its line, the round.
-  const s = t.labels || slide.kind === "cover" ? slide : { ...slide, eyebrow: "" };
+  // Chapter labels orient dividers even when ordinary section labels are hidden.
+  const s = t.labels || slide.kind === "cover" || slide.kind === "divider" ? slide : { ...slide, eyebrow: "" };
   switch (s.kind) {
     case "cover": {
       const contact = deck.contact ? `<p class="contact mono"${ed(e, "contact")}>${esc(deck.contact)}</p>` : "";
@@ -1274,6 +1317,21 @@ function slideContent(deck: Deck, slide: Slide, at: number, e: boolean): string 
         : "";
       return `<div class="main split product">${head(s, "h2", e, callouts)}<div class="window"><div class="bar3"><i></i><i></i><i></i></div>${shot}</div></div>`;
     }
+    case "photo": {
+      const frame = s.image
+        ? photo(s.image, s.headline.replace(/\*/g, ""), "photo-image", 4 / 3, 0, false, s.imageCrop)
+        : e ? '<span class="image-empty mono">Add a photograph</span>' : "";
+      return `<div class="main photo-slide"><figure class="photo-frame"${box(e, "image")}>${frame}</figure><div class="photo-caption">${head(s, "h2", e)}</div></div>`;
+    }
+    case "process":
+      return `<div class="main stack process">${head(s, "h2", e)}<ol class="process-steps n${s.items.length}">${itemsHtml(s, e, (it, i, k) => {
+        const media = it.image || e
+          ? `<div class="step-image"${box(e, `item:${i}`)}>${it.image ? photo(it.image, it.title, "step-photo", 16 / 9, 0, false, it.crop) : '<span class="image-empty mono">Add step image</span>'}</div>`
+          : "";
+        return `<li class="step"><div class="step-meta"><span class="step-number mono">${String(i + 1).padStart(2, "0")}</span>${it.value ? `<span class="step-time mono"${k("value")}>${esc(it.value)}</span>` : ""}</div>${media}<h3${k("title")}>${esc(it.title)}</h3>${it.body ? `<p${k("body")}>${esc(it.body)}</p>` : ""}</li>`;
+      })}</ol></div>`;
+    case "divider":
+      return `<div class="main divider">${head(s, "h2", e)}</div>`;
     case "compare": {
       const cols = s.table.cols;
       const th = `<tr><th></th>${cols.map((c, i) => `<th class="mono"${ed(e, `col:${i}`)}>${esc(c)}</th>`).join("")}</tr>`;
@@ -1323,7 +1381,7 @@ function slideHtml(deck: Deck, s: Slide, at: number, n: number, opts: { editor: 
   const t = deck.tokens;
   const art = artOf(deck, s);
   const e = opts.editor;
-  const mark = deck.mark === "none" ? "" : deck.mark.trim().startsWith("<svg") ? deck.mark : PIXEL_MARK;
+  const mark = deck.mark === "none" ? "" : deck.mark.trim().startsWith("<svg") ? deck.mark : image(deck.mark, "") ? `<img src="${esc(deck.mark)}" alt="" draggable="false">` : PIXEL_MARK;
   const cover = s.kind === "cover";
   const brand =
     (cover || t.chrome) && (deck.company || mark) ? `<span class="brand">${mark}<span${ed(e, "company")}>${esc(deck.company)}</span></span>` : "<span></span>";
@@ -1458,11 +1516,10 @@ html.livebg .still{display:none}
 .xic{flex:none;width:40px;height:50px;color:var(--accent)}
 .frame{position:absolute;inset:0;padding:64px 112px 88px;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:24px}
 .a-right .frame{padding-right:calc(38% + 72px)}
-.a-full .frame{text-shadow:0 0 28px color-mix(in srgb,var(--ink) 55%,transparent)}
 .top,.bottom{display:flex;align-items:center;justify-content:space-between;gap:24px;min-height:40px}
 .a-right .bottom .num{position:absolute;right:112px}
 .brand{display:inline-flex;align-items:center;gap:14px;font:600 30px/1 var(--display);letter-spacing:-.02em}
-.brand svg{display:block;width:32px;height:32px}
+.brand svg,.brand img{display:block;flex:none;width:32px;height:32px;object-fit:contain}
 .mono{font-family:var(--mono)}
 .foot,.num{font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .main{min-height:0;display:flex;flex-direction:column;justify-content:center}
@@ -1524,6 +1581,40 @@ h1.hl{font-size:calc(var(--hs) * 150px);line-height:.98;max-width:15ch}
 .bar3 i{width:12px;height:12px;background:var(--line)}
 .shot{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:top left}
 .shot.empty{display:grid;place-items:center;color:var(--muted);font-size:22px;background:${tile(mix(t.ink, t.fg, 0.06), 2, 8)} 0 0/16px 16px}
+.photo-slide{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);align-items:center;gap:72px}
+.photo-frame{position:relative;align-self:stretch;min-width:0;min-height:0;margin:0;overflow:hidden;border-radius:var(--radius);background:var(--card)}
+.photo-image{display:block;width:100%;height:100%;object-fit:cover}
+.photo-caption .hl{font-size:calc(var(--hs) * 68px)}
+.photo-caption .lede{font-size:28px}
+.image-empty{display:grid;place-items:center;min-height:100%;padding:24px;color:var(--muted);font-size:20px;text-align:center}
+.a-right .photo-slide{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto;gap:32px}
+.a-right .photo-caption .hl{font-size:calc(var(--hs) * 56px)}
+.a-right .photo-caption .lede{margin-top:18px;font-size:26px}
+.process>.head{margin-bottom:40px}
+.process .hl{font-size:calc(var(--hs) * 68px)}
+.process .lede{margin-top:20px;font-size:28px;max-width:60ch}
+.process-steps{display:grid;grid-template-columns:repeat(var(--n,3),minmax(0,1fr));gap:36px 48px;margin:0;padding:0;list-style:none}
+.process-steps .step{min-width:0;padding-top:18px;border-top:2px solid var(--line)}
+.step-meta{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px;font-size:20px}
+.step-number{color:var(--accent)}
+.step-time{color:var(--muted);text-align:right}
+.step h3{margin:0;font:600 34px/1.15 var(--body);letter-spacing:-.015em;overflow-wrap:anywhere}
+.step p{margin:14px 0 0;font-size:25px;line-height:1.4;color:var(--muted)}
+.step-image{height:160px;margin-bottom:22px;overflow:hidden;border-radius:var(--radius);background:var(--card)}
+.step-photo{display:block;width:100%;height:100%;object-fit:cover}
+.process-steps.n5,.process-steps.n6{gap:28px 40px}
+.process-steps.n5 .step-meta,.process-steps.n6 .step-meta{margin-bottom:14px;font-size:18px}
+.process-steps.n5 .step-image,.process-steps.n6 .step-image{height:88px;margin-bottom:14px}
+.process-steps.n5 h3,.process-steps.n6 h3{font-size:28px}
+.process-steps.n5 p,.process-steps.n6 p{margin-top:10px;font-size:21px}
+.a-right .process-steps{gap:24px}
+.a-right .step h3{font-size:28px}
+.a-right .step p{font-size:22px}
+.divider{justify-content:center}
+.divider .head{padding-top:40px;border-top:2px solid var(--accent)}
+.divider .eyebrow{margin-bottom:48px}
+.divider .hl{max-width:18ch;font-size:calc(var(--hs) * 132px);line-height:1}
+.divider .lede{margin-top:40px;max-width:46ch}
 .callouts{margin:48px 0 0;padding:0;list-style:none;display:flex;flex-direction:column;gap:24px}
 .callouts li{padding-left:24px;border-left:3px solid var(--accent)}
 .callouts b{display:block;font-size:28px;font-weight:600}

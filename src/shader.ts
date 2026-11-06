@@ -24,6 +24,7 @@ out vec4 outColor;
 uniform vec2 uRes;
 uniform float uCells;
 uniform float uTime;
+uniform float uInteractionTime;
 uniform float uSeed;
 uniform float uScale;
 uniform float uWarp;
@@ -152,62 +153,21 @@ float star(vec2 q, float density, float t) {
   return 0.5 + 0.5 * sin(t * floor(12.0 + h.y * 24.0) + h.y * TAU);
 }
 
-// Deep space: a nebula sky over a ridge line, twinkling stars, a ringed
-// planet turning once per loop, and a moon orbiting it.
-float space(vec2 q, float t, vec2 so) {
-  vec2 c = vec2(0.85, 0.32);
-  float R = 0.52;
-
-  float v = 0.5 + 0.08 * clamp(-q.y, -1.0, 1.0);
-  float band = exp(-pow((q.y - q.x * 0.3 - 0.15) * 1.5, 2.0));
-  v += smoothstep(0.45, 0.85, fbm(q * 0.8 + so + dr(0.25))) * 0.2 * band;
-  float s = star(q, 0.16, t);
-  if (s >= 0.0) v = mix(0.72, 1.0, s);
-
-  vec2 d = (q - c) / R;
-  float r2 = dot(d, d);
-  float glow = 1.0 - (sqrt(r2) - 1.0) / 0.08;
-  if (r2 > 1.0 && glow > 0.0) v = max(v, 0.62 * glow);
-
-  // The ring is a tilted ellipse; its upper half passes behind the planet.
-  vec2 rq = rot(0.35) * d;
-  vec2 e = vec2(rq.x, rq.y / 0.22);
-  float rd = length(e);
-  float ring = step(1.35, rd) * step(rd, 2.1) * step(0.0, sin(rd * 26.0) + 0.5) * step(0.32, noise(e * 9.0 + so));
-  float ringV = 0.78 + 0.12 * sin(rd * 9.0);
-
-  float ma = t * 2.0 + 1.0;
-  vec2 mc = c + rot(-0.35) * vec2(cos(ma) * 2.3, sin(ma) * 0.5) * R;
-  vec2 md = (q - mc) / (R * 0.15);
-  float mr2 = dot(md, md);
-  vec3 L = normalize(vec3(-0.55, 0.45, 0.7));
-  float moon = mr2 < 1.0 ? 0.3 + 0.48 * max(dot(vec3(md, sqrt(1.0 - mr2)), L), 0.0) : -1.0;
-  bool moonBehind = sin(ma) > 0.0;
-
-  if (moon >= 0.0 && moonBehind) v = moon;
-  if (ring > 0.0 && rq.y >= 0.0) v = ringV;
-  if (r2 < 1.0) {
-    vec3 n = vec3(d, sqrt(1.0 - r2));
-    // Turning about the planet's axis: one whole turn per loop.
-    vec2 xz = rot(t) * n.xz;
-    vec3 sp = vec3(xz.x, n.y, xz.y);
-    float tex = 0.5 * (fbm(sp.xy * 2.2 + so) + fbm(sp.zy * 2.2 + so + 3.1));
-    float lam = max(dot(n, L), 0.0);
-    v = mix(0.26, 0.98, lam) - smoothstep(0.48, 0.58, tex) * 0.3 * lam;
-    v *= 0.88 + 0.12 * n.z;
-  }
-  if (ring > 0.0 && rq.y < 0.0) v = ringV * (r2 < 1.0 ? 1.0 : 0.94);
-  if (moon >= 0.0 && !moonBehind) v = moon;
-
-  // A ridge line along the bottom, with a few beacons on it.
-  float ridge = -0.74 + 0.18 * fbm(vec2(q.x * 1.4, 3.7) + so) + 0.05 * noise(vec2(q.x * 7.0, 1.3) + so);
-  if (q.y < ridge) {
-    v = 0.1 + 0.16 * fbm(q * 5.0 + so);
-    if (q.y > ridge - 0.025) v = 0.42;
-    float b = star(q, 0.05, t);
-    if (b >= 0.0 && q.y > ridge - 0.3) v = b > 0.5 ? 0.92 : 0.3;
-  }
-  return clamp(v, 0.0, 1.0);
+// Shaded folded material: broad facets, narrow creases and a soft ribbon-like
+// bend. All motion is periodic; no scene objects are baked into the pattern.
+float folds(vec2 q, float t, vec2 so, float k) {
+  vec2 f = rot(0.3 + sin(t) * 0.12) * q;
+  float bend = sin(f.y * 0.9 + sin(t)) * 0.35;
+  float x = (f.x + bend) * (1.0 + k * 0.18) + f.y * 0.18 + sin(t) * 0.16;
+  float facet = fract(x);
+  float ridge = 1.0 - abs(facet * 2.0 - 1.0);
+  float slope = facet < 0.5 ? -0.9 : 0.9;
+  vec3 normal = normalize(vec3(slope, slope * (0.18 + cos(f.y * 0.9 + sin(t)) * 0.315), 1.0));
+  float light = max(dot(normal, normalize(vec3(-0.55, 0.65, 1.0))), 0.0);
+  float crease = 1.0 - smoothstep(0.0, 0.09, min(facet, 1.0 - facet));
+  float sheen = pow(ridge, 8.0) * 0.16;
+  float grain = (fbm(f * 2.0 + so + dr(0.15)) - 0.5) * 0.06;
+  return clamp(0.08 + light * 0.68 + ridge * 0.12 + sheen - crease * 0.18 + grain, 0.0, 1.0);
 }
 
 // A spiral galaxy seen at a tilt: a bright core, log-spiral arms (one per
@@ -232,22 +192,11 @@ float galaxy(vec2 q, float t, vec2 so, float k) {
   return clamp(max(v, lum), 0.0, 1.0);
 }
 
-// A planet rising from the bottom edge, its lit limb wrapped in atmosphere,
-// under a starfield and a small moon running through its phases. The top of
-// the frame stays dark and quiet: room for a headline.
+// A broad curved material surface with an illuminated edge. The quiet upper
+// field leaves room for content without compulsory celestial decoration.
 float horizon(vec2 q, float t, vec2 so) {
-  float v = 0.03 + 0.08 * smoothstep(0.3, -0.7, q.y);
+  float v = 0.03 + 0.08 * (1.0 - smoothstep(-0.7, 0.3, q.y));
   v += smoothstep(0.55, 0.85, fbm(q * 0.9 + so + dr(0.2))) * 0.1;
-  float s = star(q, 0.08, t);
-  if (s >= 0.0) v = mix(0.5, 1.0, s);
-
-  // The moon stays put; its light comes round once per loop.
-  vec2 md = (q - vec2(1.15, 0.45)) / 0.11;
-  float mr2 = dot(md, md);
-  if (mr2 < 1.0) {
-    vec3 n = vec3(md, sqrt(1.0 - mr2));
-    v = 0.04 + 0.86 * smoothstep(0.0, 0.15, dot(n, vec3(cos(t), 0.15, sin(t))));
-  }
 
   vec2 c = vec2(0.15, -3.2);
   float R = 2.65;
@@ -263,7 +212,7 @@ float horizon(vec2 q, float t, vec2 so) {
   vec3 sp = vec3(xz.x, n.y, xz.y);
   float tex = 0.5 * (fbm(sp.xy * 3.0 + so) + fbm(sp.zy * 3.0 + so + 3.1));
   float bands = 0.5 + 0.5 * sin(n.y * 40.0 + tex * 7.0);
-  // Lit from the upper right, so a terminator crosses the disc.
+  // Grazing light defines the curved surface.
   vec3 L = normalize(vec3(0.75, 0.55, 0.2));
   float lam = max(dot(n, L), 0.0);
   float rim = pow(1.0 - n.z, 4.0) * lam;
@@ -375,7 +324,7 @@ float pattern(vec2 q, vec2 p) {
     float c = mod(g, 2.0);
     return mix(c, fbm(q + so + dr(0.3)), 0.35);
   }
-  if (uPattern == 21) return space(q, t, so);
+  if (uPattern == 21) return folds(q, t, so, k);
   if (uPattern == 22) return galaxy(q, t, so, k);
   if (uPattern == 23) return horizon(q, t, so);
   return 0.0;
@@ -487,6 +436,27 @@ float shapeMask(vec2 p) {
   return 1.0;
 }
 
+// Fixed 5×7 ASCII bitmaps in a 6×8 tile, ordered by ink coverage:
+// space . : - + * # @. Four rows fit in the first uint, three in the second.
+// Keeping the glyphs here makes embeds and deterministic exports asset-free.
+bool asciiInk(vec2 local, float luminance, float dither) {
+  int glyph = int(clamp(floor(clamp(luminance, 0.0, 1.0) * 7.0 + dither * uDither + 0.5), 0.0, 7.0));
+  uvec2 bits = uvec2(0u);
+  if (glyph == 1) bits = uvec2(0x0u, 0x80u);
+  else if (glyph == 2) bits = uvec2(0x80u, 0x4u);
+  else if (glyph == 3) bits = uvec2(0xf8000u, 0x0u);
+  else if (glyph == 4) bits = uvec2(0xf9080u, 0x84u);
+  else if (glyph == 5) bits = uvec2(0xfbaa0u, 0x2aeu);
+  else if (glyph == 6) bits = uvec2(0x57d4au, 0x295fu);
+  else if (glyph == 7) bits = uvec2(0xade2eu, 0x3a17u);
+  vec2 uv = (local - 0.5) / (1.0 - uGap) + 0.5;
+  ivec2 pixel = ivec2(floor(uv * vec2(6.0, 8.0) - 0.5));
+  if (pixel.x < 0 || pixel.x >= 5 || pixel.y < 0 || pixel.y >= 7) return false;
+  uint rows = pixel.y < 4 ? bits.x : bits.y;
+  uint shift = uint((pixel.y % 4) * 5 + pixel.x);
+  return ((rows >> shift) & 1u) != 0u;
+}
+
 void main() {
   // Square cells sized off the shorter side. On an axis where they don't fit
   // a whole number of times, the partial cells are split between both edges.
@@ -506,8 +476,9 @@ void main() {
     return;
   }
 
-  // Pixel styles: square, dot or diamond, with a gap painted in the background colour.
-  if (uGap > 0.0 || uCellStyle != 0) {
+  // Keep the early shape/gap rejection for ordinary pixels. ASCII has its own
+  // inset and empty glyph pixels, resolved after sampling the source luminance.
+  if (uCellStyle != 3 && (uGap > 0.0 || uCellStyle != 0)) {
     vec2 l = abs(local - 0.5) * 2.0;
     float edge = uCellStyle == 1 ? length(l) : (uCellStyle == 2 ? l.x + l.y : max(l.x, l.y));
     if (edge > 1.0 - uGap) {
@@ -516,18 +487,39 @@ void main() {
     }
   }
 
-  // The pointer bends the pattern, never the grid. Worked in frame space, so
-  // the effect sits under the cursor whatever the pattern transform is.
+  // Pointer operations happen in frame space before any background transform.
+  // Keep that sample point for the logo too: its placement never inherits the
+  // pattern's rotation, mirror, stretch or warp. Grid and masks remain fixed.
   vec2 dm = p - uMouse;
   float rr = length(dm);
-  float fall = exp(-rr * rr / (uIRadius * uIRadius)) * uMouseOn;
-  float k = fall * uIStrength;
+  float radius = max(uIRadius, 0.001);
+  float r = rr / radius;
+  float edge = 1.0 - smoothstep(0.72, 1.0, r);
+  float power = uMouseOn * uIStrength;
   vec2 away = dm / max(rr, 1e-4);
   vec2 pp = p;
-  if (uInteract == 1) pp = uMouse + dm * (1.0 - 0.6 * clamp(k, 0.0, 1.5));
-  else if (uInteract == 2) pp = p - away * k * uIRadius * 0.5;
-  else if (uInteract == 3) pp = uMouse + rot(k * 2.5) * dm;
-  else if (uInteract == 5) pp = p + away * sin(rr * 22.0 - uTime * 4.0) * 0.035 * k;
+  float cleared = 0.0;
+  float wave = 0.0;
+  if (uInteract == 1 && r < 1.0 && power > 0.0) {
+    // A bounded magnifying glass; the exterior is exactly untouched.
+    pp = uMouse + dm / (1.0 + 1.6 * power * edge);
+  } else if (uInteract == 2 && r < 1.0 && power > 0.0) {
+    // Evacuate the centre into a compressed rim, rather than magnify it.
+    float hole = min(0.7, 0.48 * power);
+    float sourceR = max(0.0, (r - hole) / (1.0 - hole));
+    pp = uMouse + away * sourceR * radius;
+    cleared = (1.0 - smoothstep(hole * 0.65, max(hole, 0.001), r)) * min(power, 1.0);
+  } else if (uInteract == 3 && r < 1.0 && power > 0.0) {
+    // An annular vortex: a quiet eye, strong tangential turn, fixed exterior.
+    float annulus = smoothstep(0.04, 0.28, r) * edge;
+    pp = uMouse + rot(power * annulus * 4.4) * dm;
+  } else if (uInteract == 5 && r < 1.0 && power > 0.0) {
+    // Broad crest/trough bands survive cell snapping and ASCII quantization.
+    float bands = clamp(radius * uCells / 8.0, 1.5, 3.0);
+    wave = sin(r * TAU * bands - uInteractionTime * 4.0) * edge * smoothstep(0.0, 0.12, r);
+    pp = p + away * wave * radius * 0.12 * power;
+  }
+  vec2 markPoint = pp;
 
   if (uMirror == 1 || uMirror == 3) pp.x = abs(pp.x);
   if (uMirror == 2 || uMirror == 3) pp.y = abs(pp.y);
@@ -555,19 +547,30 @@ void main() {
   rgb = (rgb - 0.5) * uContrast + 0.5 + uBias;
   rgb = pow(clamp(rgb, 0.0, 1.0), vec3(uGamma));
   rgb *= 1.0 - uVignette * smoothstep(0.35, 1.45, length(p));
-  if (uInteract == 4) rgb = rgb * (1.0 - 0.55 * uIStrength * uMouseOn) + fall * uIStrength * 0.8;
+  // Inversion is a background control; logo tones remain independently authored.
   if (uInvert == 1) rgb = 1.0 - rgb;
   // The logo goes in before the dither, so it breaks into the same cells and palette as the pattern.
   if (uHasMark == 1) {
-    vec3 m = sampleMark(p);
+    vec3 m = sampleMark(markPoint);
     float tone = uMarkOwn == 1 ? mix(1.0 - uMarkTone, uMarkTone, m.z) : uMarkTone;
     rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x));
     rgb = mix(rgb, vec3(tone), m.x * uMarkMix);
   }
+  // Value operations include the logo and image, before both palette selection
+  // and ASCII coverage. None (and pointer-free stills) change no sampled values.
+  if (uInteract == 2 && cleared > 0.0) rgb = mix(rgb, vec3(0.03), cleared);
+  else if (uInteract == 4 && r < 1.0 && power > 0.0) {
+    float reveal = clamp(power * (1.0 - smoothstep(0.35, 1.0, r)), 0.0, 1.0);
+    rgb = mix(rgb, vec3(0.6) + rgb * 0.35, reveal);
+  } else if (uInteract == 5 && r < 1.0 && power > 0.0) rgb += wave * min(power, 1.5) * 0.24;
   rgb += (hash2(cell + 17.0).x - 0.5) * uGrain;
 
   float n = float(uCount);
   float t = ditherAt(cell) - 0.5;
+  if (uCellStyle == 3 && !asciiInk(local, dot(rgb, vec3(0.2126, 0.7152, 0.0722)), t)) {
+    outColor = uTransparent == 1 ? vec4(0.0) : vec4(uBg, 1.0);
+    return;
+  }
   float idx;
   if (uPattern == 20 && uColorMap == 0) {
     // Nearest palette colour after nudging by the dither threshold, so areas
@@ -752,8 +755,9 @@ export class Renderer {
     return this.u[name] ?? null;
   }
 
-  /** Paint `params` at `width`×`height` device pixels, at animation phase `phase` (radians, see `phaseAt`). */
-  render(params: Params, width: number, height: number, phase: number, pointer: Pointer = NO_POINTER): void {
+  /** Paint at art phase `phase` (radians) and independent interaction time (seconds).
+   * Omit pointer/time for deterministic, pointer-free still and video exports. */
+  render(params: Params, width: number, height: number, phase: number, pointer: Pointer = NO_POINTER, interactionTime = 0): void {
     const { gl } = this;
     if (this.canvas.width !== width || this.canvas.height !== height) {
       this.canvas.width = width;
@@ -772,6 +776,7 @@ export class Renderer {
     }
     gl.uniform2f(this.loc("uRes"), width, height);
     gl.uniform1f(this.loc("uTime"), stepPhase(phase, params.steps));
+    gl.uniform1f(this.loc("uInteractionTime"), interactionTime);
     gl.uniform2f(this.loc("uMouse"), pointer.x, pointer.y);
     gl.uniform1f(this.loc("uMouseOn"), pointer.on);
 

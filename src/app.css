@@ -1664,6 +1664,27 @@ kbd {
   width: 78%;
 }
 
+.lmock.right {
+  align-items: flex-end;
+}
+
+.lmock.inset {
+  inset: 16px 18px;
+  padding: 8px;
+  border: 1px solid currentColor;
+  background: #111c;
+}
+
+.lmock.compact {
+  justify-content: flex-start;
+  padding-top: 4px;
+}
+
+.lmock.compact b {
+  width: 45%;
+  height: 4px;
+}
+
 .lmeta {
   color: var(--ca-fg-3);
   font-size: var(--ca-fs-2xs);
@@ -1681,6 +1702,209 @@ kbd {
   justify-content: space-between;
   gap: var(--ca-space-2);
   min-height: 28px;
+}
+
+.landing-sections {
+  display: grid;
+  gap: var(--ca-space-1);
+}
+
+.landing-section-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ca-space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 6px var(--ca-space-2);
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius-sm);
+  background: var(--ca-surface);
+  color: var(--ca-fg);
+  font: inherit;
+  font-size: var(--ca-fs-sm);
+  text-align: left;
+  cursor: pointer;
+}
+
+.landing-section-row > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.landing-section-row .lmeta {
+  flex-shrink: 0;
+}
+
+.landing-section-row:hover,
+.landing-section-row[aria-pressed="true"] {
+  border-color: var(--ca-accent);
+}
+
+.landing-section-row:focus-visible {
+  outline: 2px solid var(--ca-accent);
+  outline-offset: 2px;
+}
+
+/* Contextual authoring stays in the existing flat sidebar. */
+.element-inspector,
+.inspector-group,
+.variant-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ca-space-3);
+  min-width: 0;
+}
+
+.inspector-group {
+  padding-top: var(--ca-space-3);
+  border-top: 1px solid var(--ca-border);
+}
+
+.inspector-group h6 {
+  margin: 0;
+  color: var(--ca-fg);
+  font-size: var(--ca-fs-sm);
+  font-weight: var(--ca-fw-semibold);
+}
+
+.element-breadcrumb {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ca-space-1);
+  color: var(--ca-fg-2);
+  font-size: var(--ca-fs-xs);
+}
+
+.element-breadcrumb button,
+.element-breadcrumb > span {
+  max-width: 100%;
+  min-height: 28px;
+  padding: 4px var(--ca-space-2);
+  overflow-wrap: anywhere;
+  border-radius: var(--ca-radius-sm);
+}
+
+.element-breadcrumb button {
+  background: var(--ca-surface);
+  color: var(--ca-fg-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.element-breadcrumb button:hover {
+  background: var(--ca-hover);
+  color: var(--ca-fg);
+}
+
+.element-breadcrumb > span {
+  background: var(--ca-accent-soft);
+  color: var(--ca-fg);
+}
+
+.authoring-draft {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+
+.authoring-draft > label,
+.authoring-draft > textarea {
+  grid-column: 1 / -1;
+}
+
+.authoring-draft > textarea + button {
+  grid-column: 2;
+}
+
+.authoring-details {
+  border-top: 1px solid var(--ca-border);
+  padding-top: var(--ca-space-2);
+}
+
+.authoring-details > summary {
+  min-height: 32px;
+  padding: 6px 0;
+  cursor: pointer;
+  color: var(--ca-fg-2);
+  font-size: var(--ca-fs-sm);
+  font-weight: var(--ca-fw-semibold);
+}
+
+.authoring-details[open] > :not(summary) {
+  margin-top: var(--ca-space-2);
+}
+
+.property-row {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr) auto auto;
+  gap: var(--ca-space-1);
+  align-items: start;
+}
+
+.property-row input {
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  padding: 5px var(--ca-space-1);
+  border: 1px solid var(--ca-border);
+  border-radius: var(--ca-radius-sm);
+  background: var(--ca-surface);
+  color: var(--ca-fg);
+  font: inherit;
+  font-size: var(--ca-fs-xs);
+}
+
+.property-row input:focus-visible,
+.authoring-details > summary:focus-visible,
+.element-breadcrumb button:focus-visible {
+  outline: 2px solid var(--ca-focus);
+  outline-offset: 2px;
+}
+
+.element-inspector .go.sm,
+.variant-row .go.sm {
+  min-height: 28px;
+  height: auto;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+
+.element-inspector .go.icon.sm,
+.variant-row .go.icon.sm {
+  min-width: 28px;
+}
+
+.style-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ca-space-2);
+}
+
+.variant-row {
+  padding-bottom: var(--ca-space-3);
+  border-bottom: 1px solid var(--ca-border);
+}
+
+.variant-row > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ca-space-1);
+  margin-bottom: var(--ca-space-2);
+  overflow-wrap: anywhere;
+}
+
+.variant-row strong {
+  color: var(--ca-fg);
+  font-size: var(--ca-fs-sm);
+  font-weight: var(--ca-fw-semibold);
+}
+
+.authoring-error,
+.go.ghost.danger {
+  color: var(--ca-danger);
 }
 
 /* ---- deck tab ---- */
