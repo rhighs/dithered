@@ -339,7 +339,7 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
                 </span>
                 <span>{p.name}</span>
                 <span className="lmeta mono">
-                  {layout} · {p.style.fonts?.display}
+                  {layout}, {p.style.fonts?.display}
                 </span>
               </button>
             );
@@ -405,7 +405,7 @@ export function LandingPanel({ landing: l, version, onPreset, onChange, onTokens
           options={LAYOUTS.map((x) => ({ value: x.id, label: x.label, tip: x.hint }))}
         />
         <Text label="Eyebrow" value={l.eyebrow} onChange={(eyebrow) => onChange({ eyebrow })} />
-        <Text label="Headline · *stars* for accent" value={l.headline} area={3} onChange={(headline) => onChange({ headline })} />
+        <Text label="Headline, *stars* for accent" value={l.headline} area={3} onChange={(headline) => onChange({ headline })} />
         <Text label="Copy" value={l.sub} area={3} onChange={(sub) => onChange({ sub })} />
         <Text label="Status note" value={l.note} onChange={(note) => onChange({ note })} />
       </Section>

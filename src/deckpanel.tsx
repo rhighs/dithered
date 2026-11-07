@@ -340,8 +340,8 @@ export function DeckPanel(p: Props): ReactElement {
           <Switch label="Skip when presenting and in the PDF" checked={slide.skip} onChange={(skip) => p.onSlide({ skip })} />
           <Select<SlideKind> label="Kind" value={slide.kind} options={KIND_IDS.map((id) => ({ id, label: kindOf(id).label }))} onChange={p.onKind} />
           <Segmented label="Art" value={slide.art} onChange={(art) => p.onSlide({ art })} options={ARTS.map((x) => ({ value: x.id, label: x.label, tip: x.hint }))} />
-          {spec.eyebrow && (slide.kind === "cover" || slide.kind === "divider" || deck.tokens.labels) ? <Text label={slide.kind === "cover" ? "Eyebrow · empty shows the round" : spec.eyebrow} value={slide.eyebrow} onChange={(eyebrow) => p.onSlide({ eyebrow })} /> : null}
-          <Text label={`${spec.headline} · *stars* for accent`} value={slide.headline} area={3} onChange={(headline) => p.onSlide({ headline })} />
+          {spec.eyebrow && (slide.kind === "cover" || slide.kind === "divider" || deck.tokens.labels) ? <Text label={slide.kind === "cover" ? "Eyebrow (empty shows the round)" : spec.eyebrow} value={slide.eyebrow} onChange={(eyebrow) => p.onSlide({ eyebrow })} /> : null}
+          <Text label={`${spec.headline}, *stars* for accent`} value={slide.headline} area={3} onChange={(headline) => p.onSlide({ headline })} />
           {spec.body ? <Text label={spec.body} value={slide.body} area={2} onChange={(body) => p.onSlide({ body })} /> : null}
           {spec.image ? <ImageSourceField label={spec.image} value={slide.image} max={1600} revision={`${revision}:image`} onChange={(image) => onImage("image", image)} /> : null}
           {spec.chart ? <ChartFields slide={slide} onSlide={p.onSlide} /> : null}
@@ -354,7 +354,7 @@ export function DeckPanel(p: Props): ReactElement {
           ) : null}
           <ListField slide={slide} onSlide={p.onSlide} />
           <Placed slide={slide} onPlace={p.onPlace} onUnplace={p.onUnplace} />
-          <Text label="Speaker notes · N while presenting" value={slide.notes} area={3} onChange={(notes) => p.onSlide({ notes })} />
+          <Text label="Speaker notes, N while presenting" value={slide.notes} area={3} onChange={(notes) => p.onSlide({ notes })} />
         </Section>
       ) : null}
 

@@ -129,11 +129,11 @@ export function AgentView({
         <i aria-hidden="true" />
         <span className="what">
           {step ? step.title : status === "offline" ? "Agent not connected" : "Waiting for the agent"}
-          {step?.note ? <em> · {step.note}</em> : null}
+          {step?.note ? <em>, {step.note}</em> : null}
           {current?.progress !== undefined ? <span className="mono"> {Math.round(current.progress * 100)}%</span> : null}
         </span>
         <span className="mono dim">
-          {html !== undefined ? "landing page · 1440×900" : `${label} · ${width}×${height}`} · read-only · Esc
+          {html !== undefined ? "landing page, 1440×900" : `${label}, ${width}×${height}`}, read-only. Esc closes
         </span>
       </div>
     </div>

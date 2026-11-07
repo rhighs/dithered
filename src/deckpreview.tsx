@@ -125,10 +125,7 @@ export function Filmstrip({
   return (
     <div className="variations film">
       <div className="vh">
-        <span className="cap">
-          Slides · {deck.slides.filter((s) => !s.skip).length}
-          {deck.slides.some((s) => s.skip) ? ` of ${deck.slides.length}` : ""}
-        </span>
+        <span className="cap">Slides</span>
         <label className="go ghost sm addslide">
           <Ic name="plus" size={12} /> Add slide
           <select

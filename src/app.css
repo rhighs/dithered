@@ -105,7 +105,7 @@ button:disabled {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
   font-size: var(--ca-fs-sm);
 }
 
@@ -150,6 +150,7 @@ button:disabled {
   display: flex;
   flex-direction: column;
   align-items: center;
+  min-width: 0;
   gap: var(--ca-space-1h);
   padding: var(--ca-space-1h) var(--ca-space-1h) var(--ca-space-2);
   border-radius: var(--ca-radius-md);
@@ -182,6 +183,11 @@ button:disabled {
   border-radius: var(--ca-radius-sm);
   image-rendering: pixelated;
   background: var(--ca-sunken);
+}
+
+.tile .thumb {
+  width: 100%;
+  height: auto !important;
 }
 
 /* ---- stage ---- */
@@ -426,7 +432,7 @@ button:disabled {
 }
 
 .chip {
-  height: 22px;
+  height: 24px;
   padding: 0 var(--ca-space-2);
   border-radius: var(--ca-radius-xs);
   border: 1px solid var(--ca-border);
@@ -493,7 +499,7 @@ button:disabled {
   font-weight: var(--ca-fw-medium);
   text-transform: none;
   letter-spacing: 0;
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
 }
 
 .sec .body {
@@ -538,7 +544,7 @@ button:disabled {
   grid-column: 1 / -1;
   appearance: none;
   width: 100%;
-  height: 16px;
+  height: 24px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -659,6 +665,7 @@ button:disabled {
 .sw {
   display: inline-flex;
   align-items: center;
+  min-height: 24px;
   gap: var(--ca-space-2);
   color: var(--ca-fg-2);
   font-size: var(--ca-fs-sm);
@@ -716,6 +723,10 @@ button:disabled {
 .swatch input {
   position: absolute;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
   opacity: 0;
   cursor: pointer;
 }
@@ -728,7 +739,7 @@ button:disabled {
 
 .preset {
   display: flex;
-  height: 22px;
+  height: 24px;
   border-radius: var(--ca-radius-xs);
   overflow: hidden;
   box-shadow: 0 0 0 1px var(--ca-border);
@@ -818,7 +829,7 @@ button:disabled {
 .keys {
   margin: 0;
   padding: var(--ca-space-4) var(--ca-space-3);
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
   font-size: var(--ca-fs-xs);
   line-height: var(--ca-lh-loose);
 }
@@ -864,6 +875,12 @@ kbd {
   }
   .pane.left {
     display: none;
+  }
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: var(--ca-space-2);
+    row-gap: var(--ca-space-2);
   }
 }
 
@@ -1086,7 +1103,7 @@ kbd {
 }
 
 .fcap {
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
   font-size: var(--ca-fs-2xs);
   font-weight: var(--ca-fw-semibold);
   letter-spacing: var(--ca-tracking-caps);
@@ -1126,7 +1143,7 @@ kbd {
 
 .fmt .d {
   font-size: var(--ca-fs-2xs);
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
 }
 
 .fmt[aria-pressed="true"] .d {
@@ -1167,7 +1184,7 @@ kbd {
 
 .hint {
   margin: 0;
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
   font-size: var(--ca-fs-xs);
 }
 
@@ -1352,7 +1369,7 @@ kbd {
   width: 28px;
   height: 24px;
   border-radius: var(--ca-radius-sm);
-  color: var(--ca-fg-4);
+  color: var(--ca-fg-3);
   transition:
     background var(--ca-dur-fast) var(--ca-ease),
     color var(--ca-dur-fast);
@@ -2206,4 +2223,105 @@ kbd {
 
 .go.redo svg {
   transform: scaleX(-1);
+}
+
+/* One column on a phone: the canvas fills the first screen, the inspector
+   follows it. Split controls wrap instead of clipping. */
+@media (max-width: 860px) {
+  .app {
+    grid-template-columns: 1fr;
+    height: auto;
+    min-height: 100svh;
+  }
+
+  .app.focus {
+    grid-template-columns: 1fr;
+  }
+
+  .app.focus .pane {
+    display: none;
+  }
+
+  .stage {
+    min-height: 100svh;
+    padding: 0 var(--ca-space-3) var(--ca-space-4);
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    padding: var(--ca-space-2) var(--ca-space-3);
+    margin: 0 calc(-1 * var(--ca-space-3));
+    row-gap: var(--ca-space-2);
+  }
+
+  .tabs,
+  .tabs .seg {
+    width: 100%;
+  }
+
+  .pane.right {
+    border-left: 0;
+    border-top: 1px solid var(--ca-border);
+  }
+
+  .pane.right .scroll {
+    overflow: visible;
+  }
+
+  .variations {
+    max-width: 100%;
+  }
+
+  .vrow {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    padding-bottom: var(--ca-space-1);
+    scrollbar-width: thin;
+  }
+
+  .vtile {
+    flex: 0 0 56px;
+  }
+
+  .exportbar {
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: var(--ca-radius-md);
+  }
+
+  .exportbar .seg {
+    width: 100%;
+  }
+
+  .frame {
+    margin-top: 0;
+  }
+
+  .go {
+    height: 40px;
+  }
+
+  .go.icon {
+    width: 40px;
+  }
+
+  .seg button {
+    height: 36px;
+  }
+
+  .chip {
+    height: 36px;
+    padding: 0 var(--ca-space-3);
+  }
+
+  .swatch {
+    width: 36px;
+    height: 36px;
+  }
+
+  .rng input {
+    height: 32px;
+  }
 }

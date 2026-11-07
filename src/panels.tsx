@@ -537,14 +537,14 @@ export function FormatPanel({ format, onChange }: { format: Format; onChange: (n
 
 export function VideoPanel({ options, onChange }: { options: VideoOptions; onChange: (next: VideoOptions) => void }): ReactElement {
   return (
-    <Section title="Video" count={`${options.seconds}s · ${options.fps}fps`}>
+    <Section title="Video" count={`${options.seconds}s, ${options.fps} fps`}>
       <Segmented
         label="Container"
         value={options.format}
         onChange={(format) => onChange({ ...options, format })}
         options={[
-          { value: "mp4", label: "MP4 · H.264" },
-          { value: "webm", label: "WebM · VP9" },
+          { value: "mp4", label: "MP4 (H.264)" },
+          { value: "webm", label: "WebM (VP9)" },
         ]}
       />
       <Slider label="Length" value={options.seconds} min={1} max={30} step={1} reset={6} format={(v) => `${v}s`} onChange={(v) => onChange({ ...options, seconds: v })} />
