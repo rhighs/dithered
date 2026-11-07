@@ -8,50 +8,62 @@
 
 Dithered turns patterns, palettes and your own images into pixel-art avatars,
 backgrounds, responsive landing pages and investor pitch decks. It's a small
-native app. You work on the canvas and your agent works on the same canvas,
+local web app. You work on the canvas and your agent works on the same canvas,
 live.
 
-[Install](#install) · [What it does](#what-it-does) · [Landing pages](#landing-pages) · [Pitch decks](#pitch-decks) · [Agents](#agents) · [Develop](#develop)
+[Install](#install) · [Host it](#host-it) · [What it does](#what-it-does) · [Landing pages](#landing-pages) · [Pitch decks](#pitch-decks) · [Agents](#agents) · [Develop](#develop)
 
 > **Are you an AI agent?** Follow the [install prompt](#install), then call
 > `describe_options`.
 
 ## Install
 
-Paste this into Claude Code, Codex, Cursor or any agent with a shell:
+Dithered runs in your browser from a local server. It needs
+[Bun](https://bun.sh) and Chrome for the export captures.
 
-```text
-Install the Dithered desktop app and connect it to this agent.
-
-1. Download the DMG for this Mac from the latest release of
-   superaligned-to/dithered, with the GitHub CLI:
-     arch=$([ "$(uname -m)" = arm64 ] && echo aarch64 || echo x64)
-     gh release download --repo superaligned-to/dithered --pattern "*_${arch}.dmg" --dir /tmp/dithered --clobber
-2. Install it:
-     hdiutil attach /tmp/dithered/*.dmg -nobrowse -mountpoint /tmp/dithered/mnt
-     rm -rf /Applications/Dithered.app
-     cp -R /tmp/dithered/mnt/Dithered.app /Applications/
-     hdiutil detach /tmp/dithered/mnt
-     xattr -dr com.apple.quarantine /Applications/Dithered.app
-3. Connect the MCP server, which ships inside the app, at
-   /Applications/Dithered.app/Contents/MacOS/dithered-mcp
-     Claude Code:    claude mcp add --scope user dithered -- /Applications/Dithered.app/Contents/MacOS/dithered-mcp
-     Codex:          codex mcp add dithered -- /Applications/Dithered.app/Contents/MacOS/dithered-mcp
-     Anything else:  add a stdio server named "dithered" with that command to the
-                     agent's MCP config (Cursor: ~/.cursor/mcp.json; Claude Desktop:
-                     ~/Library/Application Support/Claude/claude_desktop_config.json)
-4. Open the app with `open -a Dithered`.
-5. Tell me to restart this agent if it needs that to load the new server. Once the
-   tools are there, call describe_options and check appConnected is true.
+```bash
+git clone https://github.com/superaligned-to/dithered
+cd dithered
+bun install
+bun run build
+bun link                 # puts the `dithered` command on your PATH
+dithered                 # serves http://127.0.0.1:5199 and opens it
 ```
 
-Or by hand: download the DMG from
-[Releases](https://github.com/superaligned-to/dithered/releases), drag Dithered
-to Applications, and right-click › Open the first time. The agent connection is
-the `claude mcp add` line above.
+Without `bun link`, `bun run start` does the same from the clone.
 
-The app is not notarized yet, which is why step 2 clears the quarantine flag.
+Connect the MCP server from the same clone, using its absolute path:
+
+```bash
+claude mcp add --scope user dithered -- bun run /path/to/dithered/mcp/server.ts
+codex  mcp add dithered -- bun run /path/to/dithered/mcp/server.ts
+```
+
+Anything else: add a stdio server named `dithered` with that command to the
+agent's MCP config (Cursor: `~/.cursor/mcp.json`; Claude Desktop:
+`~/Library/Application Support/Claude/claude_desktop_config.json`).
+
+The MCP server starts the local app and opens a browser tab on the first tool
+call if it isn't already running. Once the tools are there, call
+`describe_options` and check `appConnected` is true.
+
 `render_deck`, `render_landing` and PDF export need Chrome installed.
+
+## Host it
+
+`dist/` is plain static files. Put it behind any static host (Cloudflare Pages,
+Netlify, S3, nginx) after `bun run build`, or serve it from any machine:
+
+```bash
+dithered --host 0.0.0.0 --port 8080 --no-open
+```
+
+Designs, uploads and saved variants live in the browser's local storage, so a
+hosted copy is stateless and per-browser. The agent bridge is a loopback
+WebSocket, so MCP works only when the app is served from the machine running the
+MCP server. A hosted copy is for designing, not for agents. There is no login:
+keep it off the public internet unless that is what you want.
+
 
 ## What it does
 
@@ -200,8 +212,9 @@ another machine.
 
 ## Agents
 
-The MCP server ships in the app, and opens it if it's closed. An agent changes
-what you see as it works, and sees what you changed.
+The MCP server runs from the clone, starts the local app if it's closed, and
+opens a browser tab. An agent changes what you see as it works, and sees what
+you changed.
 
 | Tool | What it does |
 | --- | --- |
@@ -225,13 +238,12 @@ Try: *"Rebuild our pitch deck from this PDF, in our brand."*
 
 ```bash
 bun install
-bun run dev            # the studio in a browser, at 127.0.0.1:5199
+bun run dev            # Vite dev server at 127.0.0.1:5199
 bun test               # section identity, isolation, ordering and migration checks
-bun run build          # app/MCP type checks and production build
-bun run desktop        # the desktop app
-bun run desktop:build  # installers in src-tauri/target/release/bundle
+bun run build          # app, MCP and script type checks, then production build
+bun run check          # the gate: build and tests
+bun run start          # serve the built app at 127.0.0.1:5199
+bun run mcp            # the MCP server, for agents
 ```
 
-The desktop app needs [Rust](https://rustup.rs). Pushing a `v*` tag builds every
-platform into a GitHub release; `.github/workflows/release.yml` lists the
-signing secrets.
+Pushing to `main` runs `bun run check` in `.github/workflows/ci.yml`.

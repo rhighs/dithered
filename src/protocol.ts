@@ -52,7 +52,7 @@ export type Request =
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
   /** Step back through the app's own history, as ⌘Z does. */
   | { type: "undo"; target: "design" | "landing" | "deck"; steps?: number }
-  /** Open the deck's Present window (desktop app), from a slide. */
+  /** Open the deck's presentation page in a new tab, from a slide. */
   | { type: "present"; slide?: number }
   /** Take the dropped image or the logo away. */
   | { type: "clear_media"; what: "image" | "logo" }

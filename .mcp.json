@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "dithered": {
-      "command": "/Users/rhighs/.local/share/mise/installs/bun/1.4.2/bin/bun",
-      "args": ["run", "/Users/rhighs/repos/dithered/mcp/server.ts"]
+      "command": "bun",
+      "args": [
+        "run",
+        "mcp/server.ts"
+      ]
     }
   }
 }

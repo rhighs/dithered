@@ -324,7 +324,10 @@ describe("expressive landing composition", () => {
     const all = nodes(htmlOf(two));
     const ids = all.map((n) => attr(n, "id")).filter((id) => id !== undefined);
     expect(new Set(ids).size).toBe(ids.length);
-    const refs = all.filter((n) => n.tagName === "path").map((n) => attr(n, "fill")?.match(/^url\(["']?#([^"')]+)["']?\)$/)?.[1]);
+    const refs = all
+      .filter((n) => n.tagName === "path")
+      .map((n) => attr(n, "fill")?.match(/^url\(["']?#([^"')]+)["']?\)$/)?.[1])
+      .filter((ref): ref is string => ref !== undefined);
     expect(refs).toHaveLength(2);
     expect(new Set(refs).size).toBe(2);
     for (const ref of refs) expect(ids).toContain(ref);

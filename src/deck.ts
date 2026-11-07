@@ -1708,9 +1708,8 @@ var bar=document.querySelector(".hud i"),help=document.querySelector(".help"),no
 ${DRIFT}
 function fit(){var k=Math.min(innerWidth/C.w,innerHeight/C.h);stage.style.transform="translate("+(innerWidth-C.w*k)/2+"px,"+(innerHeight-C.h*k)/2+"px) scale("+k+")"}
 addEventListener("resize",fit);fit();
-/* In the desktop app's Present window the shell owns fullscreen and closing; the page asks by navigating. */
-var app=location.search.indexOf("app")>=0;
-function full(){if(app)location.href="/__fullscreen";else if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){})}
+/* In a browser tab the page owns fullscreen; F toggles it. */
+function full(){if(document.fullscreenElement)document.exitFullscreen();else document.documentElement.requestFullscreen().catch(function(){})}
 function enter(el){el.classList.remove("enter");void el.offsetWidth;el.classList.add("enter");setTimeout(function(){el.classList.remove("enter")},500)}
 function show(j){j=Math.max(0,Math.min(n-1,j));if(j===i&&S[i].classList.contains("on"))return;S[i].classList.remove("on");i=j;S[i].classList.add("on");if(!root.classList.contains("boot"))enter(S[i]);
 if(bar)bar.style.width=(n>1?i/(n-1)*100:100)+"%";history.replaceState(null,"","#"+(i+1));
@@ -1724,7 +1723,6 @@ if(k==="ArrowRight"||k==="PageDown"||k===" "||k==="Enter"||k==="ArrowDown"){e.pr
 else if(k==="ArrowLeft"||k==="PageUp"||k==="Backspace"||k==="ArrowUp"){e.preventDefault();show(i-1)}
 else if(k==="Home")show(0);else if(k==="End")show(n-1);
 else if(k==="f")full();
-else if(k==="Escape"&&app)location.href="/__close";
 else if(k==="n")notes.classList.toggle("open")});
 var cm=document.createElement("div");cm.className="cm";cm.setAttribute("role","menu");document.body.append(cm);
 var acts=[["Next","→",function(){show(i+1)}],["Previous","←",function(){show(i-1)}],["First slide","Home",function(){show(0)}],["Last slide","End",function(){show(n-1)}],0,
@@ -2049,7 +2047,7 @@ ${deck.css}
 ${liveHtml}
 ${slides}
 </main>
-${opts.mode === "present" ? `<div class="hud" aria-hidden="true"><i></i></div><div class="help">← → to move · F fullscreen · N notes · ⌘P for a PDF</div><div class="notes" aria-live="polite"></div>` : ""}
+${opts.mode === "present" ? `<div class="hud" aria-hidden="true"><i></i></div><div class="help">← → to move, F fullscreen, N notes, ⌘P for a PDF</div><div class="notes" aria-live="polite"></div>` : ""}
 ${scripts.map((s) => `<script>${s}</script>`).join("\n")}
 </body>
 </html>

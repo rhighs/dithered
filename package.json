@@ -2,20 +2,25 @@
   "name": "dithered",
   "private": true,
   "type": "module",
+  "bin": {
+    "dithered": "scripts/serve.ts"
+  },
+  "engines": {
+    "bun": ">=1.2"
+  },
+  "packageManager": "bun@1.4.4",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5199",
-    "build": "tsc --noEmit && tsc --noEmit -p mcp && vite build",
-    "preview": "vite preview",
+    "build": "tsc --noEmit && tsc --noEmit -p mcp && tsc --noEmit -p tsconfig.scripts.json && vite build",
+    "start": "bun run scripts/serve.ts",
     "mcp": "bun run mcp/server.ts",
-    "sidecar": "bun run scripts/sidecar.ts",
-    "desktop": "tauri dev",
-    "desktop:build": "tauri build"
+    "test": "bun test",
+    "check": "bun run build && bun test"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@tauri-apps/api": "^2.12.4",
     "css-tree": "^3.2.1",
     "mediabunny": "^1.65.0",
     "parse5": "^8.1.0",
@@ -24,7 +29,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.4",
     "@types/bun": "^1.4.4",
     "@types/css-tree": "^3.2.0",
     "@types/react": "^19.2.2",

@@ -128,18 +128,55 @@ function noApp(): Error {
   return new Error(
     bridgeError ??
       [
-        "Dithered isn't open.",
-        "Open the Dithered app, or run `bun run dev` in a clone and open it in a browser.",
+        "Dithered isn't running.",
+        "Run `dithered` (or `bun run start` in a clone) and open the URL it prints.",
         "It connects on its own within a couple of seconds; then retry.",
       ].join(" "),
   );
 }
 
-/** With the desktop app installed, a request brings it up instead of failing. */
+function openInBrowser(url: string): void {
+  const command = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  Bun.spawn(command, { stdout: "ignore", stderr: "ignore" }).unref();
+}
+
+/** Start the local server when this machine is the one serving the app. */
+function launchServer(): void {
+  const url = new URL(APP_URL);
+  if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) return;
+  const bun = Bun.which("bun");
+  if (!bun) return;
+  Bun.spawn([bun, "run", resolve(REPO, "scripts/serve.ts"), "--no-open", "--port", url.port || "5199"], { stdout: "ignore", stderr: "ignore" }).unref();
+}
+
+async function reachable(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${url}/__health`, { signal: AbortSignal.timeout(500) });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+// Do not race duplicate servers when calls arrive at once, but allow a later
+// request to try again after the server is gone.
+let launchedAt = 0;
+
+/** A request brings the app up instead of failing. */
 async function appTab(): Promise<ServerWebSocket<unknown>> {
   const open = current();
   if (open) return open;
-  if (process.platform === "darwin") Bun.spawn(["open", "-g", "-a", "Dithered"], { stdout: "ignore", stderr: "ignore" });
+  if (!(await reachable(APP_URL))) {
+    if (Date.now() - launchedAt > 10_000) {
+      launchedAt = Date.now();
+      launchServer();
+    }
+    for (let i = 0; i < 20; i++) {
+      await Bun.sleep(150);
+      if (await reachable(APP_URL)) break;
+    }
+  }
+  openInBrowser(APP_URL);
   for (let i = 0; i < 40; i++) {
     await Bun.sleep(250);
     const ws = current();
@@ -1317,7 +1354,7 @@ server.registerTool(
   "present_deck",
   {
     title: "Present deck",
-    description: "Open the deck fullscreen in the desktop app's Present window, from a slide. In a browser tab, popup blocking usually stops it.",
+    description: "Open the deck fullscreen in a new browser tab, from a slide.",
     inputSchema: { slide: z.number().int().min(0).optional().describe("0-based index; default the slide in hand"), note },
   },
   async ({ slide, note: why }) => {
@@ -1379,7 +1416,7 @@ server.registerTool(
     description:
       "Save the deck. html: one self-contained file that presents (arrows, F fullscreen, N notes, the art drifting between slides) and prints. pdf: one slide per page, text selectable, for DocSend and email; needs Chrome.",
     inputSchema: {
-      format: z.enum(["html", "pdf", "dithered"]).default("pdf").describe("dithered: a deck file (deck, design, all media), to open in the desktop app or another browser"),
+      format: z.enum(["html", "pdf", "dithered"]).default("pdf").describe("dithered: a deck file (deck, design, all media), to open in the app or another browser"),
       save_to: z.string().optional().describe(`File path; relative paths land in ${OUT_DIR}. Default: <company>-deck.<format>`),
     },
   },

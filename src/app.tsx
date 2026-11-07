@@ -104,7 +104,7 @@ import {
 } from "./deck.ts";
 import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
 import { DeckPanel } from "./deckpanel.tsx";
-import { copyPng as clipboardPng, copyText, desktop, onMenu, openInBrowser, pickDeckFile, present } from "./desktop.ts";
+import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
 import { getItem, setItem } from "./store.ts";
 import { DeckFrame, Filmstrip } from "./deckpreview.tsx";
 import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
@@ -216,7 +216,7 @@ export function App(): ReactElement {
   const [landingOn, setLandingOn] = useState(false);
   const [landing, setLanding] = useState<Landing>(savedLanding);
   const [landingHtml, setLandingHtml] = useState("");
-  const [device, setDevice] = useState<DeviceId>("desktop");
+  const [device, setDevice] = useState<DeviceId>(() => (window.matchMedia("(max-width: 860px)").matches ? "mobile" : "desktop"));
   const latestLanding = useRef(landing);
   latestLanding.current = landing;
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
@@ -913,10 +913,12 @@ export function App(): ReactElement {
   }, [landingFor, notify]);
 
   const openLanding = useCallback(async () => {
+    const tab = window.open("", "_blank");
     const html = await landingFor(latestLanding.current, latest.current);
-    if (desktop) return openInBrowser(html, "landing.html");
-    window.open(URL.createObjectURL(new Blob([html], { type: "text/html" })), "_blank", "noopener");
-  }, [landingFor]);
+    const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+    if (tab) tab.location.href = url;
+    else notify("Allow pop-ups for this app to open the page");
+  }, [landingFor, notify]);
 
   // ---- deck ----
 
@@ -1327,21 +1329,24 @@ export function App(): ReactElement {
 
   const openDeck = useCallback(
     async (print: boolean) => {
+      const tab = window.open("", "_blank");
       const html = await deckFor(latestDeck.current, latest.current, "present");
       if (print) notify("In the print dialog: Save as PDF, margins None, background graphics on");
-      if (desktop) {
-        // Presenting stays in the app; printing goes to the browser, which makes the better PDF.
-        await (print ? openInBrowser(html, `${deckName()}.html`, "print") : present(html, latestSlide.current + 1));
+      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
+      if (!tab) {
+        notify("Allow pop-ups for this app to present");
         return;
       }
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      window.open(print ? `${url}#print` : `${url}#${latestSlide.current + 1}`, "_blank");
+      tab.location.href = print ? `${url}#print` : `${url}#${latestSlide.current + 1}`;
     },
     [deckFor, notify],
   );
 
+  const presentDeck = useRef<() => void>(() => {});
+  presentDeck.current = () => void openDeck(false);
+
   /* A deck file: the deck and the design behind it, photos and video included.
-     It's how a deck moves between browsers, the desktop app and other people. */
+     It's how a deck moves between browsers and people. */
   const saveDeckFile = useCallback(async () => {
     const file = JSON.stringify({ app: "dithered", version: 1, deck: latestDeck.current, design: latest.current });
     if (await download(new Blob([file], { type: "application/json" }), `${slug(latestDeck.current.company, "deck")}.dithered`)) notify("Deck saved");
@@ -1367,11 +1372,6 @@ export function App(): ReactElement {
 
   const openDeckFile = useCallback(async () => {
     try {
-      if (desktop) {
-        const text = await pickDeckFile();
-        if (text) loadDeckFile(text);
-        return;
-      }
       const input = document.createElement("input");
       input.type = "file";
       input.accept = ".dithered,.json";
@@ -1638,7 +1638,7 @@ export function App(): ReactElement {
             latestSlide.current = req.slide;
             setSlideAt(req.slide);
           }
-          fromMenu.current("present");
+          presentDeck.current();
           job.detail(`from slide ${latestSlide.current + 1}`);
           return result(d);
         }
@@ -1920,7 +1920,7 @@ export function App(): ReactElement {
       { label: "Copy PNG", run: () => void copyPng() },
       { label: "Save video", hint: "V", disabled: progress !== null, run: () => void saveVideo() },
       { label: "Copy embed HTML", run: () => void copyHtml() },
-      ...(desktop ? [] : ([{ label: "Copy link", run: copyLink }] as MenuItem[])),
+      { label: "Copy link", run: copyLink },
       "-",
       ...(logo
         ? ([
@@ -1953,20 +1953,6 @@ export function App(): ReactElement {
       notify("Clipboard unavailable");
     }
   }, [outputSize, notify]);
-
-  // The desktop app's menu bar.
-  const fromMenu = useRef<(id: string) => void>(() => {});
-  fromMenu.current = (id) => {
-    if (id.startsWith("tab-")) showTab(id.slice(4) as Mode | "landing" | "deck");
-    else if (id === "open-deck") void openDeckFile();
-    else if (id === "save-deck") void saveDeckFile();
-    else if (id === "save-png") void savePng();
-    else if (id === "deck-html") void downloadDeck();
-    else if (id === "deck-pdf") void openDeck(true);
-    else if (id === "present") void openDeck(false);
-    else if (id === "randomize") (deckOn ? shuffleDeck : landingOn ? shuffleLanding : shuffle)();
-  };
-  useEffect(() => onMenu((id) => fromMenu.current(id)), []);
 
   // Right-click anywhere but a text field opens the studio's menu; previews
   // send theirs up as a message, from inside their frames.
@@ -2188,8 +2174,8 @@ export function App(): ReactElement {
         ) : null}
         {landingOn || deckOn ? null : (
           <div className="meta mono">
-            {mode === "background" ? `${formatLabel} · ` : ""}
-            {out.width}×{out.height} · {pixel >= 1 ? `${Number(pixel.toFixed(1))}px pixels` : `${params.cells} cells`} · {params.palette.length} colours ·{" "}
+            {mode === "background" ? `${formatLabel}, ` : ""}
+            {out.width}×{out.height}, {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`}, {params.palette.length} colours,{" "}
             {DITHERS.find((x) => x.id === params.ditherMode)?.label}
           </div>
         )}
@@ -2213,9 +2199,6 @@ export function App(): ReactElement {
 
         {deckOn ? (
           <div className="exportbar">
-            <span className="outsize">
-              <span className="mono">{deck.slides.filter((s) => !s.skip).length} slides</span>
-            </span>
             <button type="button" className="go" onClick={() => void openDeck(false)} data-tip="Present in a new tab: arrows, F fullscreen, N notes">
               <Ic name="play" /> Present
             </button>
@@ -2275,11 +2258,9 @@ export function App(): ReactElement {
             <button type="button" className="go ghost" onClick={() => void copyHtml()} data-tip="Live snippet for any web page">
               <Ic name="code" /> HTML
             </button>
-            {desktop ? null : (
             <button type="button" className="go ghost icon" onClick={copyLink} data-tip="Copy share link" aria-label="Copy share link">
               <Ic name="link" />
             </button>
-            )}
           </div>
         )}
       </main>
@@ -2375,9 +2356,9 @@ export function App(): ReactElement {
             <kbd>1</kbd>
             <kbd>2</kbd>
             <kbd>3</kbd>
-            <kbd>4</kbd> tab · <kbd>R</kbd> randomize · <kbd>S</kbd> PNG · <kbd>V</kbd> video · <kbd>Space</kbd> animate · <kbd>←</kbd>
-            <kbd>→</kbd> pattern · <kbd>[</kbd>
-            <kbd>]</kbd> seed · <kbd>P</kbd> pointer · <kbd>D</kbd> dither · <kbd>I</kbd> invert · <kbd>F</kbd> focus · <kbd>⌘Z</kbd> undo
+            <kbd>4</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video, <kbd>Space</kbd> animate, <kbd>←</kbd>
+            <kbd>→</kbd> pattern, <kbd>[</kbd>
+            <kbd>]</kbd> seed, <kbd>P</kbd> pointer, <kbd>D</kbd> dither, <kbd>I</kbd> invert, <kbd>F</kbd> focus, <kbd>⌘Z</kbd> undo
           </p>
         </div>
       </aside>

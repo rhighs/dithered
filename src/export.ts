@@ -1,4 +1,3 @@
-import { desktop, saveFile } from "./desktop.ts";
 import type { Params } from "./params.ts";
 import type { Renderer } from "./shader.ts";
 
@@ -76,9 +75,8 @@ export async function renderVideo(
   return new Blob([buffer], { type: options.format === "mp4" ? "video/mp4" : "video/webm" });
 }
 
-/** Save a file: a download in the browser, the native dialog on the desktop. False if the person cancelled. */
+/** Save a file through the browser's download flow. */
 export async function download(blob: Blob, name: string): Promise<boolean> {
-  if (desktop) return saveFile(blob, name);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = name;
