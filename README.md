@@ -22,7 +22,7 @@ Dithered runs in your browser from a local server. It needs
 [Bun](https://bun.sh) and Chrome for the export captures.
 
 ```bash
-git clone https://github.com/superaligned-to/dithered
+git clone https://github.com/rhighs-lab/dithered
 cd dithered
 bun install
 bun run build
