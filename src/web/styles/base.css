@@ -1,0 +1,126 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--ca-font);
+  font-size: var(--ca-fs-md);
+  line-height: var(--ca-lh);
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--ca-focus);
+  outline-offset: 1px;
+}
+
+.mono {
+  font-family: var(--ca-mono);
+}
+
+.grow {
+  flex: 1;
+}
+
+.hint {
+  margin: 0;
+  color: var(--ca-fg-3);
+  font-size: var(--ca-fs-xs);
+}
+
+.keys {
+  margin: 0;
+  padding: var(--ca-space-4) var(--ca-space-3);
+  color: var(--ca-fg-3);
+  font-size: var(--ca-fs-xs);
+  line-height: var(--ca-lh-loose);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: var(--ca-radius-xs);
+  border: 1px solid var(--ca-border);
+  background: var(--ca-surface);
+  color: var(--ca-fg-2);
+  font-family: var(--ca-mono);
+  font-size: var(--ca-fs-2xs);
+  text-align: center;
+}
+
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  content: attr(data-tip);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 3px 7px;
+  border-radius: var(--ca-radius-xs);
+  background: var(--ca-inverse);
+  color: var(--ca-on-inverse);
+  box-shadow: var(--ca-shadow-sm);
+  font-size: var(--ca-fs-xs);
+  font-weight: var(--ca-fw-medium);
+  font-family: var(--ca-font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+}
+
+@keyframes pulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
+@keyframes working {
+  to {
+    outline-color: transparent;
+  }
+}
+
+@keyframes ctx-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
