@@ -111,20 +111,23 @@ export function ArtStage({
     let last = performance.now();
     dirtyRef.current = true;
 
-    const isActive = (): boolean => visible && !document.hidden && document.hasFocus();
+    const canPaint = (): boolean => visible && !document.hidden;
+    const canAnimate = (): boolean => canPaint() && document.hasFocus();
 
     const tick = (now: number): void => {
       frame = 0;
-      if (!isActive()) {
+      if (!canPaint()) {
         return;
       }
 
+      const focused = document.hasFocus();
       const dt = Math.min(0.1, (now - last) / 1000);
       last = now;
       const pt = pointerRef.current;
       const ease = 1 - params.interactEase ** (dt * 60);
 
       if (
+        focused &&
         interactive &&
         Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4
       ) {
@@ -134,8 +137,9 @@ export function ArtStage({
         dirtyRef.current = true;
       }
 
-      const movingArt = clocked && !reduced.matches;
+      const movingArt = focused && clocked && !reduced.matches;
       const ripple =
+        focused &&
         params.interact === "ripple" &&
         params.interactStrength > 0 &&
         pt.ton > 0 &&
@@ -166,6 +170,7 @@ export function ArtStage({
       }
 
       const easing =
+        focused &&
         interactive &&
         Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4;
       if (movingArt || ripple || easing) {
@@ -174,7 +179,7 @@ export function ArtStage({
     };
 
     const schedule = (): void => {
-      if (frame || !isActive()) {
+      if (frame || !canPaint()) {
         return;
       }
 
@@ -183,7 +188,7 @@ export function ArtStage({
     };
 
     const sync = (): void => {
-      if (!isActive()) {
+      if (!canAnimate()) {
         cancelAnimationFrame(frame);
         frame = 0;
         Object.assign(pointerRef.current, { on: 0, ton: 0 });
