@@ -13,7 +13,7 @@ export const UNSAFE_PATTERN_EXTENSIONS: ReadonlySet<string> = new Set([".ts", ".
 
 export const LIFECYCLE_SCRIPTS: readonly string[] = ["preinstall", "install", "postinstall"];
 
-export const SCAN_DIRECTORIES: readonly string[] = ["src", "scripts", "tests", "mcp"];
+export const SCAN_DIRECTORIES: readonly string[] = ["src", "scripts", "tests"];
 
 export const SKIP_DIRECTORIES: ReadonlySet<string> = new Set([
   "node_modules",
@@ -34,7 +34,6 @@ export const MANDATED_FILENAMES: ReadonlySet<string> = new Set([
 export const UNSAFE_HELPER_ALLOWLIST: ReadonlySet<string> = new Set();
 
 export const LEGACY_MODULE_LINE_LIMITS: Readonly<Record<string, number>> = {
-  "mcp/server.ts": 957,
   "src/app.css": 1757,
   "src/app.tsx": 1697,
   "src/landingpanel.tsx": 484,

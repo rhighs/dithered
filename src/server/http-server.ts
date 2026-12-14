@@ -4,6 +4,8 @@ import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FetchImageOptions } from "../core/media.ts";
+import { createMcpHttpHandler } from "../mcp/http.ts";
+import { EngineBackend } from "./backend.ts";
 import { StudioBridge } from "./bridge.ts";
 import { type CaptureFn, DitheredEngine, type SamplePixelsFn } from "./engine.ts";
 import { handleApiRequest, sendError } from "./routes.ts";
@@ -92,7 +94,9 @@ export async function startDitheredServer(
   });
 
   engine.attachBridge(bridge);
-  const mcpHandler = options.createMcpHandler?.(engine);
+  const mcpHandler = options.createMcpHandler
+    ? options.createMcpHandler(engine)
+    : createMcpHttpHandler(new EngineBackend(engine), { version });
 
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? "/", `http://${DEFAULT_HOST}`);
