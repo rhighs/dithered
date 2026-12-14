@@ -33,18 +33,6 @@ export const MANDATED_FILENAMES: ReadonlySet<string> = new Set([
 
 export const UNSAFE_HELPER_ALLOWLIST: ReadonlySet<string> = new Set();
 
-export const LEGACY_MODULE_LINE_LIMITS: Readonly<Record<string, number>> = {
-  "src/app.css": 1757,
-  "src/app.tsx": 1697,
-  "src/landingpanel.tsx": 484,
-  "src/panels.tsx": 571,
-};
-
-export const LEGACY_UNSAFE_PATTERN_LIMITS: Readonly<Record<string, number>> = {
-  "src/app.tsx": 4,
-  "src/image.ts": 12,
-};
-
 export type GateStep = {
   readonly script: string;
   readonly pattern: RegExp;
@@ -346,9 +334,9 @@ export function runRepoGuards(rootDir: string): GuardResult {
   const installScripts = collectInstallScripts(rootDir, dependencies);
 
   const results = [
-    checkModuleSize(files, LEGACY_MODULE_LINE_LIMITS),
+    checkModuleSize(files),
     checkDependencies({ dependencies, installScripts }),
-    checkUnsafePatterns(files, LEGACY_UNSAFE_PATTERN_LIMITS),
+    checkUnsafePatterns(files),
     checkFilenames(paths),
     checkGateCompleteness(pkg.scripts ?? {}),
   ];

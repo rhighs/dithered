@@ -9,11 +9,6 @@
     "rewriteRelativeImportExtensions": true,
     "types": ["node"]
   },
-  "include": [
-    "src/core/**/*.ts",
-    "src/server/**/*.ts",
-    "src/cli/**/*.ts",
-    "src/mcp/**/*.ts"
-  ],
+  "include": ["src/core/**/*.ts", "src/server/**/*.ts", "src/cli/**/*.ts", "src/mcp/**/*.ts"],
   "exclude": ["**/*.test.ts"]
 }

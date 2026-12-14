@@ -1,3 +1,4 @@
+import { readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
@@ -241,9 +242,14 @@ describe("gate completeness guard", () => {
 });
 
 describe("live repository guards", () => {
-  test("repository passes every structural guard", () => {
+  test("repository passes every structural guard with zero legacy exemptions", () => {
     const result = runRepoGuards(REPO_ROOT);
     expect(result.errors).toEqual([]);
     expect(result.ok).toBe(true);
+  });
+
+  test("top-level src contains only canonical subsystem directories", () => {
+    const entries = readdirSync(resolve(REPO_ROOT, "src")).sort();
+    expect(entries).toEqual(["cli", "core", "mcp", "server", "web"]);
   });
 });

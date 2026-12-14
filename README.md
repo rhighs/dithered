@@ -1,10 +1,6 @@
-<p align="center">
-  <img src="docs/media/studio.png" alt="Dithered" width="100%">
-</p>
+# Dithered
 
-<h1 align="center">Dithered pixel art, decks and landing pages.</h1>
-
-<p align="center"><strong>A design studio your agent can drive.</strong></p>
+**Dithered pixel art and landing pages.** A design studio your agent can drive.
 
 Dithered turns patterns, palettes and your own images into pixel-art avatars,
 backgrounds, responsive landing pages and investor pitch decks. It's a small
@@ -63,7 +59,6 @@ hosted copy is stateless and per-browser. The agent bridge is a loopback
 WebSocket, so MCP works only when the app is served from the machine running the
 MCP server. A hosted copy is for designing, not for agents. There is no login:
 keep it off the public internet unless that is what you want.
-
 
 ## What it does
 
