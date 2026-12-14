@@ -26,6 +26,18 @@ export type MediaKind = "image" | "logo";
 
 export type UndoTarget = "design" | "landing";
 
+export type MediaSnapshot = {
+  readonly data: string;
+  readonly mime: string;
+  readonly name: string;
+  readonly dataUrl: string;
+};
+
+export type StudioMediaSnapshot = {
+  readonly image: MediaSnapshot | null;
+  readonly logo: MediaSnapshot | null;
+};
+
 export type Request =
   | { type: "get_design" }
   | {
@@ -125,6 +137,27 @@ export type Notice = {
   level: "ok" | "error";
 };
 
+export type StateSyncMessage = {
+  type: "state_sync";
+  revision: number;
+  design: Design;
+  landing: Landing;
+  media: StudioMediaSnapshot;
+  note?: string;
+};
+
+export type StatePushMessage = {
+  type: "state_push";
+  design?: Design;
+  landing?: Landing;
+  media?: {
+    image?: MediaSnapshot | null;
+    logo?: MediaSnapshot | null;
+  };
+};
+
+export type ServerToTabMessage = Envelope | Notice | StateSyncMessage;
+
 export type Reply =
   | { id: number; ok: true; result: Result }
   | { id: number; ok: false; error: string };
@@ -133,3 +166,5 @@ export type Hello = {
   hello: "dither";
   url: string;
 };
+
+export type TabToServerMessage = Hello | Reply | StatePushMessage;
