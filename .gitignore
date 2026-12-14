@@ -1,4 +1,7 @@
-node_modules
-dist
-.DS_Store
+node_modules/
+dist/
+dist-node/
+.rumdl_cache/
 .mcp.json
+*.tsbuildinfo
+.DS_Store
