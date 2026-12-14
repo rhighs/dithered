@@ -6,6 +6,7 @@ import {
   isPrivateOrReservedHost,
   validateImageUrl,
 } from "../../src/core/media.ts";
+import { pinnedNodeFetchHop } from "../../src/server/net-fetch.ts";
 import { imageSourceFromFile, imageSourceFromUrl } from "../../src/web/image.ts";
 
 const pixel = Uint8Array.from(
@@ -19,6 +20,7 @@ const svg =
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="red"/></svg>';
 
 let fixture: Server;
+
 let baseUrl = "";
 
 function handleFixture(req: IncomingMessage, res: ServerResponse): void {
@@ -67,6 +69,10 @@ function handleFixture(req: IncomingMessage, res: ServerResponse): void {
       res.writeHead(200, { "Content-Type": "image/png" });
       res.end();
       return;
+    case "/tarpit":
+      res.writeHead(200, { "Content-Type": "image/png" });
+      res.write(Buffer.from(pixel.slice(0, 4)));
+      return;
     default:
       res.writeHead(404);
       res.end("Missing");
@@ -91,8 +97,11 @@ function listenOnLoopback(server: Server): Promise<string> {
 function closeServer(server: Server): Promise<void> {
   return new Promise((resolveClose, rejectClose) => {
     server.close((error) => {
-      if (error) rejectClose(error);
-      else resolveClose();
+      if (error) {
+        rejectClose(error);
+      } else {
+        resolveClose();
+      }
     });
   });
 }
@@ -127,9 +136,64 @@ describe("HTTP image SSRF protection", () => {
       "http://[fc00::1]/image.png",
       "http://[::ffff:127.0.0.1]/image.png",
       "http://[::ffff:169.254.169.254]/image.png",
+      "http://[64:ff9b::127.0.0.1]/image.png",
+      "http://[64:ff9b::169.254.169.254]/image.png",
+      "http://[64:ff9b:1::1]/image.png",
+      "http://[::ffff:0:127.0.0.1]/image.png",
     ]) {
       await expect(fetchImageSource(source)).rejects.toThrow(/private|loopback|link-local/i);
     }
+  });
+
+  test("rejects DNS hostnames resolving to private IPs on initial request and redirects", async () => {
+    await expect(
+      fetchImageSource("http://rebind.example/secret.png", 4096, {
+        resolveHost: async () => [{ address: "127.0.0.1", family: 4 }],
+      }),
+    ).rejects.toThrow(/private|loopback|link-local/i);
+
+    await expect(
+      fetchImageSource("http://mixed.example/secret.png", 4096, {
+        resolveHost: async () => [
+          { address: "93.184.216.34", family: 4 },
+          { address: "169.254.169.254", family: 4 },
+        ],
+      }),
+    ).rejects.toThrow(/private|loopback|link-local/i);
+
+    await expect(
+      fetchImageSource("http://public.example/start", 4096, {
+        resolveHost: async (host) =>
+          host === "public.example"
+            ? [{ address: "93.184.216.34", family: 4 }]
+            : [{ address: "10.0.0.8", family: 4 }],
+        fetchHop: async () =>
+          new Response(null, {
+            status: 302,
+            headers: { location: "http://internal-hop.example/final.png" },
+          }),
+      }),
+    ).rejects.toThrow(/private|loopback|link-local/i);
+  });
+
+  test("pins outgoing connections to the validated IP and enforces fetch timeouts", async () => {
+    const fixturePort = new URL(baseUrl).port;
+    const pinnedResponse = await pinnedNodeFetchHop(
+      new URL(`http://fake-host.invalid:${fixturePort}/extensionless`),
+      {
+        signal: AbortSignal.timeout(5_000),
+        resolved: { address: "127.0.0.1", family: 4 },
+      },
+    );
+    expect(pinnedResponse.status).toBe(200);
+    expect(new Uint8Array(await pinnedResponse.arrayBuffer())).toEqual(pixel);
+
+    await expect(
+      fetchImageSource(url("/tarpit"), 4096, {
+        allowPrivateHosts: true,
+        timeoutMs: 80,
+      }),
+    ).rejects.toThrow(/timed out/i);
   });
 
   test("rejects embedded URL credentials", () => {

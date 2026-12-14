@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import * as landing from "../../src/core/landing/index.ts";
-import { attr, composeWork, nodes, text, workHtml } from "./landing-dom-helpers.ts";
+import { attr, composeWork, nodes, text, workHtml } from "./landing-dom.ts";
 
 describe("composition identity and reference scoping", () => {
   test("native disclosure groups stay local to their owning section", () => {
@@ -238,7 +238,9 @@ describe("composition identity and reference scoping", () => {
       .filter((ref): ref is string => ref !== undefined);
     expect(refs).toHaveLength(2);
     expect(new Set(refs).size).toBe(2);
-    for (const ref of refs) expect(ids).toContain(ref);
+    for (const ref of refs) {
+      expect(ids).toContain(ref);
+    }
     const nodeIds = all.map((n) => attr(n, "data-node-id"));
     expect(new Set(nodeIds).size).toBe(nodeIds.length);
   });

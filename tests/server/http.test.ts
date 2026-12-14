@@ -6,7 +6,7 @@ import WebSocket from "ws";
 import type { Envelope, ServerToTabMessage, StateSyncMessage } from "../../src/core/protocol.ts";
 import { HttpBackend, probeServerHealth } from "../../src/server/backend.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
-import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http-server.ts";
+import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http.ts";
 
 const PNG_1X1_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
@@ -14,6 +14,7 @@ const PNG_1X1_BASE64 =
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 const tempDirs: string[] = [];
+
 const runningServers: RunningDitheredServer[] = [];
 
 async function makeTempDir(): Promise<string> {
@@ -33,8 +34,11 @@ async function openSocket(url: string): Promise<{
   ws.on("message", (raw) => {
     const parsed = JSON.parse(String(raw)) as ServerToTabMessage;
     const waiter = waiters.shift();
-    if (waiter) waiter(parsed);
-    else queue.push(parsed);
+    if (waiter) {
+      waiter(parsed);
+    } else {
+      queue.push(parsed);
+    }
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -44,7 +48,9 @@ async function openSocket(url: string): Promise<{
 
   const nextMessage = (): Promise<ServerToTabMessage> => {
     const queued = queue.shift();
-    if (queued) return Promise.resolve(queued);
+    if (queued) {
+      return Promise.resolve(queued);
+    }
     return new Promise((resolve) => {
       waiters.push(resolve);
     });

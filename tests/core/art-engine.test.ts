@@ -129,9 +129,9 @@ describe("presets, shader uniforms, and embed builders", () => {
       ditherMode: "none",
       palette: ["#000000", "#ffffff"],
     });
-    expect(uniforms.f.uDither).toBe(0);
-    expect(uniforms.i.uCount).toBe(2);
-    expect(uniforms.v.uPal).toHaveLength(24);
+    expect(uniforms.f["uDither"]).toBe(0);
+    expect(uniforms.i["uCount"]).toBe(2);
+    expect(uniforms.v["uPal"]).toHaveLength(24);
 
     expect(pointerIn({ left: 100, top: 50, width: 200, height: 100 }, 200, 100)).toEqual({
       x: 0,

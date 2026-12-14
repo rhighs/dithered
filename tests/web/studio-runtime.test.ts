@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
-import { LANDING_DEFAULTS } from "../../src/core/landing/index.ts";
+import { LANDING_DEFAULTS, patchLanding } from "../../src/core/landing/index.ts";
 import { DEFAULT_DESIGN, DEFAULTS } from "../../src/core/params.ts";
+import { createStudioState } from "../../src/core/studio-state.ts";
 import {
   bridgeWebSocketUrl,
   isDitheredHealthPayload,
@@ -11,13 +12,16 @@ import {
   describeLandingChanges,
   describeRequest,
 } from "../../src/web/bridge-describe.ts";
+import { handleBridgeRequest } from "../../src/web/bridge-request.ts";
 import { parsePreviewFrameMessage } from "../../src/web/stage/landing-editor.ts";
 import {
   buildPatternTiles,
   buildVariations,
+  isDeepEqual,
   nativeAvatarSide,
   outputSizeFor,
 } from "../../src/web/studio-persistence.ts";
+import { buildIsolatedPreviewDocument } from "../../src/web/use-studio-exports.ts";
 
 describe("same-origin bridge probe and URL helpers", () => {
   test("derives same-origin WebSocket URLs and ignores non-HTTP origins", () => {
@@ -103,5 +107,65 @@ describe("studio persistence and art derivation helpers", () => {
     const tiles = buildPatternTiles(DEFAULTS);
     expect(tiles[0]?.id).toBe("image");
     expect(buildVariations(DEFAULTS, "avatar", 1)).toHaveLength(8);
+  });
+
+  test("wraps standalone landing previews in an isolated sandboxed iframe document", () => {
+    const doc = buildIsolatedPreviewDocument(
+      '<html><body><script>alert("x")</script></body></html>',
+      'My "Title"',
+    );
+    expect(doc).toContain('sandbox="allow-scripts allow-popups"');
+    expect(doc).toContain("srcdoc=");
+    expect(doc).not.toContain('<script>alert("x")</script>');
+    expect(doc).toContain("My &#34;Title&#34;");
+  });
+
+  test("awaits media readiness barrier in handleBridgeRequest before rendering", async () => {
+    let mediaReadyAwaited = false;
+    const state = createStudioState();
+
+    await expect(
+      handleBridgeRequest(
+        {
+          type: "render_video",
+          mode: "avatar",
+          width: 64,
+          height: 64,
+          format: "webm",
+          seconds: 2,
+          fps: 24,
+          cycles: 1,
+        },
+        { progress: () => undefined, detail: () => undefined },
+        {
+          getState: () => state,
+          applyNextState: () => undefined,
+          outputSize: () => ({ width: 64, height: 64 }),
+          baseUrl: () => "http://127.0.0.1:5199",
+          acceptImageBlob: async () => state.design,
+          acceptLogoBlob: async () => state.design,
+          clearImage: () => undefined,
+          clearLogo: () => undefined,
+          setLandingOn: () => undefined,
+          setSelectedSection: () => undefined,
+          clearSelectedElement: () => undefined,
+          whenMediaReady: async () => {
+            mediaReadyAwaited = true;
+            throw new Error("media-barrier-reached");
+          },
+        },
+      ),
+    ).rejects.toThrow("media-barrier-reached");
+
+    expect(mediaReadyAwaited).toBe(true);
+  });
+
+  test("compares landing snapshots structurally independent of key order", () => {
+    const normalized = patchLanding(LANDING_DEFAULTS, LANDING_DEFAULTS);
+    expect(isDeepEqual(LANDING_DEFAULTS, normalized)).toBe(true);
+    expect(isDeepEqual(LANDING_DEFAULTS, { ...normalized, headline: "Changed" })).toBe(false);
+    expect(isDeepEqual({ a: 1, b: undefined }, { a: 1 })).toBe(true);
+    expect(isDeepEqual([1, { x: 2 }], [1, { x: 2 }])).toBe(true);
+    expect(isDeepEqual([1, { x: 2 }], [1, { x: 3 }])).toBe(false);
   });
 });

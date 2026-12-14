@@ -10,7 +10,9 @@ import {
 } from "../../src/core/landing/index.ts";
 
 function defined<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) throw new Error(`missing: ${label}`);
+  if (value === null || value === undefined) {
+    throw new Error(`missing: ${label}`);
+  }
   return value;
 }
 
@@ -24,7 +26,9 @@ type Node = {
 function nodes(html: string): Node[] {
   const found: Node[] = [];
   const visit = (node: Node): void => {
-    if (node.tagName) found.push(node);
+    if (node.tagName) {
+      found.push(node);
+    }
     node.childNodes?.forEach(visit);
   };
   visit(parseFragment(html) as Node);
@@ -89,9 +93,12 @@ describe("expanded landing library", () => {
         const firstItem = defined(items[0], "first container item");
         expect(items).toHaveLength(1);
         expect(text(firstItem)).toBe("First authored itemThe accepted item detail.");
-        if (layout === "steps")
+        if (layout === "steps") {
           expect([container.tagName, firstItem.tagName]).toEqual(["ol", "li"]);
-        if (layout === "faq") expect(firstItem.tagName).toBe("details");
+        }
+        if (layout === "faq") {
+          expect(firstItem.tagName).toBe("details");
+        }
       }
 
       expect(getEditableRoot(patchLanding(page, {}), id).html).toBe(getEditableRoot(page, id).html);

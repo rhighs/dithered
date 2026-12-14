@@ -8,12 +8,14 @@ import { afterEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
 import type { ServerToTabMessage, StateSyncMessage } from "../../src/core/protocol.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
-import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http-server.ts";
+import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
 const STDIO_ENTRY = resolve(REPO_ROOT, "src", "mcp", "stdio.ts");
 
 const tempDirs: string[] = [];
+
 const runningServers: RunningDitheredServer[] = [];
 
 async function makeTempDir(): Promise<string> {
@@ -115,13 +117,18 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
     ws.on("message", (raw) => {
       const parsed = JSON.parse(String(raw)) as ServerToTabMessage;
       const waiter = waiters.shift();
-      if (waiter) waiter(parsed);
-      else messages.push(parsed);
+      if (waiter) {
+        waiter(parsed);
+      } else {
+        messages.push(parsed);
+      }
     });
 
     const nextMessage = (): Promise<ServerToTabMessage> => {
       const queued = messages.shift();
-      if (queued) return Promise.resolve(queued);
+      if (queued) {
+        return Promise.resolve(queued);
+      }
       return new Promise((resolve) => {
         waiters.push(resolve);
       });

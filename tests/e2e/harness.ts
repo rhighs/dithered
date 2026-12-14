@@ -11,7 +11,9 @@ import { probeServerHealth } from "../../src/server/backend.ts";
 import { serveStaticAsset } from "../../src/server/static.ts";
 
 export const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
 export const DIST_DIR = resolve(REPO_ROOT, "dist");
+
 export const BUILT_CLI = resolve(REPO_ROOT, "dist-node", "cli", "index.js");
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -157,6 +159,7 @@ export async function runBuiltCli(
 export async function spawnServeProcess(options: {
   stateFile: string;
   host?: string;
+  env?: Readonly<Record<string, string>>;
 }): Promise<SpawnedServe> {
   assertBuiltArtifacts();
 
@@ -175,7 +178,7 @@ export async function spawnServeProcess(options: {
 
   const proc = spawn(process.execPath, args, {
     cwd: REPO_ROOT,
-    env: cleanEnv(),
+    env: cleanEnv(options.env),
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -194,10 +197,14 @@ export async function spawnServeProcess(options: {
   proc.stdout.on("data", (chunk: Buffer) => {
     stdoutBuffer += chunk.toString("utf8");
     const newline = stdoutBuffer.indexOf("\n");
-    if (newline < 0) return;
+    if (newline < 0) {
+      return;
+    }
 
     const line = stdoutBuffer.slice(0, newline).trim();
-    if (!line) return;
+    if (!line) {
+      return;
+    }
 
     try {
       const parsed = JSON.parse(line) as {
@@ -307,8 +314,11 @@ export async function startStaticSpaServer(distDir: string = DIST_DIR): Promise<
     close: async () => {
       await new Promise<void>((resolveClose, rejectClose) => {
         server.close((error) => {
-          if (error) rejectClose(error);
-          else resolveClose();
+          if (error) {
+            rejectClose(error);
+          } else {
+            resolveClose();
+          }
         });
       });
     },

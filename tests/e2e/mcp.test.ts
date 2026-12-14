@@ -14,9 +14,10 @@ import {
   parsePngDimensions,
   removeTempDirs,
   spawnServeProcess,
-} from "./helpers.ts";
+} from "./harness.ts";
 
 const tempDirs: string[] = [];
+
 const cleanups: (() => Promise<void>)[] = [];
 
 type ToolContentBlock = {
@@ -166,7 +167,10 @@ describe("MCP end-to-end across Streamable HTTP and stdio transports", () => {
     tempDirs.push(dir);
     const stateFile = join(dir, "state.json");
 
-    const serve = await spawnServeProcess({ stateFile });
+    const serve = await spawnServeProcess({
+      stateFile,
+      env: { DITHERED_OUT_DIR: join(dir, "out") },
+    });
     cleanups.push(() => serve.close());
 
     const client = new Client({ name: "dithered-e2e-http", version: "1.0.0" });
@@ -186,7 +190,10 @@ describe("MCP end-to-end across Streamable HTTP and stdio transports", () => {
     tempDirs.push(dir);
     const stateFile = join(dir, "state.json");
 
-    const serve = await spawnServeProcess({ stateFile });
+    const serve = await spawnServeProcess({
+      stateFile,
+      env: { DITHERED_OUT_DIR: join(dir, "out") },
+    });
     cleanups.push(() => serve.close());
 
     const transport = new StdioClientTransport({

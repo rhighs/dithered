@@ -1,14 +1,6 @@
 import { describe, expect, test } from "vitest";
 import * as landing from "../../src/core/landing/index.ts";
-import {
-  attr,
-  composeWork,
-  node,
-  nodes,
-  SAMPLE_CONTENT,
-  text,
-  workHtml,
-} from "./landing-dom-helpers.ts";
+import { attr, composeWork, node, nodes, SAMPLE_CONTENT, text, workHtml } from "./landing-dom.ts";
 
 describe("composition variants and slot preservation", () => {
   test("layout variants reject void destinations that would discard accepted copy", () => {

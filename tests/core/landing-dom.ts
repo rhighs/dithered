@@ -1,5 +1,8 @@
 import { parseFragment } from "parse5";
 import * as landing from "../../src/core/landing/index.ts";
+import { defined } from "../../src/core/safety.ts";
+
+export { defined };
 
 export type HtmlNode = {
   nodeName: string;
@@ -9,15 +12,12 @@ export type HtmlNode = {
   value?: string;
 };
 
-export function defined<T>(value: T | null | undefined, label: string): T {
-  if (value === null || value === undefined) throw new Error(`missing: ${label}`);
-  return value;
-}
-
 export function nodes(html: string): HtmlNode[] {
   const found: HtmlNode[] = [];
   function visit(current: HtmlNode): void {
-    if (current.tagName) found.push(current);
+    if (current.tagName) {
+      found.push(current);
+    }
     current.childNodes?.forEach(visit);
   }
   visit(parseFragment(html) as HtmlNode);

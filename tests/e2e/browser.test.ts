@@ -12,9 +12,10 @@ import {
   spawnServeProcess,
   startStaticSpaServer,
   waitFor,
-} from "./helpers.ts";
+} from "./harness.ts";
 
 const tempDirs: string[] = [];
+
 const cleanups: (() => Promise<void>)[] = [];
 
 type CanvasSample = {
@@ -146,7 +147,9 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
       const isBg = await browser.evaluate<boolean>(
         `Boolean(document.querySelector("canvas.avatar.background"))`,
       );
-      if (!isBg) return null;
+      if (!isBg) {
+        return null;
+      }
       const sample = await browser.evaluate<CanvasSample | null>(SAMPLE_CANVAS_EXPR);
       return sample && sample.nonTransparentPixels > 100 ? sample : null;
     });
@@ -283,7 +286,9 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
       const saved = await browser.evaluate<string | null>(
         `window.localStorage.getItem("dither.design")`,
       );
-      if (!saved || saved === beforeDesign) return null;
+      if (!saved || saved === beforeDesign) {
+        return null;
+      }
       const decoded = decode(saved);
       return decoded?.avatar.pattern === "waves" && decoded?.avatar.seed === 512 ? decoded : null;
     });

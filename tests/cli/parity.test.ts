@@ -8,9 +8,10 @@ import { CLI_HELP } from "../../src/cli/help.ts";
 import { CLI_MCP_PARITY, runCli } from "../../src/cli/index.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
 import { HttpBackend } from "../../src/server/backend.ts";
-import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http-server.ts";
+import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http.ts";
 
 const tempDirs: string[] = [];
+
 const runningServers: RunningDitheredServer[] = [];
 
 async function makeTempDir(): Promise<string> {

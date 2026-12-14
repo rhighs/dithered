@@ -8,9 +8,10 @@ import {
   removeTempDirs,
   runBuiltCli,
   spawnServeProcess,
-} from "./helpers.ts";
+} from "./harness.ts";
 
 const tempDirs: string[] = [];
+
 const cleanups: (() => Promise<void>)[] = [];
 
 afterEach(async () => {

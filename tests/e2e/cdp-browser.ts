@@ -19,6 +19,7 @@ export type CdpBrowserErrors = {
 export type CdpBrowserSession = {
   readonly navigate: (url: string) => Promise<void>;
   readonly evaluate: <T>(expression: string) => Promise<T>;
+  readonly clickAt: (x: number, y: number) => Promise<void>;
   readonly errors: () => CdpBrowserErrors;
   readonly close: () => Promise<void>;
 };
@@ -29,20 +30,27 @@ function formatRemoteArg(arg: unknown): string {
   }
 
   const record = arg as Record<string, unknown>;
-  if (typeof record.value === "string") return record.value;
-  if (typeof record.description === "string") return record.description;
-  if (record.value !== undefined) return JSON.stringify(record.value);
-  return String(record.type ?? "unknown");
+  if (typeof record["value"] === "string") {
+    return record["value"];
+  }
+  if (typeof record["description"] === "string") {
+    return record["description"];
+  }
+  if (record["value"] !== undefined) {
+    return JSON.stringify(record["value"]);
+  }
+  return String(record["type"] ?? "unknown");
 }
 
 function formatExceptionDetails(raw: unknown): string {
   const details = cdpRecord(raw);
-  const text = typeof details.text === "string" ? details.text : "Uncaught exception";
+  const text = typeof details["text"] === "string" ? details["text"] : "Uncaught exception";
   const exception =
-    typeof details.exception === "object" && details.exception !== null
-      ? (details.exception as Record<string, unknown>)
+    typeof details["exception"] === "object" && details["exception"] !== null
+      ? (details["exception"] as Record<string, unknown>)
       : null;
-  const description = typeof exception?.description === "string" ? exception.description : "";
+  const description =
+    typeof exception?.["description"] === "string" ? exception["description"] : "";
 
   return description ? `${text}: ${description}` : text;
 }
@@ -168,13 +176,15 @@ export async function openCdpBrowser(
 
     const target = targets
       .map(cdpRecord)
-      .find((entry) => entry.type === "page" && typeof entry.webSocketDebuggerUrl === "string");
+      .find(
+        (entry) => entry["type"] === "page" && typeof entry["webSocketDebuggerUrl"] === "string",
+      );
 
-    if (typeof target?.webSocketDebuggerUrl !== "string") {
+    if (typeof target?.["webSocketDebuggerUrl"] !== "string") {
       throw new Error("Chrome debugger did not expose a page target.");
     }
 
-    const endpoint = new URL(target.webSocketDebuggerUrl);
+    const endpoint = new URL(target["webSocketDebuggerUrl"]);
     endpoint.hostname = "127.0.0.1";
     socket = new WebSocket(endpoint.toString());
 
@@ -196,35 +206,41 @@ export async function openCdpBrowser(
     socket.addEventListener("message", (event) => {
       const message = cdpRecord(JSON.parse(String(event.data)));
 
-      if (message.method === "Page.loadEventFired") {
+      if (message["method"] === "Page.loadEventFired") {
         loadWaiter?.();
-      } else if (message.method === "Runtime.consoleAPICalled") {
-        const params = cdpRecord(message.params);
-        if (params.type === "error") {
-          const args = Array.isArray(params.args) ? params.args.map(formatRemoteArg).join(" ") : "";
+      } else if (message["method"] === "Runtime.consoleAPICalled") {
+        const params = cdpRecord(message["params"]);
+        if (params["type"] === "error") {
+          const args = Array.isArray(params["args"])
+            ? params["args"].map(formatRemoteArg).join(" ")
+            : "";
           consoleErrors.push(args || "console.error");
         }
-      } else if (message.method === "Runtime.exceptionThrown") {
-        const params = cdpRecord(message.params);
-        pageErrors.push(formatExceptionDetails(params.exceptionDetails));
-      } else if (message.method === "Log.entryAdded") {
-        const params = cdpRecord(message.params);
-        const entry = cdpRecord(params.entry);
-        if (entry.level === "error") {
-          const text = typeof entry.text === "string" ? entry.text : "browser log error";
+      } else if (message["method"] === "Runtime.exceptionThrown") {
+        const params = cdpRecord(message["params"]);
+        pageErrors.push(formatExceptionDetails(params["exceptionDetails"]));
+      } else if (message["method"] === "Log.entryAdded") {
+        const params = cdpRecord(message["params"]);
+        const entry = cdpRecord(params["entry"]);
+        if (entry["level"] === "error") {
+          const text = typeof entry["text"] === "string" ? entry["text"] : "browser log error";
           consoleErrors.push(text);
         }
       }
 
-      if (typeof message.id !== "number") return;
-      const waiting = pending.get(message.id);
-      if (!waiting) return;
-      pending.delete(message.id);
+      if (typeof message["id"] !== "number") {
+        return;
+      }
+      const waiting = pending.get(message["id"]);
+      if (!waiting) {
+        return;
+      }
+      pending.delete(message["id"]);
 
-      if (message.error) {
-        waiting.reject(new Error(`CDP error: ${String(cdpRecord(message.error).message)}`));
+      if (message["error"]) {
+        waiting.reject(new Error(`CDP error: ${String(cdpRecord(message["error"])["message"])}`));
       } else {
-        waiting.resolve(cdpRecord(message.result));
+        waiting.resolve(cdpRecord(message["result"]));
       }
     });
 
@@ -245,9 +261,9 @@ export async function openCdpBrowser(
       loadWaiter = loaded.resolve;
 
       const navResult = await request("Page.navigate", { url });
-      if (navResult.errorText) {
+      if (navResult["errorText"]) {
         loadWaiter = undefined;
-        throw new Error(`Navigation to ${url} failed: ${String(navResult.errorText)}`);
+        throw new Error(`Navigation to ${url} failed: ${String(navResult["errorText"])}`);
       }
 
       await Promise.race([
@@ -266,16 +282,34 @@ export async function openCdpBrowser(
         returnByValue: true,
       });
 
-      if (evaluated.exceptionDetails) {
-        throw new Error(formatExceptionDetails(evaluated.exceptionDetails));
+      if (evaluated["exceptionDetails"]) {
+        throw new Error(formatExceptionDetails(evaluated["exceptionDetails"]));
       }
 
-      return cdpRecord(evaluated.result).value as T;
+      return cdpRecord(evaluated["result"])["value"] as T;
+    };
+
+    const clickAt = async (x: number, y: number): Promise<void> => {
+      await request("Input.dispatchMouseEvent", {
+        type: "mousePressed",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
+      await request("Input.dispatchMouseEvent", {
+        type: "mouseReleased",
+        x,
+        y,
+        button: "left",
+        clickCount: 1,
+      });
     };
 
     return {
       navigate,
       evaluate,
+      clickAt,
       errors: () => ({
         consoleErrors: [...consoleErrors],
         pageErrors: [...pageErrors],

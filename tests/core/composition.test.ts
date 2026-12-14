@@ -12,7 +12,7 @@ import {
   samplePage,
   text,
   workHtml,
-} from "./landing-dom-helpers.ts";
+} from "./landing-dom.ts";
 
 describe("expressive landing composition", () => {
   test("custom composition is section-local and keeps the shared page and neighboring content", () => {
@@ -65,14 +65,18 @@ describe("expressive landing composition", () => {
       if ("childNodes" in n) {
         for (const child of n.childNodes) {
           const found = findHero(child);
-          if (found) return found;
+          if (found) {
+            return found;
+          }
         }
       }
       return undefined;
     }
 
     const hero = findHero(rendered);
-    if (!hero) throw new Error("Rendered hero is missing");
+    if (!hero) {
+      throw new Error("Rendered hero is missing");
+    }
     const saved = landing.applyEdit(hidden, {
       dither: "section-html",
       id: "page:hero",
@@ -83,7 +87,7 @@ describe("expressive landing composition", () => {
     const shown = landing.patchLanding(saved, {
       hidden: saved.hidden.filter((id) => id !== "sub"),
     });
-    expect(landing.inspectEditableElement(shown, "page:hero", subId)?.style.display).toBe(
+    expect(landing.inspectEditableElement(shown, "page:hero", subId)?.style["display"]).toBe(
       "inline-block",
     );
     expect(landing.inspectEditableElement(shown, "page:hero", subId)?.text).toBe(
@@ -299,8 +303,8 @@ describe("expressive landing composition", () => {
       landing.inspectEditableElement(after, "work", "root"),
       "inspected root",
     );
-    expect(inspected.style.display).toBe("grid");
-    expect(inspected.style.gap).toBe("2rem");
+    expect(inspected.style["display"]).toBe("grid");
+    expect(inspected.style["gap"]).toBe("2rem");
     expect(workHtml(after)).toBe(workHtml(before));
     expect(after.sections[1]).toEqual(before.sections[1]);
     const reverted = landing.applySectionOperation(after, {
@@ -310,7 +314,9 @@ describe("expressive landing composition", () => {
       change: { kind: "style", values: { gap: null } },
     });
     expect(
-      defined(landing.inspectEditableElement(reverted, "work", "root"), "reverted root").style.gap,
+      defined(landing.inspectEditableElement(reverted, "work", "root"), "reverted root").style[
+        "gap"
+      ],
     ).toBeUndefined();
   });
 

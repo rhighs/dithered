@@ -7,12 +7,13 @@ import { afterEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
 import type { Envelope, ServerToTabMessage, StateSyncMessage } from "../../src/core/protocol.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
-import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http-server.ts";
+import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http.ts";
 
 const PNG_1X1_BASE64 =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 const tempDirs: string[] = [];
+
 const runningServers: RunningDitheredServer[] = [];
 
 async function makeTempDir(): Promise<string> {
@@ -32,8 +33,11 @@ async function openTab(url: string): Promise<{
   ws.on("message", (raw) => {
     const parsed = JSON.parse(String(raw)) as ServerToTabMessage;
     const waiter = waiters.shift();
-    if (waiter) waiter(parsed);
-    else queue.push(parsed);
+    if (waiter) {
+      waiter(parsed);
+    } else {
+      queue.push(parsed);
+    }
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -44,7 +48,9 @@ async function openTab(url: string): Promise<{
   ws.send(JSON.stringify({ hello: "dither", url }));
   const nextMessage = (): Promise<ServerToTabMessage> => {
     const queued = queue.shift();
-    if (queued) return Promise.resolve(queued);
+    if (queued) {
+      return Promise.resolve(queued);
+    }
     return new Promise((resolve) => {
       waiters.push(resolve);
     });
@@ -79,6 +85,7 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
     const server = await startDitheredServer({
       port: 0,
       stateFile: join(dir, "state.json"),
+      outDir: join(dir, "out"),
       capture: async () => Buffer.from(PNG_1X1_BASE64, "base64"),
       samplePixels: async () => new Uint8ClampedArray(64 * 64 * 4).fill(120),
     });

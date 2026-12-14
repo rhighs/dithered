@@ -3,12 +3,16 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import {
+  ALLOWED_BUILT_DEPENDENCIES,
   checkDependencies,
   checkFilenames,
   checkGateCompleteness,
   checkModuleSize,
+  checkTomlComments,
   checkUnsafePatterns,
+  checkWorkspaceSupplyChain,
   countNonBlankLines,
+  findTomlCommentLines,
   findUnsafePatterns,
   isKebabCaseFilename,
   MAX_MODULE_LINES,
@@ -131,6 +135,46 @@ describe("dependency guard", () => {
       installScripts: { safe: ["build", "test"] },
     });
     expect(clean.ok).toBe(true);
+
+    const missing = checkDependencies({
+      dependencies: { safe: "^1.0.0" },
+      installScripts: {},
+      missingManifests: ["safe"],
+    });
+    expect(missing.ok).toBe(false);
+    expect(missing.errors[0]).toContain("missing");
+
+    const allowedTransitive = checkDependencies({
+      dependencies: { safe: "^1.0.0" },
+      installScripts: { esbuild: ["postinstall"] },
+      allowedBuiltDependencies: ALLOWED_BUILT_DEPENDENCIES,
+    });
+    expect(allowedTransitive.ok).toBe(true);
+
+    const unallowedTransitive = checkDependencies({
+      dependencies: { safe: "^1.0.0" },
+      installScripts: { "rogue-pkg": ["postinstall"] },
+      allowedBuiltDependencies: ALLOWED_BUILT_DEPENDENCIES,
+    });
+    expect(unallowedTransitive.ok).toBe(false);
+    expect(unallowedTransitive.errors[0]).toContain("rogue-pkg");
+  });
+
+  test("validates pnpm-workspace.yaml supply-chain hardening and TOML comments", () => {
+    expect(
+      checkWorkspaceSupplyChain(
+        "minimumReleaseAge: 10080\nstrictDepBuilds: true\nblockExoticSubdeps: true\ntrustPolicy: no-downgrade\nonlyBuiltDependencies:\n  - esbuild\n",
+      ).ok,
+    ).toBe(true);
+    expect(checkWorkspaceSupplyChain("minimumReleaseAge: 10080\n").ok).toBe(false);
+
+    expect(findTomlCommentLines('[MD013]\nline_length = 100\nlabel = "has # inside"\n')).toEqual(
+      [],
+    );
+    expect(findTomlCommentLines("# banned\n[MD013]\nline_length = 100 # inline\n")).toEqual([1, 3]);
+    expect(checkTomlComments([{ path: ".rumdl.toml", content: "[MD013]\n# comment\n" }]).ok).toBe(
+      false,
+    );
   });
 });
 
@@ -155,9 +199,13 @@ describe("unsafe pattern guard", () => {
     const cases = [
       { kind: "any", code: "export const x: any = 1;" },
       { kind: "as-unknown-as", code: "export const x = (1 as unknown as string);" },
+      { kind: "as-unknown-as", code: "export const x = (1 as unknown) as string;" },
+      { kind: "as-unknown-as", code: "export const x = ((1 as unknown)) as string;" },
+      { kind: "as-unknown-as", code: "export const x = 1 as never as string;" },
       { kind: "non-null", code: "export const x = (a?: string) => a!.length;" },
       { kind: "empty-catch", code: "export function x() { try { return 1; } catch {} }" },
       { kind: "empty-catch", code: "export function x() { try { return 1; } catch (e) {} }" },
+      { kind: "empty-catch", code: "export function x() { try { return 1; } catch { ; } }" },
     ] as const;
 
     for (const item of cases) {
@@ -222,7 +270,7 @@ describe("gate completeness guard", () => {
 
   test("fails when check is missing, omits any step, or guts a sub-script", () => {
     const noCheck = validScripts();
-    delete noCheck.check;
+    delete noCheck["check"];
     expect(checkGateCompleteness(noCheck).ok).toBe(false);
 
     const omittedGuards = {
