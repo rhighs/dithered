@@ -3,7 +3,7 @@ import { AgentView } from "./agentview.tsx";
 import { type Activity, type BridgeStatus, type Job, blobToBase64, useBridge } from "./bridge.ts";
 import { Ic, type IconName, Segmented } from "./controls.tsx";
 import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
-import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, imageSourceFromFile, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
+import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
 import { fetchImageSource } from "./media.ts";
 import {
   AdvancedPanel,
@@ -39,7 +39,7 @@ import {
   rng,
   sanitize,
 } from "./params.ts";
-import type { DeckResult, DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
+import type { DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
 import type { ElementChange, ElementInfo } from "./composition.ts";
 import { type Placement, buildEmbed, buildPage } from "./embed.ts";
 import {
@@ -63,59 +63,14 @@ import {
   tokensFromPalette,
 } from "./landing.ts";
 import { LandingPanel } from "./landingpanel.tsx";
-import {
-  DECK_DEFAULTS,
-  DECK_H,
-  DECK_TEMPLATES,
-  DECK_THEMES,
-  DECK_W,
-  type Deck,
-  type DeckArt,
-  type DeckMode,
-  type DeckPatch,
-  type DeckTemplate,
-  type DeckTheme,
-  KIND_IDS,
-  type Slide,
-  type SlideKind,
-  kindOf,
-  type SlidePatch,
-  applyDeckEdit,
-  applyDeckTemplate,
-  applyDeckTheme,
-  buildDeck,
-  cleanSlide,
-  addExtras,
-  applyDeckOp,
-  type DeckOp,
-  type Extra,
-  isDeckEdit,
-  isDeckKey,
-  isDeckOp,
-  cleanExtra,
-  setImageAt,
-  mapDeckText,
-  embedUrl,
-  patchDeck,
-  patchSlide,
-  randomDeck,
-  starterSlide,
-  stillCount,
-} from "./deck.ts";
 import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
-import { DeckPanel } from "./deckpanel.tsx";
 import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
 import { getItem, setItem } from "./store.ts";
-import { DeckFrame, Filmstrip } from "./deckpreview.tsx";
 import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
 import { PRESETS, applyPreset } from "./presets.ts";
 import { NO_POINTER, Renderer, phaseAt, pointerIn, setLogoImage, setSourceImage } from "./shader.ts";
 import { Thumb, fit } from "./thumb.tsx";
 import { type ThemePreference, useTheme } from "./theme.ts";
-
-/* Exports get a WebGL context of their own. A video encode awaits between
-   frames, and a thumbnail drawn in that gap must not resize the canvas under
-   the encoder. */
 
 let exporter: Renderer | null = null;
 const exportRenderer = (): Renderer => {
@@ -123,7 +78,6 @@ const exportRenderer = (): Renderer => {
   return exporter;
 };
 
-// One export at a time, whether a click or an agent asked for it.
 let queue: Promise<unknown> = Promise.resolve();
 function exclusive<T>(job: () => Promise<T>): Promise<T> {
   const run = queue.then(job, job);
@@ -137,7 +91,6 @@ type AvatarSize = (typeof AVATAR_SIZES)[number];
 const VARIATIONS = 8;
 
 function initial(): Design {
-  // A link wins; a plain visit picks up where the last one left off, so a deck comes back over its own art.
   return (location.hash.length > 1 && decode(location.hash)) || decode(localStorage.getItem(DESIGN_KEY) ?? "") || DEFAULT_DESIGN;
 }
 
@@ -152,32 +105,14 @@ function savedLanding(): Landing {
     const raw = localStorage.getItem(LANDING_KEY);
     if (raw) return patchLanding(LANDING_DEFAULTS, JSON.parse(raw));
   } catch {
-    // A broken save falls back to the defaults.
   }
   return LANDING_DEFAULTS;
 }
 
-const DECK_KEY = "dither.deck";
 const DESIGN_KEY = "dither.design";
 const LOGO_KEY = "dither.logo";
 
-function savedDeck(): Deck {
-  try {
-    const raw = localStorage.getItem(DECK_KEY);
-    if (raw) return patchDeck(DECK_DEFAULTS, JSON.parse(raw));
-  } catch {
-    // A broken save falls back to the defaults.
-  }
-  return DECK_DEFAULTS;
-}
-
-/** A slug for file names: "Orbital Labs" → "orbital-labs". */
-const slug = (s: string, fallback: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || fallback;
-
-/** Native ASCII keeps bitmap detail rather than collapsing each glyph to one pixel. */
 const nativeAvatarSide = (p: Params): number => p.cellStyle === "ascii" ? Math.min(4096, Math.ceil(p.cells * 8 / (1 - p.cellGap))) : p.cells;
-
-const blobUrl = async (blob: Blob): Promise<string> => `data:${blob.type};base64,${await blobToBase64(blob)}`;
 
 function shareUrl(design: Design): string {
   return `${location.origin}${location.pathname}#${encode(design)}`;
@@ -196,23 +131,18 @@ export function App(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const [box, setBox] = useState({ width: 640, height: 480 });
   const [image, setImage] = useState<LoadedImage | null>(null);
-  // Bumped on every image change: the image lives outside React state the renderers read.
   const [imageVersion, setImageVersion] = useState(0);
   const [dragging, setDragging] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  // A logo dithered into the design, kept across visits.
   const [logo, setLogo] = useState<LoadedImage | null>(null);
   const logoPicker = useRef<HTMLInputElement>(null);
   const logoZone = useRef<HTMLDivElement>(null);
   const [placement, setPlacement] = useState<Record<Mode, Placement>>({ avatar: "inline", background: "page" });
-  // Pointer over the preview: target (t*) and eased position, in frame units.
   const pointer = useRef({ x: 0, y: 0, on: 0, tx: 0, ty: 0, ton: 0 });
-  // Wheel travel over the preview, standing in for page scroll when motion is scroll-driven.
   const scrub = useRef(0);
   const dirty = useRef(true);
   const wakeStage = useRef<() => void>(() => {});
   const [focus, setFocus] = useState(false);
-  // The third tab: a landing page over the background design.
   const [landingOn, setLandingOn] = useState(false);
   const [landing, setLanding] = useState<Landing>(savedLanding);
   const [landingHtml, setLandingHtml] = useState("");
@@ -258,37 +188,8 @@ export function App(): ReactElement {
       setSelectedElement(null);
     }
   }, [landing, selectedElement]);
-  // The fourth tab: a pitch deck over the background design.
-  const [deckOn, setDeckOn] = useState(false);
-  const [deck, setDeck] = useState<Deck>(savedDeck);
-  // The saved deck comes back from IndexedDB a beat after start; nothing is saved over it until then.
-  const deckLoaded = useRef(false);
-  useEffect(() => {
-    getItem<unknown>(DECK_KEY)
-      .then((raw) => {
-        if (raw && typeof raw === "object") {
-          const dk = patchDeck(DECK_DEFAULTS, raw as DeckPatch);
-          latestDeck.current = dk;
-          setDeck(dk);
-        }
-      })
-      .catch(() => {})
-      .finally(() => {
-        deckLoaded.current = true;
-      });
-  }, []);
-  const [deckHistory, setDeckHistory] = useState<Deck[]>([]);
-  const [slideAt, setSlideAt] = useState(0);
-  const [deckHtml, setDeckHtml] = useState("");
-  const [thumbs, setThumbs] = useState<string[]>([]);
-  const latestDeck = useRef(deck);
-  latestDeck.current = deck;
-  const latestSlide = useRef(slideAt);
-  latestSlide.current = slideAt;
-  // Watching the agent: its canvas alone, full window, read-only.
   const [watching, setWatching] = useState(false);
   const stopWatching = useCallback(() => setWatching(false), []);
-  // What the quick toggles restore when switched back on.
   const lastInteract = useRef<Record<Mode, InteractionId>>({ avatar: "lens", background: "lens" });
   const lastDither = useRef<Record<Mode, DitherId>>({ avatar: "bayer4", background: "bayer8" });
   const stage = useRef<HTMLCanvasElement>(null);
@@ -301,15 +202,13 @@ export function App(): ReactElement {
   const mode = design.mode;
   const params = design[mode];
 
-  // The bridge answers between renders, so it reads and writes through a ref
-  // that is always the newest design, not the one from the last render.
   const latest = useRef(design);
   latest.current = design;
   const imageRequest = useRef(0);
   const logoRequest = useRef(0);
   const assetMounted = useRef(true);
   const assetTarget = useRef("");
-  assetTarget.current = `${mode}:${landingOn}:${deckOn}`;
+  assetTarget.current = `${mode}:${landingOn}`;
   useEffect(() => {
     assetMounted.current = true;
     return () => {
@@ -319,10 +218,7 @@ export function App(): ReactElement {
     };
   }, []);
 
-  /** Replace the whole design, remembering the old one for undo. */
-  // Redo: what undo stepped back from. Any new change clears it.
   const [future, setFuture] = useState<Design[]>([]);
-  // A slider drag or a burst of typing is one undo step, not one per tick.
   const lastSet = useRef(0);
   const commit = useCallback((next: Design) => {
     const prev = latest.current;
@@ -348,7 +244,6 @@ export function App(): ReactElement {
 
   const setMode = useCallback((next: Mode) => setDesign((d) => ({ ...d, mode: next })), []);
 
-  // The bridge reads history when a request lands, not when its handler was made.
   const historyRef = useRef(history);
   historyRef.current = history;
   const undo = useCallback(() => {
@@ -373,20 +268,14 @@ export function App(): ReactElement {
   const shuffle = useCallback(() => {
     const d = latest.current;
     const p = d[d.mode];
-    // With an image in play, randomize restyles it rather than replacing it.
     const keep: Partial<Params> = {
       ...(p.pattern === "image" ? { pattern: "image", fit: p.fit } : {}),
-      // The logo stays where it was put; only the art around it changes.
       ...Object.fromEntries(LOGO_KEYS.map((k) => [k, p[k]])),
     };
     commit({ ...d, [d.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, d.mode) });
     setVariationSeed((s) => s + 1);
   }, [commit]);
 
-  /**
-   * Make `blob` the source image and switch the tab to it. The palette stays
-   * unless `extract` asks for one taken from the image.
-   */
   const acceptImage = useCallback(
     async (blob: Blob, name: string, opts: { mode?: Mode; extract?: number; patch?: Partial<Params>; request?: number; isCurrent?: () => boolean } = {}): Promise<Design> => {
       const m = opts.mode ?? latest.current.mode;
@@ -428,10 +317,8 @@ export function App(): ReactElement {
     await acceptImage(blob, name, { request, isCurrent });
   }, [acceptImage]);
 
-  /** The logo for an embed, when the design shows it. */
   const logoUrl = useCallback(async (p: Params): Promise<string | null> => (p.logo && logo ? imageDataUrl(logo.bitmap, 512) : null), [logo]);
 
-  /** Make `blob` the logo, and show it on the tab in hand. */
   const acceptLogo = useCallback(
     async (blob: Blob, name: string, opts: { mode?: Mode; request?: number; isCurrent?: () => boolean } = {}): Promise<void> => {
       const m = opts.mode ?? latest.current.mode;
@@ -442,7 +329,6 @@ export function App(): ReactElement {
         loaded.bitmap.close();
         throw new Error("The logo target changed while loading. Load it again for the current selection.");
       }
-      // Straight to the renderers too, so a render asked for right after has it.
       setLogoImage(loaded.bitmap);
       setLogo(loaded);
       const d = latest.current;
@@ -451,7 +337,6 @@ export function App(): ReactElement {
         const url = await imageDataUrl(loaded.bitmap, 512);
         if (request === logoRequest.current) localStorage.setItem(LOGO_KEY, JSON.stringify({ name, url }));
       } catch {
-        // Too big to keep; it still works for this visit.
       }
     },
     [commit],
@@ -472,7 +357,6 @@ export function App(): ReactElement {
     if (!assetMounted.current || request !== logoRequest.current || !isCurrent()) throw new Error("The logo target changed while loading. Load it again for the current selection.");
     await acceptLogo(blob, name, { request, isCurrent });
   }, [acceptLogo]);
-  // The saved logo, back on load.
   useEffect(() => {
     const request = logoRequest.current;
     let raw: { name?: unknown; url?: unknown } | null = null;
@@ -491,7 +375,6 @@ export function App(): ReactElement {
         if (request === logoRequest.current) localStorage.removeItem(LOGO_KEY);
       });
   }, []);
-  // Into the renderers from an effect, like the image, so hot reloads refill it.
   const shownLogo = useRef<LoadedImage | null>(null);
   useEffect(() => {
     setLogoImage(logo?.bitmap ?? null);
@@ -500,9 +383,6 @@ export function App(): ReactElement {
     shownLogo.current = logo;
   }, [logo]);
 
-  // Hand the image to the renderers from an effect, not where it is set: hot
-  // reloading shader.ts empties its module state, and this re-runs on every
-  // refresh to fill it again. The bump then redraws the stage and thumbnails.
   const shownImage = useRef<LoadedImage | null>(null);
   useEffect(() => {
     setSourceImage(image?.bitmap ?? null);
@@ -518,7 +398,6 @@ export function App(): ReactElement {
     window.setTimeout(() => setToast((t) => (t === message ? null : t)), 2200);
   }, []);
 
-  /** The pixel size an export of `d` comes out at. */
   const outputSize = useCallback(
     (d: Design): { width: number; height: number } => {
       if (d.mode === "background") return { width: d.format.width, height: d.format.height };
@@ -528,7 +407,6 @@ export function App(): ReactElement {
     [avatarSize],
   );
 
-  // How much room the stage has; the preview is fitted inside it.
   useLayoutEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -545,11 +423,9 @@ export function App(): ReactElement {
   const view =
     mode === "avatar" ? { width: square, height: square } : fit(out.width, out.height, Math.max(64, Math.min(box.width, 960)), Math.max(64, Math.min(box.height, 640)));
 
-  // Art and interaction clocks are separate: paused art can still ripple.
-  // An idle, hidden, unfocused or offscreen stage does not keep a frame loop alive.
   useEffect(() => {
     const canvas = stage.current;
-    if (!canvas || landingOn || deckOn) return;
+    if (!canvas || landingOn) return;
     try {
       renderer.current ??= new Renderer(canvas);
     } catch (e) {
@@ -627,7 +503,7 @@ export function App(): ReactElement {
       wakeStage.current = () => {};
       Object.assign(pointer.current, { on: 0, ton: 0 });
     };
-  }, [params, view.width, view.height, imageVersion, landingOn, deckOn]);
+  }, [params, view.width, view.height, imageVersion, landingOn]);
 
   useEffect(() => {
     if (params.interact !== "none") lastInteract.current[mode] = params.interact;
@@ -665,7 +541,6 @@ export function App(): ReactElement {
     wakeStage.current();
   }, []);
 
-  // Keep the design in the URL, so a reload or a shared link lands on the same thing.
   useEffect(() => {
     const id = window.setTimeout(() => {
       const hash = encode(design);
@@ -701,7 +576,6 @@ export function App(): ReactElement {
     }
   }, [outputSize, video, notify]);
 
-  /** The current design as an embed snippet, with the image inlined when it is the source. */
   const embedFor = useCallback(
     async (d: Design, where: Placement): Promise<HtmlResult> => {
       const p = d[d.mode];
@@ -712,7 +586,6 @@ export function App(): ReactElement {
     [outputSize, image, logoUrl],
   );
 
-  /** The landing page as one HTML file, over the background tab's design. `editor` adds in-preview editing. */
   const landingFor = useCallback(
     async (l: Landing, d: Design, editor = false): Promise<string> => {
       const bg = d.background;
@@ -722,7 +595,6 @@ export function App(): ReactElement {
     [image, logoUrl],
   );
 
-  /** The panel and agent share page history; continuous typing is one step per pause. */
   const commitLanding = useCallback((next: Landing, continuous = false) => {
     const prev = latestLanding.current;
     if (next === prev) return;
@@ -807,8 +679,6 @@ export function App(): ReactElement {
     setLanding(next);
   }, []);
 
-  // Edits made in the preview itself: drags, text typed in place, deletions.
-  // The sandboxed preview has an opaque origin, so trust is the message's shape.
   useEffect(() => {
     if (!landingOn) return;
     const onMessage = (e: MessageEvent): void => {
@@ -828,7 +698,7 @@ export function App(): ReactElement {
           if (!info) return;
           setSelectedSection(edit.id === "page:hero" ? null : edit.id);
           setSelectedElement({ id: edit.id, node: edit.node, revision: root.revision, info });
-        } catch { /* A queued selection can outlive its section. */ }
+        } catch {  }
         return;
       }
       try {
@@ -841,7 +711,6 @@ export function App(): ReactElement {
     return () => removeEventListener("message", onMessage);
   }, [landingOn, commitLanding, notify]);
 
-  /** A new landing composition over the same copy, on a random background preset. */
   const shuffleLanding = useCallback(
     (seed = Math.floor(Math.random() * 2 ** 31)): Design => {
       const d = latest.current;
@@ -856,7 +725,6 @@ export function App(): ReactElement {
     [commit, commitLanding],
   );
 
-  /** A landing preset: its background goes to the background tab, its look over the current copy. */
   const landingPreset = useCallback(
     (preset: LandingPreset): Design => {
       const d = latest.current;
@@ -875,7 +743,6 @@ export function App(): ReactElement {
     [commitLanding],
   );
 
-  // Keep the page saved, and its preview rebuilt, a beat after edits settle.
   useEffect(() => {
     if (!landingLoaded) return;
     const id = window.setTimeout(() => {
@@ -887,7 +754,6 @@ export function App(): ReactElement {
     if (!landingOn && !watching) return;
     let live = true;
     const id = window.setTimeout(() => {
-      // The agent view is read-only; the tab's preview can be edited in place.
       void landingFor(landing, design, !watching).then((html) => {
         if (live) setLandingHtml(html);
       });
@@ -920,474 +786,10 @@ export function App(): ReactElement {
     else notify("Allow pop-ups for this app to open the page");
   }, [landingFor, notify]);
 
-  // ---- deck ----
-
-  /* The art behind a deck: the background design as a live canvas, and as
-     stills at one pixel per cell, one per slide when the art drifts. Stills
-     are tiny (a few KB) and feed the PDF and the thumbnails. */
-  const stillCache = useRef<{ key: string; stills: Map<number, Promise<string>> }>({ key: "", stills: new Map() });
-  const deckArtFor = useCallback(
-    async (dk: Deck, d: Design): Promise<DeckArt> => {
-      // Live art uses the selected effect; still exports omit the pointer.
-      const bg = d.background;
-      const img = bg.pattern === "image" && image ? await imageDataUrl(image.bitmap) : null;
-      const live = buildEmbed(bg, { placement: "fill", width: DECK_W, height: DECK_H, image: img, logo: await logoUrl(bg) });
-      // Kept per phase step, so adding a slide renders one still, not all of them;
-      // kept as promises, so the preview, the filmstrip and an agent share one render.
-      const key = `${encode(bg)}|${dk.tokens.drift}|${imageVersion}`;
-      if (stillCache.current.key !== key) stillCache.current = { key, stills: new Map() };
-      const cache = stillCache.current.stills;
-      // Resolve ASCII glyphs up to the deck's native resolution; ordinary art stays one pixel per cell.
-      const h = bg.cellStyle === "ascii" ? Math.min(DECK_H, Math.ceil(bg.cells * 8 / (1 - bg.cellGap))) : Math.max(8, bg.cells);
-      const w = Math.round((h * DECK_W) / DECK_H);
-      const stills = Array.from({ length: stillCount(dk) }, (_, k) => {
-        let src = cache.get(k);
-        if (!src) {
-          src = exclusive(() => renderPng(exportRenderer(), bg, w, h, bg.phase + k * dk.tokens.drift)).then(blobUrl);
-          src.catch(() => cache.delete(k));
-          cache.set(k, src);
-        }
-        return src;
-      });
-      return { live, stills: await Promise.all(stills), palette: bg.palette };
-    },
-    [image, imageVersion, logoUrl],
-  );
-
-  const deckFor = useCallback(
-    async (dk: Deck, d: Design, mode: DeckMode, only?: number): Promise<string> => buildDeck(dk, await deckArtFor(dk, d), { mode, only }),
-    [deckArtFor],
-  );
-
-  /** Replace the whole deck, remembering the old one for undo. */
-  const [deckFuture, setDeckFuture] = useState<Deck[]>([]);
-  const lastDeckEdit = useRef(0);
-  const commitDeck = useCallback((next: Deck) => {
-    const prev = latestDeck.current;
-    latestDeck.current = next;
-    setDeckHistory((h) => [...h.slice(-49), prev]);
-    setDeckFuture([]);
-    lastDeckEdit.current = 0;
-    setDeck(next);
-    setSlideAt((i) => Math.max(0, Math.min(next.slides.length - 1, i)));
-  }, []);
-
-  /** Panel edits: typing in a field is one undo step per pause, not per key. */
-  const editDeck = useCallback((f: (dk: Deck) => Deck) => {
-    const prev = latestDeck.current;
-    const now = performance.now();
-    if (now - lastDeckEdit.current > 700) {
-      setDeckHistory((h) => [...h.slice(-49), prev]);
-      setDeckFuture([]);
-    }
-    lastDeckEdit.current = now;
-    const next = f(prev);
-    latestDeck.current = next;
-    setDeck(next);
-  }, []);
-  const changeDeck = useCallback((patch: DeckPatch) => editDeck((dk) => patchDeck(dk, patch)), [editDeck]);
-  const changeSlide = useCallback(
-    (patch: SlidePatch) => editDeck((dk) => patchDeck(dk, { slides: dk.slides.map((s, i) => (i === latestSlide.current ? patchSlide(s, patch) : s)) })),
-    [editDeck],
-  );
-
-  const addSlide = useCallback(
-    (kind: SlideKind, at = latestDeck.current.slides.length) => {
-      const dk = latestDeck.current;
-      const slides = [...dk.slides];
-      slides.splice(at, 0, starterSlide(kind));
-      commitDeck(patchDeck(dk, { slides }));
-      setSlideAt(at);
-    },
-    [commitDeck],
-  );
-  const moveSlide = useCallback(
-    (dir: -1 | 1) => {
-      const dk = latestDeck.current;
-      const i = latestSlide.current;
-      const j = i + dir;
-      if (j < 0 || j >= dk.slides.length) return;
-      const slides = [...dk.slides];
-      const [s] = slides.splice(i, 1);
-      if (s) slides.splice(j, 0, s);
-      commitDeck(patchDeck(dk, { slides }));
-      setSlideAt(j);
-    },
-    [commitDeck],
-  );
-  const duplicateSlide = useCallback(() => {
-    const dk = latestDeck.current;
-    const i = latestSlide.current;
-    const s = dk.slides[i];
-    if (!s) return;
-    const slides = [...dk.slides];
-    slides.splice(i + 1, 0, cleanSlide({ ...s, id: "" }));
-    commitDeck(patchDeck(dk, { slides }));
-    setSlideAt(i + 1);
-  }, [commitDeck]);
-  const removeSlide = useCallback(() => {
-    const dk = latestDeck.current;
-    if (dk.slides.length <= 1) return;
-    commitDeck(patchDeck(dk, { slides: dk.slides.filter((_, j) => j !== latestSlide.current) }));
-  }, [commitDeck]);
-  /** A new kind for the slide in hand: its copy stays, the starter fills what the new kind needs and the old one lacked. */
-  const changeKind = useCallback(
-    (kind: SlideKind) => {
-      const dk = latestDeck.current;
-      const i = latestSlide.current;
-      const s = dk.slides[i];
-      if (!s || s.kind === kind) return;
-      const fresh = starterSlide(kind);
-      const next = cleanSlide({
-        ...fresh,
-        id: s.id,
-        art: s.art,
-        eyebrow: s.eyebrow,
-        headline: s.headline || fresh.headline,
-        body: s.body,
-        notes: s.notes || fresh.notes,
-        skip: s.skip,
-        items: s.items.length ? s.items : fresh.items,
-        list: s.list.length ? s.list : fresh.list,
-        image: s.image,
-      });
-      commitDeck(patchDeck(dk, { slides: dk.slides.map((x, j) => (j === i ? next : x)) }));
-    },
-    [commitDeck],
-  );
-
-  const deckTemplate = useCallback(
-    (t: DeckTemplate) => {
-      commitDeck(applyDeckTemplate(latestDeck.current, t));
-      setSlideAt(0);
-    },
-    [commitDeck],
-  );
-
-  /** A deck theme: its background goes to the background tab, its look over the current slides. */
-  const deckTheme = useCallback(
-    (theme: DeckTheme): Design => {
-      const d = latest.current;
-      const bgPreset = PRESETS.find((x) => x.id === theme.background);
-      const background = bgPreset ? applyPreset(bgPreset) : d.background;
-      const next: Design = { ...d, mode: "background", background };
-      commit(next);
-      commitDeck(applyDeckTheme(latestDeck.current, theme, background.palette));
-      return next;
-    },
-    [commit, commitDeck],
-  );
-
-  /** A new look for the deck over the same slides, on a random dark background preset. */
-  const shuffleDeck = useCallback(
-    (seed = Math.floor(Math.random() * 2 ** 31)): Design => {
-      const d = latest.current;
-      const backgrounds = PRESETS.map((p) => ({ id: p.id, palette: applyPreset(p).palette }));
-      const { deck: dk, background } = randomDeck(latestDeck.current, seed, backgrounds);
-      const bgPreset = PRESETS.find((p) => p.id === background);
-      const next: Design = { ...d, mode: "background", background: bgPreset ? applyPreset(bgPreset) : d.background };
-      commit(next);
-      commitDeck(dk);
-      return next;
-    },
-    [commit, commitDeck],
-  );
-
-  const deckTokensFromPalette = useCallback(() => changeDeck({ tokens: tokensFromPalette(latest.current.background.palette) }), [changeDeck]);
-
-  const deckHistoryRef = useRef(deckHistory);
-  deckHistoryRef.current = deckHistory;
-  const redoDeck = useCallback(() => {
-    const next = deckFuture.at(-1);
-    if (!next) return;
-    setDeckHistory((h) => [...h.slice(-49), latestDeck.current]);
-    latestDeck.current = next;
-    lastDeckEdit.current = 0;
-    setDeck(next);
-    setDeckFuture((f) => f.slice(0, -1));
-    setSlideAt((i) => Math.max(0, Math.min(next.slides.length - 1, i)));
-  }, [deckFuture]);
-  const undoDeck = useCallback(() => {
-    const prev = deckHistory.at(-1);
-    if (!prev) return;
-    setDeckFuture((f) => [...f.slice(-49), latestDeck.current]);
-    lastDeckEdit.current = 0;
-    latestDeck.current = prev;
-    setDeck(prev);
-    setDeckHistory((h) => h.slice(0, -1));
-    setSlideAt((i) => Math.max(0, Math.min(prev.slides.length - 1, i)));
-  }, [deckHistory]);
-
-  /** Portraits for the team slide: the Avatar tab's design, one seed per person without a photo. */
-  const facesFromAvatar = useCallback(async () => {
-    const dk = latestDeck.current;
-    const i = latestSlide.current;
-    const s = dk.slides[i];
-    if (!s) return;
-    const a = latest.current.avatar;
-    const items = await Promise.all(
-      s.items.map(async (it, j) => {
-        if (it.image) return it;
-        const blob = await exclusive(() => renderPng(exportRenderer(), { ...a, seed: (a.seed + 101 * (j + 1)) % 1000 }, 256, 256, a.phase));
-        return { ...it, image: await blobUrl(blob) };
-      }),
-    );
-    commitDeck(patchDeck(dk, { slides: dk.slides.map((x, j) => (j === i ? patchSlide(x, { items }) : x)) }));
-    notify("Faces from the Avatar tab");
-  }, [commitDeck, notify]);
-
-  /* Free elements: what's selected on the slide survives the rebuild that
-     every change makes, and a new text box opens ready to type into. */
-  const picked = useRef<{ id: string; edit: boolean } | null>(null);
-  // Set when the slide page already shows a change (a move, typed text, a removal): the
-  // recipe takes it without rebuilding the page, so nothing on it flickers or drops a drag.
-  const shownInPage = useRef(false);
-  const deckRef = useRef(deckOn);
-  deckRef.current = deckOn;
-
-  /** Whatever was dropped or pasted, as free elements on slide `at`, centred on (x, y). */
-  const dropOnSlide = useCallback(
-    async (at: number, d: { x: number; y: number; files: File[]; uri: string; text: string; onto: string }) => {
-      const MAX = 60 * 1024 * 1024;
-      const made: Partial<Extra>[] = [];
-      let off = 0;
-      const put = (x: Partial<Extra> & { w: number; h: number }): void => {
-        made.push({ ...x, x: Math.round(d.x - x.w / 2 + off), y: Math.round(d.y - (x.h || 60) / 2 + off) });
-        off += 40;
-      };
-      const fit = (w: number, h: number, max = 720): { w: number; h: number } => {
-        const k = Math.min(max / w, (max * 0.8) / h, 1.5);
-        return { w: Math.round(w * k), h: Math.round(h * k) };
-      };
-      for (const f of d.files) {
-        if (f.size > MAX) {
-          notify(`${f.name} is over 60 MB; trim it first`);
-          continue;
-        }
-        const src = await blobUrl(f);
-        if (f.type.startsWith("image/")) {
-          const im = new Image();
-          im.src = src;
-          await im.decode().catch(() => {});
-          const box = fit(im.naturalWidth || 640, im.naturalHeight || 480);
-          if (d.onto && d.files.length === 1) {
-            commitDeck(setImageAt(latestDeck.current, at, d.onto, d.onto.startsWith("x:") ? src : await imageSourceFromFile(f, 1600), "image"));
-            return;
-          }
-          put({ type: "image", src, text: f.name, ...box, fit: "contain" });
-        } else if (f.type.startsWith("video/")) {
-          const v = document.createElement("video");
-          v.preload = "metadata";
-          v.src = src;
-          await new Promise((r) => {
-            v.onloadedmetadata = r;
-            v.onerror = r;
-          });
-          const box = fit(v.videoWidth || 1280, v.videoHeight || 720, 960);
-          if (d.onto.startsWith("x:") && d.files.length === 1) {
-            commitDeck(setImageAt(latestDeck.current, at, d.onto, src, "video"));
-            return;
-          }
-          put({ type: "video", src, text: f.name, ...box, fit: "cover" });
-        } else if (f.type.startsWith("text/") || /\.(md|txt|csv)$/i.test(f.name)) {
-          put({ type: "text", text: (await f.text()).slice(0, 4000), w: 720, h: 0, size: 32 });
-        } else {
-          put({ type: "file", src, text: f.name, w: 520, h: 104 });
-        }
-      }
-      if (!d.files.length) {
-        const url = d.uri || (/^https?:\/\/\S+$/.test(d.text.trim()) ? d.text.trim() : "");
-        if (url) {
-          if (/\.(png|jpe?g|gif|webp|avif|svg)(\?|$)/i.test(url)) put({ type: "image", src: url, w: 640, h: 400, fit: "contain" });
-          else if (/\.(mp4|webm|mov|m4v)(\?|$)/i.test(url)) put({ type: "video", src: url, w: 960, h: 540 });
-          else if (embedUrl(url) !== url) put({ type: "embed", src: url, w: 960, h: 540 });
-          else put({ type: "file", src: url, text: url.replace(/^https?:\/\//, "").slice(0, 80), w: 640, h: 104 });
-        } else if (d.text.trim()) put({ type: "text", text: d.text.trim().slice(0, 4000), w: 720, h: 0, size: 36 });
-      }
-      if (!made.length) return;
-      const next = addExtras(latestDeck.current, at, made);
-      commitDeck(next);
-      const added = next.slides[at]?.extras.at(-1);
-      if (added) picked.current = { id: added.id, edit: false };
-      notify(made.length === 1 ? `Added ${made[0]?.type === "file" ? (made[0]?.text ?? "a file") : `a ${made[0]?.type}`}` : `Added ${made.length} things`);
-    },
-    [commitDeck, notify],
-  );
-
-  const deckOp = useCallback(
-    async (m: DeckOp) => {
-      if (m.slide !== latestSlide.current) {
-        latestSlide.current = m.slide;
-        setSlideAt(m.slide);
-      }
-      if (m.op === "select") {
-        picked.current = m.id ? { id: m.id, edit: false } : null;
-        return;
-      }
-      if (m.op === "drop") return dropOnSlide(m.slide, m);
-      if (m.op === "replace") {
-        const input = document.createElement("input");
-        input.type = "file";
-        input.accept = m.key.startsWith("x:") ? "image/*,video/*" : "image/*";
-        input.onchange = () => {
-          const files = [...(input.files ?? [])];
-          if (files.length) void dropOnSlide(m.slide, { x: 960, y: 540, files, uri: "", text: "", onto: m.key });
-        };
-        input.click();
-        return;
-      }
-      const dk = latestDeck.current;
-      const next = applyDeckOp(dk, m, { accent: dk.tokens.accent, muted: dk.tokens.muted, fg: dk.tokens.fg, palette: latest.current.background.palette.slice(-4) });
-      if (next === dk) return;
-      const local = m.op === "add" && m.local;
-      if (m.op === "move" || m.op === "remove" || m.op === "crop" || local) shownInPage.current = true;
-      commitDeck(next);
-      const before = new Set(dk.slides[m.slide]?.extras.map((x) => x.id));
-      const added = next.slides[m.slide]?.extras.find((x) => !before.has(x.id));
-      if (added && !local) picked.current = { id: added.id, edit: m.op === "add" && Boolean(m.edit) };
-      else if (m.op === "remove") picked.current = null;
-    },
-    [commitDeck, dropOnSlide],
-  );
-
-  // Edits made on the slide itself: text typed in place.
-  useEffect(() => {
-    if (!deckOn) return;
-    const onMessage = (e: MessageEvent): void => {
-      if (e.origin !== "null") return;
-      // Arrows pressed while the slide has focus.
-      if (isDeckKey(e.data)) {
-        if (e.data.key === "undo") return undoDeck();
-        if (e.data.key === "redo") return redoDeck();
-        const step = e.data.key === "ArrowRight" ? 1 : -1;
-        setSlideAt((i) => Math.max(0, Math.min(latestDeck.current.slides.length - 1, i + step)));
-        return;
-      }
-      if (isDeckOp(e.data)) return void deckOp(e.data);
-      if (!isDeckEdit(e.data)) return;
-      const next = applyDeckEdit(latestDeck.current, e.data);
-      if (next === latestDeck.current) return;
-      if (e.data.value) shownInPage.current = true;
-      commitDeck(next);
-    };
-    addEventListener("message", onMessage);
-    return () => removeEventListener("message", onMessage);
-  }, [deckOn, undoDeck, redoDeck, commitDeck, deckOp]);
-
-  // Keep the deck saved, and the slide in hand and the filmstrip rebuilt, a beat after edits settle.
-  useEffect(() => {
-    if (!deckLoaded.current) return;
-    const id = window.setTimeout(() => {
-      // IndexedDB holds decks of any size; localStorage keeps a copy when it fits, for a quick start.
-      setItem(DECK_KEY, deck).catch(() => notify("The deck could not be saved in this browser"));
-      try {
-        localStorage.setItem(DECK_KEY, JSON.stringify(deck));
-      } catch {
-        localStorage.removeItem(DECK_KEY);
-      }
-    }, 400);
-    return () => window.clearTimeout(id);
-  }, [deck]);
-  const watchSlide = watching ? slideAt : -1;
-  useEffect(() => {
-    if (!deckOn && !watching) return;
-    if (shownInPage.current && !watching) {
-      shownInPage.current = false;
-      return;
-    }
-    let live = true;
-    const id = window.setTimeout(() => {
-      // The editor page holds every slide and is told which to show; only the agent's read-only view is one slide.
-      void deckFor(deck, design, watching ? "thumb" : "editor", watching ? watchSlide : latestSlide.current).then((html) => {
-        if (live) setDeckHtml(html);
-      });
-    }, 150);
-    return () => {
-      live = false;
-      window.clearTimeout(id);
-    };
-  }, [deckOn, watching, deck, design, watchSlide, deckFor]);
-  useEffect(() => {
-    if (!deckOn) return;
-    let live = true;
-    const id = window.setTimeout(async () => {
-      const art = await deckArtFor(deck, design);
-      if (live) setThumbs(deck.slides.map((_, i) => buildDeck(deck, { ...art, live: "" }, { mode: "thumb", only: i })));
-    }, 400);
-    return () => {
-      live = false;
-      window.clearTimeout(id);
-    };
-  }, [deckOn, deck, design, deckArtFor]);
-
-  const deckName = (): string => `${slug(latestDeck.current.company, "deck")}-deck`;
-
-  const downloadDeck = useCallback(async () => {
-    const html = await deckFor(latestDeck.current, latest.current, "present");
-    if (await download(new Blob([html], { type: "text/html" }), `${deckName()}.html`)) notify(`Saved ${deckName()}.html`);
-  }, [deckFor, notify]);
-
-  const openDeck = useCallback(
-    async (print: boolean) => {
-      const tab = window.open("", "_blank");
-      const html = await deckFor(latestDeck.current, latest.current, "present");
-      if (print) notify("In the print dialog: Save as PDF, margins None, background graphics on");
-      const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
-      if (!tab) {
-        notify("Allow pop-ups for this app to present");
-        return;
-      }
-      tab.location.href = print ? `${url}#print` : `${url}#${latestSlide.current + 1}`;
-    },
-    [deckFor, notify],
-  );
-
-  const presentDeck = useRef<() => void>(() => {});
-  presentDeck.current = () => void openDeck(false);
-
-  /* A deck file: the deck and the design behind it, photos and video included.
-     It's how a deck moves between browsers and people. */
-  const saveDeckFile = useCallback(async () => {
-    const file = JSON.stringify({ app: "dithered", version: 1, deck: latestDeck.current, design: latest.current });
-    if (await download(new Blob([file], { type: "application/json" }), `${slug(latestDeck.current.company, "deck")}.dithered`)) notify("Deck saved");
-  }, [notify]);
-
-  const loadDeckFile = useCallback(
-    (text: string) => {
-      const raw = JSON.parse(text) as { app?: string; deck?: DeckPatch; design?: Partial<Design> };
-      if (raw.app !== "dithered" || !raw.deck) throw new Error("That isn't a Dithered deck file");
-      commitDeck(patchDeck(DECK_DEFAULTS, raw.deck));
-      latestSlide.current = 0;
-      setSlideAt(0);
-      if (raw.design?.background) {
-        const d = latest.current;
-        commit({ ...d, mode: "background", background: sanitize(raw.design.background, BACKGROUND_DEFAULTS) });
-      }
-      setLandingOn(false);
-      setDeckOn(true);
-      notify(`Opened ${latestDeck.current.company || "the deck"}`);
-    },
-    [commit, commitDeck, notify],
-  );
-
-  const openDeckFile = useCallback(async () => {
-    try {
-      const input = document.createElement("input");
-      input.type = "file";
-      input.accept = ".dithered,.json";
-      input.onchange = () => void input.files?.[0]?.text().then(loadDeckFile).catch((e: unknown) => notify(e instanceof Error ? e.message : "That file could not be read"));
-      input.click();
-    } catch (e) {
-      notify(e instanceof Error ? e.message : "That file could not be read");
-    }
-  }, [loadDeckFile, notify]);
-
-  /** Switch tabs; the landing and deck tabs work on the background design. */
   const showTab = useCallback(
-    (tab: Mode | "landing" | "deck") => {
+    (tab: Mode | "landing") => {
       setLandingOn(tab === "landing");
-      setDeckOn(tab === "deck");
-      setMode(tab === "landing" || tab === "deck" ? "background" : tab);
+      setMode(tab === "landing" ? "background" : tab);
     },
     [setMode],
   );
@@ -1424,8 +826,6 @@ export function App(): ReactElement {
     },
     [params.pattern, set],
   );
-
-  // ---- agent bridge ----
 
   const handle = useCallback(
     async (req: Request, job: Job): Promise<Result> => {
@@ -1503,13 +903,11 @@ export function App(): ReactElement {
           if (req.patch) next = patchLanding(next, req.patch);
           for (const operation of req.variants ?? []) next = applyVariantOperation(next, operation);
           for (const operation of req.sections ?? []) next = applySectionOperation(next, operation);
-          // Only commit once every operation succeeds: a bad ID cannot leave a half-edited page.
           const base: Design = { ...d, mode: "background", background };
           if (background !== d.background || d.mode !== "background") commit(base);
           commitLanding(next);
           if (req.reset || req.patch?.sections || req.patch?.regions || req.sections?.some((operation) => operation.op === "compose" || operation.op === "apply-variant")) setSelectedElement(null);
           setLandingOn(true);
-          setDeckOn(false);
           const added = next.sections.find((s) => !before.sections.some((old) => old.id === s.id));
           const last = req.sections?.at(-1);
           if (added) setSelectedSection(added.id);
@@ -1517,90 +915,6 @@ export function App(): ReactElement {
           job.detail([req.preset ? `preset ${req.preset}` : "", req.randomize !== undefined ? `random seed ${req.randomize}` : "", landingChanges(before, next)].filter(Boolean).join(" · "));
           const html = await landingFor(next, base);
           return { landing: next, html, background: { pattern: base.background.pattern, width: base.format.width, height: base.format.height } } satisfies LandingResult;
-        }
-        case "get_deck":
-        case "export_deck": {
-          const dk = latestDeck.current;
-          const html = await deckFor(dk, d, "present");
-          const slides = req.type === "export_deck" && req.slides ? await Promise.all(dk.slides.map((s, i) => (s.skip ? Promise.resolve("") : deckFor(dk, d, "thumb", i)))) : undefined;
-          job.detail(`${dk.slides.filter((s) => !s.skip).length} slides, ${(html.length / 1024).toFixed(0)} KB`);
-          return { deck: dk, html, slides, background: { pattern: d.background.pattern } } satisfies DeckResult;
-        }
-        case "set_deck": {
-          const before = latestDeck.current;
-          let base = d;
-          let next = req.reset ? DECK_DEFAULTS : before;
-          if (req.template) {
-            const t = DECK_TEMPLATES.find((x) => x.id === req.template);
-            if (!t) throw new Error(`Unknown deck template "${req.template}". Known: ${DECK_TEMPLATES.map((x) => x.id).join(", ")}`);
-            next = applyDeckTemplate(next, t);
-          }
-          latestDeck.current = next;
-          if (req.theme) {
-            const t = DECK_THEMES.find((x) => x.id === req.theme);
-            if (!t) throw new Error(`Unknown deck theme "${req.theme}". Known: ${DECK_THEMES.map((x) => x.id).join(", ")}`);
-            base = deckTheme(t);
-          }
-          if (req.randomize !== undefined) base = shuffleDeck(req.randomize);
-          next = latestDeck.current;
-          if (req.tokensFromPalette) next = patchDeck(next, { tokens: tokensFromPalette(base.background.palette) });
-          if (req.patch) next = patchDeck(next, req.patch);
-          let slides = [...next.slides];
-          if (req.remove?.length) slides = slides.filter((_, i) => !req.remove?.includes(i));
-          for (const a of req.add ?? []) {
-            const s = a.patch ? patchSlide(starterSlide(a.kind), a.patch) : starterSlide(a.kind);
-            slides.splice(Math.max(0, Math.min(slides.length, a.at ?? slides.length)), 0, s);
-          }
-          for (const e of req.edit ?? []) {
-            const s = slides[e.index];
-            if (!s) throw new Error(`No slide at index ${e.index}; the deck has ${slides.length} (0-based).`);
-            slides[e.index] = patchSlide(s, e.patch);
-          }
-          for (const pl of req.place ?? []) {
-            const s = slides[pl.slide];
-            if (!s) throw new Error(`No slide at index ${pl.slide}; the deck has ${slides.length} (0-based).`);
-            const old = pl.extra.id ? s.extras.find((x) => x.id === pl.extra.id) : undefined;
-            slides[pl.slide] = {
-              ...s,
-              extras: old ? s.extras.map((x) => (x === old ? cleanExtra({ ...old, ...pl.extra }, old) : x)) : [...s.extras, cleanExtra({ ...pl.extra, id: pl.extra.id || undefined })],
-            };
-          }
-          for (const u of req.unplace ?? []) {
-            const s = slides[u.slide];
-            if (s) slides[u.slide] = { ...s, extras: s.extras.filter((x) => x.id !== u.id) };
-          }
-          for (const i of [...(req.duplicate ?? [])].sort((a, b) => b - a)) {
-            const s = slides[i];
-            if (!s) throw new Error(`No slide at index ${i} to duplicate; the deck has ${slides.length} (0-based).`);
-            slides.splice(i + 1, 0, cleanSlide({ ...s, id: undefined, extras: s.extras.map((x) => ({ ...x, id: undefined })) }));
-          }
-          if (req.move) {
-            const [s] = slides.splice(req.move.from, 1);
-            if (s) slides.splice(Math.max(0, Math.min(slides.length, req.move.to)), 0, s);
-          }
-          if (req.order) {
-            const o = req.order;
-            if (o.length !== slides.length || new Set(o).size !== o.length || o.some((i) => !slides[i]))
-              throw new Error(`order must list every slide index once (0–${slides.length - 1}); got ${JSON.stringify(o)}`);
-            slides.splice(0, slides.length, ...o.map((i) => slides[i] as Slide));
-          }
-          next = patchDeck(next, { slides: slides.length ? slides : next.slides });
-          for (const r of req.replace ?? []) if (r.find) next = mapDeckText(next, (t) => t.split(r.find).join(r.with));
-          latestDeck.current = before;
-          commitDeck(next);
-          const at = Math.max(0, Math.min(next.slides.length - 1, req.select ?? (req.add?.length ? (req.add.at(-1)?.at ?? next.slides.length - 1) : req.edit?.at(-1)?.index ?? latestSlide.current)));
-          latestSlide.current = at;
-          setSlideAt(at);
-          setDeckOn(true);
-          setLandingOn(false);
-          if (base.mode !== "background") commit({ ...base, mode: "background" });
-          job.detail(
-            [req.template ? `template ${req.template}` : "", req.theme ? `theme ${req.theme}` : "", req.randomize !== undefined ? `random seed ${req.randomize}` : "", deckChanges(before, next)]
-              .filter(Boolean)
-              .join(" · "),
-          );
-          const html = await deckFor(next, base, "present");
-          return { deck: next, html, background: { pattern: base.background.pattern } } satisfies DeckResult;
         }
         case "undo": {
           const steps = Math.max(1, Math.min(50, Math.round(req.steps ?? 1)));
@@ -1613,18 +927,6 @@ export function App(): ReactElement {
             job.detail(`landing, ${count} step${count > 1 ? "s" : ""} back`);
             return { landing: prev, html: await landingFor(prev, d), background: { pattern: d.background.pattern, width: d.format.width, height: d.format.height } } satisfies LandingResult;
           }
-          if (req.target === "deck") {
-            const h = deckHistoryRef.current;
-            const prev = h[h.length - steps] ?? h[0];
-            if (!prev) throw new Error("Nothing to undo in the deck.");
-            latestDeck.current = prev;
-            setDeck(prev);
-            setDeckHistory(h.slice(0, Math.max(0, h.length - steps)));
-            setSlideAt((i) => Math.max(0, Math.min(prev.slides.length - 1, i)));
-            job.detail(`deck, ${Math.min(steps, h.length)} step${steps > 1 ? "s" : ""} back`);
-            const html = await deckFor(prev, d, "present");
-            return { deck: prev, html, background: { pattern: d.background.pattern } } satisfies DeckResult;
-          }
           const h = historyRef.current;
           const prev = h[h.length - steps] ?? h[0];
           if (!prev) throw new Error("Nothing to undo in the design.");
@@ -1632,15 +934,6 @@ export function App(): ReactElement {
           setDesign(prev);
           setHistory(h.slice(0, Math.max(0, h.length - steps)));
           return result(prev);
-        }
-        case "present": {
-          if (req.slide !== undefined) {
-            latestSlide.current = req.slide;
-            setSlideAt(req.slide);
-          }
-          presentDeck.current();
-          job.detail(`from slide ${latestSlide.current + 1}`);
-          return result(d);
         }
         case "clear_media": {
           if (req.what === "logo") {
@@ -1686,7 +979,7 @@ export function App(): ReactElement {
         }
       }
     },
-    [commit, commitLanding, undoLanding, outputSize, acceptImage, embedFor, landingFor, deckFor, deckTheme, shuffleDeck, commitDeck],
+    [commit, commitLanding, undoLanding, outputSize, acceptImage, acceptLogo, clearImage, clearLogo, embedFor, landingFor],
   );
 
   const bridge = useBridge(handle, describe);
@@ -1712,7 +1005,6 @@ export function App(): ReactElement {
     },
     [acceptLogo, notify],
   );
-  // Drop an image anywhere, or paste one.
   useEffect(() => {
     const hasFiles = (e: DragEvent): boolean => [...(e.dataTransfer?.types ?? [])].includes("Files");
     const over = (e: DragEvent): void => {
@@ -1732,23 +1024,11 @@ export function App(): ReactElement {
       if (!hasFiles(e)) return;
       e.preventDefault();
       setDragging(false);
-      // In the deck, anything dropped lands on the slide in hand.
-      if (deckRef.current) {
-        const dt = e.dataTransfer;
-        void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: [...(dt?.files ?? [])], uri: "", text: "", onto: "" });
-        return;
-      }
       const zone = logoZone.current?.getBoundingClientRect();
       const onLogo = zone && e.clientX >= zone.left && e.clientX <= zone.right && e.clientY >= zone.top && e.clientY <= zone.bottom;
       (onLogo ? onLogoFile : onFile)(firstImage(e.dataTransfer?.files));
     };
     const paste = (e: ClipboardEvent): void => {
-      if (deckRef.current && !isTyping(e.target) && e.clipboardData) {
-        const d = e.clipboardData;
-        e.preventDefault();
-        void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: [...d.files], uri: "", text: d.getData("text/plain"), onto: "" });
-        return;
-      }
       const file = firstImage(e.clipboardData?.files);
       if (!file || isTyping(e.target)) return;
       e.preventDefault();
@@ -1764,7 +1044,7 @@ export function App(): ReactElement {
       window.removeEventListener("drop", drop);
       window.removeEventListener("paste", paste);
     };
-  }, [onFile, onLogoFile, dropOnSlide]);
+  }, [onFile, onLogoFile]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -1772,15 +1052,13 @@ export function App(): ReactElement {
       if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === "z" || e.key === "y")) {
         e.preventDefault();
         const back = e.key.toLowerCase() === "z" && !e.shiftKey;
-        if (deckOn) (back ? undoDeck : redoDeck)();
-        else if (landingOn) (back ? undoLanding : redoLanding)();
+        if (landingOn) (back ? undoLanding : redoLanding)();
         else (back ? undo : redo)();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "r") {
-        if (deckOn) shuffleDeck();
-        else if (landingOn) shuffleLanding();
+        if (landingOn) shuffleLanding();
         else shuffle();
       }
       else if (e.key === "s") void savePng();
@@ -1788,11 +1066,6 @@ export function App(): ReactElement {
       else if (e.key === "1") showTab("avatar");
       else if (e.key === "2") showTab("background");
       else if (e.key === "3") showTab("landing");
-      else if (e.key === "4") showTab("deck");
-      else if (deckOn && (e.key === "ArrowRight" || e.key === "ArrowLeft")) {
-        const n = latestDeck.current.slides.length;
-        setSlideAt((i) => Math.max(0, Math.min(n - 1, i + (e.key === "ArrowRight" ? 1 : -1))));
-      }
       else if (e.key === "p") togglePointer();
       else if (e.key === "d") toggleDither();
       else if (e.key === "i") set("invert", !params.invert);
@@ -1808,14 +1081,11 @@ export function App(): ReactElement {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [shuffle, shuffleLanding, shuffleDeck, landingOn, deckOn, undoDeck, redoDeck, undoLanding, redoLanding, savePng, saveVideo, undo, redo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
+  }, [shuffle, shuffleLanding, landingOn, undoLanding, redoLanding, savePng, saveVideo, undo, redo, set, showTab, stepPattern, toggleAnimate, togglePointer, toggleDither, params.invert, params.seed, progress]);
 
-  // Each pattern tile previews with the current look, so picking one is what-you-see.
-  /* The right-click menu: what it holds depends on where the click landed
-     and on the tab. Rebuilt every render so it always sees current state. */
-  const menuFor = useRef<(target: Element | null, from?: "deck" | "landing", hit?: string, act?: (a: string) => void) => MenuItem[]>(() => []);
+  const menuFor = useRef<(target: Element | null, from?: "landing", hit?: string, act?: (a: string) => void) => MenuItem[]>(() => []);
   menuFor.current = (target, from, hit = "", act = () => {}) => {
-    const tab = deckOn ? "deck" : landingOn ? "landing" : mode;
+    const tab = landingOn ? "landing" : mode;
     const go: MenuItem = {
       label: "Go to",
       items: (
@@ -1823,60 +1093,9 @@ export function App(): ReactElement {
           ["avatar", "Avatar", "1"],
           ["background", "Background", "2"],
           ["landing", "Landing", "3"],
-          ["deck", "Deck", "4"],
         ] as const
       ).map(([id, label, hint]) => ({ label, hint, checked: tab === id, run: () => showTab(id) })),
     };
-    const tile = target?.closest<HTMLElement>(".slidetile[data-at]");
-    if (deckOn || from === "deck" || tile) {
-      const i = tile ? Number(tile.dataset.at) : latestSlide.current;
-      const dk = latestDeck.current;
-      const s = dk.slides[i];
-      const at = (): void => {
-        latestSlide.current = i;
-        setSlideAt(i);
-      };
-      const on = (f: () => void) => () => {
-        at();
-        f();
-      };
-      const it = (label: string, a: string, danger = false): MenuItem => ({ label, danger, run: () => act(a) });
-      const order: MenuItem[] = [it("Bring to front", "front"), it("Send to back", "back")];
-      const element: Record<string, MenuItem[]> = {
-        text: [it("Edit text", "edit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        image: [it("Crop", "crop"), it("Replace…", "replace"), it("Fit or fill", "fit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        video: [it("Crop", "crop"), it("Replace…", "replace"), it("Fit or fill", "fit"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        draw: [it("Change colour", "color"), it("Fill", "fill"), it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        embed: [it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        file: [it("Duplicate", "dup"), ...order, "-", it("Delete", "del", true)],
-        photo: [it("Crop", "crop"), it("Replace…", "replace"), "-", it("Remove", "del", true)],
-        logo: [it("Replace…", "replace"), "-", it("Remove", "del", true)],
-        frame: [it("Add photo…", "replace")],
-        field: [it("Edit text", "edit"), "-", it("Delete", "del", true)],
-      };
-      const slideMenu: MenuItem[] = [
-        { label: "Present from this slide", run: on(() => void openDeck(false)) },
-        "-",
-        { label: "Add slide after", items: KIND_IDS.map((k) => ({ label: kindOf(k).label, run: () => addSlide(k, i + 1) })) },
-        { label: "Change kind", items: KIND_IDS.map((k) => ({ label: kindOf(k).label, checked: s?.kind === k, run: on(() => changeKind(k)) })) },
-        { label: "Duplicate slide", run: on(duplicateSlide) },
-        { label: s?.skip ? "Include slide" : "Skip slide", run: on(() => changeSlide({ skip: !s?.skip })) },
-        { label: "Move earlier", disabled: i === 0, run: on(() => moveSlide(-1)) },
-        { label: "Move later", disabled: i >= dk.slides.length - 1, run: on(() => moveSlide(1)) },
-        { label: "Delete slide", danger: true, disabled: dk.slides.length <= 1, run: on(removeSlide) },
-        "-",
-        { label: "Randomize look", hint: "R", run: shuffleDeck },
-        { label: "Undo", hint: "⌘Z", disabled: !deckHistory.length, run: undoDeck },
-        "-",
-        { label: "Save as PDF…", run: () => void openDeck(true) },
-        { label: "Download deck HTML", run: () => void downloadDeck() },
-        { label: "Save deck file…", run: () => void saveDeckFile() },
-        { label: "Open deck file…", run: () => void openDeckFile() },
-        "-",
-        go,
-      ];
-      return element[hit] ? [...(element[hit] as MenuItem[]), "-", { label: "Slide", items: slideMenu }] : slideMenu;
-    }
     if (landingOn || from === "landing") {
       return [
         ...(hit === "element"
@@ -1954,8 +1173,6 @@ export function App(): ReactElement {
     }
   }, [outputSize, notify]);
 
-  // Right-click anywhere but a text field opens the studio's menu; previews
-  // send theirs up as a message, from inside their frames.
   const closeMenu = useCallback(() => setMenu(null), []);
   useEffect(() => {
     const open = (e: MouseEvent): void => {
@@ -1965,13 +1182,13 @@ export function App(): ReactElement {
     };
     const fromFrame = (e: MessageEvent): void => {
       const m = e.data as { dither?: unknown; x?: unknown; y?: unknown; from?: unknown; hit?: unknown };
-      if (e.origin !== "null" || m?.dither !== "menu" || typeof m.x !== "number" || typeof m.y !== "number") return;
+      if (e.origin !== "null" || m?.dither !== "menu" || m.from !== "landing" || typeof m.x !== "number" || typeof m.y !== "number") return;
       const frame = [...document.querySelectorAll("iframe")].find((f) => f.contentWindow === e.source);
       if (!frame) return;
       const r = frame.getBoundingClientRect();
       const k = r.width / (frame.offsetWidth || r.width);
-      const act = (a: string): void => frame.contentWindow?.postMessage({ dither: m.from === "landing" ? "element-do" : "deck-do", a }, "*");
-      setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, m.from === "landing" ? "landing" : "deck", typeof m.hit === "string" ? m.hit : "", act) });
+      const act = (a: string): void => frame.contentWindow?.postMessage({ dither: "element-do", a }, "*");
+      setMenu({ x: r.left + m.x * k, y: r.top + m.y * k, items: menuFor.current(frame, "landing", typeof m.hit === "string" ? m.hit : "", act) });
     };
     window.addEventListener("contextmenu", open);
     window.addEventListener("message", fromFrame);
@@ -1986,7 +1203,6 @@ export function App(): ReactElement {
     [params],
   );
 
-  // Variations keep the palette and dither, and roll the shape of the pattern.
   const variations = useMemo(() => {
     const r = rng(variationSeed * 7919 + params.seed);
     return Array.from({ length: VARIATIONS }, () =>
@@ -2059,31 +1275,30 @@ export function App(): ReactElement {
       <main className="stage">
         <div className="toolbar">
           <div className="tabs">
-            <Segmented<Mode | "landing" | "deck">
+            <Segmented<Mode | "landing">
               label="Mode"
-              value={deckOn ? "deck" : landingOn ? "landing" : mode}
+              value={landingOn ? "landing" : mode}
               onChange={showTab}
               options={[
                 { value: "avatar", label: "Avatar" },
                 { value: "background", label: "Background" },
                 { value: "landing", label: "Landing" },
-                { value: "deck", label: "Deck" },
               ]}
             />
           </div>
           <button
             type="button"
             className="go"
-            onClick={() => (deckOn ? shuffleDeck() : landingOn ? shuffleLanding() : shuffle())}
-            data-tip={deckOn ? "New deck look, same slides (R)" : landingOn ? "New page composition (R)" : "Randomize (R)"}
+            onClick={() => (landingOn ? shuffleLanding() : shuffle())}
+            data-tip={landingOn ? "New page composition (R)" : "Randomize (R)"}
           >
             <Ic name="dice" /> Randomize
           </button>
           <button
             type="button"
             className="go ghost icon"
-            onClick={deckOn ? undoDeck : landingOn ? undoLanding : undo}
-            disabled={deckOn ? deckHistory.length === 0 : landingOn ? landingHistory.length === 0 : history.length === 0}
+            onClick={landingOn ? undoLanding : undo}
+            disabled={landingOn ? landingHistory.length === 0 : history.length === 0}
             data-tip="Undo (⌘Z)"
             aria-label="Undo"
           >
@@ -2092,8 +1307,8 @@ export function App(): ReactElement {
           <button
             type="button"
             className="go ghost icon redo"
-            onClick={deckOn ? redoDeck : landingOn ? redoLanding : redo}
-            disabled={deckOn ? deckFuture.length === 0 : landingOn ? landingFuture.length === 0 : future.length === 0}
+            onClick={landingOn ? redoLanding : redo}
+            disabled={landingOn ? landingFuture.length === 0 : future.length === 0}
             data-tip="Redo (⇧⌘Z)"
             aria-label="Redo"
           >
@@ -2134,7 +1349,7 @@ export function App(): ReactElement {
             <canvas
               ref={stage}
               className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
-              style={{ width: view.width, height: view.height, display: landingOn || deckOn ? "none" : undefined }}
+              style={{ width: view.width, height: view.height, display: landingOn ? "none" : undefined }}
               aria-label={`${params.pattern} ${mode}`}
               onPointerMove={onStagePointer}
               onPointerDown={onStagePointer}
@@ -2152,9 +1367,8 @@ export function App(): ReactElement {
             />
           )}
           {landingOn && !error ? <LandingFrame html={landingHtml} device={device} selectedSection={selectedSection} selectedElement={selectedElement ? { id: selectedElement.id, node: selectedElement.node } : null} boxWidth={box.width} boxHeight={box.height} /> : null}
-          {deckOn && !error ? <DeckFrame html={deckHtml} slide={slideAt} picked={picked} boxWidth={box.width} boxHeight={box.height} /> : null}
           <ActivityFeed log={bridge.log} />
-          {params.pattern === "image" && !image && !error && !landingOn && !deckOn ? (
+          {params.pattern === "image" && !image && !error && !landingOn ? (
             <button type="button" className="empty" onClick={pick}>
               <Ic name="upload" size={26} />
               <strong>Drop an image</strong>
@@ -2166,13 +1380,7 @@ export function App(): ReactElement {
           <div className="meta devices">
             <Segmented label="Device" value={device} onChange={setDevice} options={DEVICES.map((d) => ({ value: d.id, label: d.label, tip: `${d.width}×${d.height}` }))} />
           </div>
-        ) : null}
-        {deckOn ? (
-          <div className="meta mono">
-            Slide {slideAt + 1} of {deck.slides.length}
-          </div>
-        ) : null}
-        {landingOn || deckOn ? null : (
+        ) : (
           <div className="meta mono">
             {mode === "background" ? `${formatLabel}, ` : ""}
             {out.width}×{out.height}, {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`}, {params.palette.length} colours,{" "}
@@ -2180,8 +1388,7 @@ export function App(): ReactElement {
           </div>
         )}
 
-        {deckOn ? <Filmstrip deck={deck} thumbs={thumbs} at={slideAt} onPick={setSlideAt} onAdd={(kind) => addSlide(kind, slideAt + 1)} /> : null}
-        <div className="variations" hidden={deckOn}>
+        <div className="variations">
           <div className="vh">
             <span className="cap">Variations</span>
             <button type="button" className="go ghost sm" onClick={() => setVariationSeed((s) => s + 1)}>
@@ -2197,19 +1404,7 @@ export function App(): ReactElement {
           </div>
         </div>
 
-        {deckOn ? (
-          <div className="exportbar">
-            <button type="button" className="go" onClick={() => void openDeck(false)} data-tip="Present in a new tab: arrows, F fullscreen, N notes">
-              <Ic name="play" /> Present
-            </button>
-            <button type="button" className="go" onClick={() => void openDeck(true)} data-tip="Opens the print dialog: Save as PDF, one slide per page">
-              <Ic name="download" /> PDF
-            </button>
-            <button type="button" className="go ghost" onClick={() => void downloadDeck()} data-tip="One HTML file that presents and prints on its own">
-              <Ic name="code" /> Deck HTML
-            </button>
-          </div>
-        ) : landingOn ? (
+        {landingOn ? (
           <div className="exportbar">
             <button type="button" className="go" onClick={() => void downloadLanding()} data-tip="Save the page as one HTML file">
               <Ic name="download" /> Page HTML
@@ -2267,7 +1462,7 @@ export function App(): ReactElement {
 
       <aside className="pane right">
         <header className="ph">
-          <span className="t">{deckOn ? "Deck" : landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}</span>
+          <span className="t">{landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}</span>
           <span className="p mono">{params.pattern}</span>
           <button
             type="button"
@@ -2278,52 +1473,26 @@ export function App(): ReactElement {
           </button>
         </header>
         <div className="scroll">
-          {deckOn ? (
-            <>
-              <DeckPanel
-                deck={deck}
-                at={slideAt}
-                version={imageVersion}
-                onTemplate={deckTemplate}
-                onTheme={deckTheme}
-                onChange={changeDeck}
-                onSlide={changeSlide}
-                onMove={moveSlide}
-                onDuplicate={duplicateSlide}
-                onRemove={removeSlide}
-                onKind={changeKind}
-                onTokensFromPalette={deckTokensFromPalette}
-                onFaces={() => void facesFromAvatar()}
-                onPlace={({ files, link, text }) => {
-                  if (text) return void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "add", edit: true, extra: { type: "text", x: 760, y: 470, text } });
-                  void dropOnSlide(latestSlide.current, { x: 960, y: 540, files: files ?? [], uri: link ?? "", text: "", onto: "" });
-                }}
-                onUnplace={(id) => void deckOp({ dither: "deck-op", slide: latestSlide.current, op: "remove", id })}
-              />
-            </>
-          ) : null}
           {landingOn ? (
-            <>
-              <LandingPanel
-                landing={landing}
-                version={imageVersion}
-                onPreset={landingPreset}
-                onChange={changeLanding}
-                onTokensFromPalette={landingTokensFromPalette}
-                onSection={sectionOperation}
-                selectedSection={selectedSection}
-                onSelectSection={selectLandingSection}
-                selectedElement={selectedElement}
-                onElementChange={changeLandingElement}
-                onSelectElement={selectLandingElement}
-                onVariant={variantOperation}
-              />
-            </>
+            <LandingPanel
+              landing={landing}
+              version={imageVersion}
+              onPreset={landingPreset}
+              onChange={changeLanding}
+              onTokensFromPalette={landingTokensFromPalette}
+              onSection={sectionOperation}
+              selectedSection={selectedSection}
+              onSelectSection={selectLandingSection}
+              selectedElement={selectedElement}
+              onElementChange={changeLandingElement}
+              onSelectElement={selectLandingElement}
+              onVariant={variantOperation}
+            />
           ) : null}
           {params.pattern === "image" ? (
             <ImagePanel image={image} params={params} set={set} onPick={pick} onClear={clearImage} onImport={importImage} />
           ) : null}
-          {!landingOn && !deckOn ? (
+          {!landingOn ? (
             <LogoPanel logo={logo} params={params} set={set} onPick={() => logoPicker.current?.click()} onDropFile={onLogoFile} onClear={clearLogo} onImport={importLogo} />
           ) : null}
           {mode === "background" ? (
@@ -2355,8 +1524,7 @@ export function App(): ReactElement {
           <p className="keys">
             <kbd>1</kbd>
             <kbd>2</kbd>
-            <kbd>3</kbd>
-            <kbd>4</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video, <kbd>Space</kbd> animate, <kbd>←</kbd>
+            <kbd>3</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video, <kbd>Space</kbd> animate, <kbd>←</kbd>
             <kbd>→</kbd> pattern, <kbd>[</kbd>
             <kbd>]</kbd> seed, <kbd>P</kbd> pointer, <kbd>D</kbd> dither, <kbd>I</kbd> invert, <kbd>F</kbd> focus, <kbd>⌘Z</kbd> undo
           </p>
@@ -2384,16 +1552,16 @@ export function App(): ReactElement {
         }}
       />
       {dragging ? (
-        <div className={`drop${landingOn || deckOn ? "" : " split"}`}>
+        <div className={`drop${landingOn ? "" : " split"}`}>
           <div>
             <Ic name="upload" size={32} />
-            <strong>{deckOn ? "Drop onto the slide" : "Drop to dither"}</strong>
-                      </div>
-          {landingOn || deckOn ? null : (
+            <strong>Drop to dither</strong>
+          </div>
+          {landingOn ? null : (
             <div ref={logoZone} className="logozone">
               <Ic name="image" size={28} />
               <strong>Drop as logo</strong>
-                          </div>
+            </div>
           )}
         </div>
       ) : null}
@@ -2407,7 +1575,7 @@ export function App(): ReactElement {
           status={bridge.status}
           log={bridge.log}
           version={imageVersion}
-          html={deckOn ? deckHtml : landingOn ? landingHtml : undefined}
+          html={landingOn ? landingHtml : undefined}
           onClose={stopWatching}
         />
       ) : null}
@@ -2443,9 +1611,6 @@ function QuickToggle({
   );
 }
 
-// ---- agent activity ----
-
-/** A request in words, for the feed. */
 function describe(req: Request): string {
   const tab = "mode" in req && req.mode ? ` (${req.mode})` : "";
   switch (req.type) {
@@ -2468,20 +1633,12 @@ function describe(req: Request): string {
       return `Undoing in the ${req.target}`;
     case "clear_media":
       return `Removing the ${req.what}`;
-    case "present":
-      return "Presenting the deck";
     case "get_landing":
       return "Reading the landing page";
     case "set_landing":
       return req.reset ? "Starting a new landing page" : "Designing the landing page";
     case "export_landing":
       return "Exporting the landing page";
-    case "get_deck":
-      return "Reading the deck";
-    case "set_deck":
-      return req.template ? "Starting a deck from a template" : req.reset ? "Starting a new deck" : "Designing the deck";
-    case "export_deck":
-      return "Exporting the deck";
     case "render_image":
       return `Rendering PNG${tab}`;
     case "render_video":
@@ -2497,7 +1654,6 @@ function show(value: unknown): string {
   return String(value);
 }
 
-/** What moved between two designs, e.g. "pattern noise → image, cells 64 → 96". */
 function changes(before: Design, after: Design): string {
   const out: string[] = [];
   if (before.mode !== after.mode) out.push(`tab ${after.mode}`);
@@ -2514,7 +1670,6 @@ function changes(before: Design, after: Design): string {
   return out.length ? out.join(", ") : "no change";
 }
 
-/** What moved between two landing recipes, e.g. "layout left → split, headline, accent #f271de". */
 function landingChanges(before: Landing, after: Landing): string {
   const out: string[] = [];
   for (const key of Object.keys(after) as (keyof Landing)[]) {
@@ -2533,28 +1688,9 @@ function landingChanges(before: Landing, after: Landing): string {
   return out.length ? out.join(", ") : "no change";
 }
 
-/** What moved between two decks, e.g. "slides 10 → 12, slide 6 headline, accent #f271de". */
-function deckChanges(before: Deck, after: Deck): string {
-  const out: string[] = [];
-  if (before.slides.length !== after.slides.length) out.push(`slides ${before.slides.length} → ${after.slides.length}`);
-  after.slides.forEach((s, i) => {
-    const b = before.slides.find((x) => x.id === s.id);
-    if (!b) return;
-    const keys = (Object.keys(s) as (keyof typeof s)[]).filter((k) => JSON.stringify(s[k]) !== JSON.stringify(b[k]));
-    if (keys.length) out.push(`slide ${i + 1} ${keys.join(" ")}`);
-  });
-  for (const key of ["company", "round", "contact", "footer", "css"] as const) if (before[key] !== after[key]) out.push(key);
-  for (const key of Object.keys(after.fonts) as (keyof Deck["fonts"])[]) if (before.fonts[key] !== after.fonts[key]) out.push(`${key} font ${after.fonts[key]}`);
-  for (const key of Object.keys(after.tokens) as (keyof Deck["tokens"])[]) if (before.tokens[key] !== after.tokens[key]) out.push(`${key} ${show(after.tokens[key])}`);
-  if (out.length > SHOWN_CHANGES + 2) return `${out.slice(0, SHOWN_CHANGES + 2).join(", ")} +${out.length - SHOWN_CHANGES - 2} more`;
-  return out.length ? out.join(", ") : "no change";
-}
-
-// Finished steps linger this long before the feed folds away.
 const LINGER_MS = 6000;
 const FEED_ROWS = 6;
 
-/** Whether the feed has something fresh to show: a step running, or one just done. */
 function useFresh(log: Activity[]): boolean {
   const [now, setNow] = useState(() => Date.now());
   const last = log.at(-1);
@@ -2587,7 +1723,6 @@ function AgentBadge({ status, log, onWatch }: { status: BridgeStatus; log: Activ
   );
 }
 
-/** The agent's recent steps, over the preview: what it is doing, why, and what came of it. */
 function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null {
   const fresh = useFresh(log);
   if (!log.length || !fresh) return null;
@@ -2623,7 +1758,6 @@ const THEMES: { value: ThemePreference; label: string; icon: "sun" | "system" | 
   { value: "dark", label: "Dark", icon: "moon" },
 ];
 
-/** Light, system, dark: a three-way radio group, icon only. */
 function ThemeToggle({ value, onChange }: { value: ThemePreference; onChange: (next: ThemePreference) => void }): ReactElement {
   return (
     <div className="ca-theme" role="radiogroup" aria-label="Theme">

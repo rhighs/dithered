@@ -1,9 +1,4 @@
-/* A small key-value store in IndexedDB, for what outgrows localStorage: a
-   deck with photos and screen recordings in it. Values are stored as they
-   are (structured clone), so no JSON round trip of big strings. */
-
 const DB = "dithered";
-// The name before the rename: what's saved there moves over the first time it's asked for.
 const OLD_DB = "dither-studio";
 const STORE = "kv";
 

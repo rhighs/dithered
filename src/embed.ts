@@ -1,14 +1,6 @@
 import type { Params } from "./params.ts";
 import { FRAG, VERT, designUniforms } from "./shader.ts";
 
-/* "Copy HTML": a design as a self-contained live snippet, a <canvas> plus an
-   inline <script>, with no dependencies. The recipe's uniforms are baked in
-   as numbers; at runtime the script only feeds size, time, scroll and
-   pointer. It caps the device pixel ratio at 2 and pauses offscreen, on blur
-   and in hidden tabs; visible hover can resume without keyboard focus. Both
-   clocks freeze under prefers-reduced-motion. A host page can nudge the phase
-   with canvas data-shift (radians): decks drift the art that way. */
-
 export const PLACEMENTS = [
   { id: "page", label: "Page background", hint: "Fixed behind everything on the page" },
   { id: "fill", label: "Fill container", hint: "Covers its parent; give the parent position: relative" },
@@ -17,7 +9,6 @@ export const PLACEMENTS = [
 
 export type Placement = (typeof PLACEMENTS)[number]["id"];
 
-// Written as plain ES5-ish JS: it runs as-is on whatever page it is pasted into.
 const RUNTIME = `(function(){
 var D=__DATA__,c=document.currentScript.previousElementSibling;
 var gl=c.getContext("webgl2",{antialias:false,premultipliedAlpha:false});
@@ -45,19 +36,17 @@ var motion=matchMedia("(prefers-reduced-motion: reduce)"),still=motion.matches,w
 var raf=0,last=0,seconds=0,interactionTime=0,listeners=new AbortController(),opts={signal:listeners.signal},passive={passive:true,signal:listeners.signal};
 function eligible(){return seen&&active&&!printing&&!document.hidden&&!disposed}
 function suspend(){if(raf)cancelAnimationFrame(raf);raf=0;last=0}
-function dispose(){disposed=true;suspend();listeners.abort();resize.disconnect();intersection.disconnect();shift.disconnect();if(im)im.onload=null;if(lg)lg.onload=null;var lose=gl.getExtension("WEBGL_lose_context");if(lose)lose.loseContext()}
+function dispose(){disposed=true;suspend();listeners.abort();resize.disconnect();intersection.disconnect();if(im)im.onload=null;if(lg)lg.onload=null;var lose=gl.getExtension("WEBGL_lose_context");if(lose)lose.loseContext()}
 function wake(){if(disposed)return;if(!c.isConnected){dispose();return}dirty=true;if(!raf&&eligible())raf=requestAnimationFrame(frame)}
 function leave(){ton=on=0;wake()}
 function size(){var r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2),W=Math.max(1,Math.round(r.width*d)),H=Math.max(1,Math.round(r.height*d));if(W!==w||H!==h){w=c.width=W;h=c.height=H;wake()}}
 var resize=new ResizeObserver(size);resize.observe(c);size();
 var intersection=new IntersectionObserver(function(e){seen=e[0].isIntersecting;if(seen)wake();else{leave();suspend()}});intersection.observe(c);
-var shift=new MutationObserver(wake);shift.observe(c,{attributes:true,attributeFilter:["data-shift"]});
 if(D.interact){
 addEventListener("pointermove",function(e){
 if(!e.isTrusted||!seen||printing||document.hidden||disposed)return;
 var r=c.getBoundingClientRect(),s=Math.min(r.width,r.height)/2;if(s<=0)return;
 if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(ton||on)leave();return}
-// Visible pointer activity can resume an unfocused preview without stealing focus.
 if(!active){active=true;last=0}
 tx=(e.clientX-r.left-r.width/2)/s;ty=-(e.clientY-r.top-r.height/2)/s;ton=1;wake()},passive);
 document.documentElement.addEventListener("pointerleave",leave,opts);
@@ -69,7 +58,7 @@ motion.addEventListener("change",function(e){still=e.matches;last=0;wake()},opts
 if(D.drive==="scroll")addEventListener("scroll",wake,passive);
 addEventListener("pagehide",function(e){active=false;leave();suspend();if(!e.persisted)dispose()},opts);
 addEventListener("pageshow",function(){active=true;wake()},opts);
-addEventListener("beforeprint",function(){printing=true;ton=on=0;suspend();size();paint(D.phase+ +(c.dataset.shift||0),0,0)},opts);
+addEventListener("beforeprint",function(){printing=true;ton=on=0;suspend();size();paint(D.phase,0,0)},opts);
 addEventListener("afterprint",function(){printing=false;wake()},opts);
 function paint(ph,clock,presence){if(D.steps>0)ph=Math.floor(ph/6.283185307*D.steps)/D.steps*6.283185307;
 gl.viewport(0,0,w,h);gl.uniform2f(uR,w,h);gl.uniform1f(uT,ph);gl.uniform1f(uI,clock);gl.uniform2f(uM,mx,my);gl.uniform1f(uO,presence);gl.drawArrays(gl.TRIANGLES,0,3)}
@@ -79,7 +68,7 @@ var settling=Math.abs(tx-mx)+Math.abs(ty-my)+Math.abs(ton-on)>1e-4;
 if(settling){mx+=(tx-mx)*f;my+=(ty-my)*f;on+=(ton-on)*f;dirty=true}else{mx=tx;my=ty;on=ton}
 var moving=D.animate&&!still&&D.drive!=="scroll",ripple=D.ripple&&ton>0&&!still;
 if(moving){seconds+=dt;dirty=true}if(ripple){interactionTime+=dt;dirty=true}
-var ph=D.phase+ +(c.dataset.shift||0);if(D.animate&&!still){if(D.drive==="scroll")ph+=scrollY/Math.max(1,innerHeight)*D.speed*Math.PI;else ph+=seconds*D.speed}
+var ph=D.phase;if(D.animate&&!still){if(D.drive==="scroll")ph+=scrollY/Math.max(1,innerHeight)*D.speed*Math.PI;else ph+=seconds*D.speed}
 if(dirty){dirty=false;paint(ph,interactionTime,on)}
 if(moving||ripple||(ton>0&&settling))raf=requestAnimationFrame(frame);else last=0}
 wake()})();`;
@@ -92,16 +81,12 @@ const STYLES: Record<Placement, (w: number, h: number) => string> = {
 
 export type EmbedOptions = {
   placement: Placement;
-  /** The export size: sets the inline aspect ratio and max width. */
   width: number;
   height: number;
-  /** A data: URL of the dropped image, for the image pattern. */
   image: string | null;
-  /** A data: URL of the dropped logo, when the design shows it. */
   logo?: string | null;
 };
 
-/** The design as a pasteable `<canvas>` + `<script>` pair. */
 export function buildEmbed(params: Params, options: EmbedOptions): string {
   const data = {
     vs: VERT,
@@ -119,7 +104,6 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
     logo: params.logo ? (options.logo ?? null) : null,
     fallback: params.palette[Math.floor(params.palette.length / 2)] ?? "#000",
   };
-  // Escaping "<" keeps "</script>" and "<!--" inside the shader from ending the tag early.
   const json = JSON.stringify(data).replace(/</g, "\\u003c");
   const label = `Dithered · ${params.pattern} · seed ${params.seed}`;
   const style = STYLES[options.placement](options.width, options.height);
@@ -129,7 +113,6 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
 `;
 }
 
-/** The snippet inside a minimal page, to open or host as-is. */
 export function buildPage(snippet: string, placement: Placement): string {
   const body =
     placement === "page"

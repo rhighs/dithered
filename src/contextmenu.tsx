@@ -1,21 +1,13 @@
 import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-/* The studio's own right-click menu. What it offers depends on where the
-   click landed (the stage, a slide, a pattern tile) and on the tab; the app
-   builds the items, this draws them and handles the keys. Text fields keep
-   the browser's menu, for cut, copy and paste. */
-
 export type MenuItem =
   | {
       label: string;
-      /** A shortcut, shown right-aligned. */
       hint?: string;
       run?: () => void;
       disabled?: boolean;
-      /** A tick, for on/off items. */
       checked?: boolean;
       danger?: boolean;
-      /** A submenu, opened on hover or →. */
       items?: MenuItem[];
     }
   | "-";
@@ -29,11 +21,9 @@ const usable = (m: MenuItem): m is Entry => m !== "-" && !m.disabled;
 type PanelProps = {
   x: number;
   y: number;
-  /** Where its right edge goes when it has to flip left: a submenu's parent item's left edge. */
   flip?: number;
   items: MenuItem[];
   onClose: () => void;
-  /** Focus the first item on open: the root menu, and submenus opened from the keyboard. */
   focusFirst: boolean;
   onBack?: () => void;
 };
@@ -43,7 +33,6 @@ function Panel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProps): 
   const [pos, setPos] = useState({ x, y, ready: false });
   const [open, setOpen] = useState<{ index: number; x: number; y: number; flip: number; keys: boolean } | null>(null);
 
-  // Keep it on screen: flip left or up when it would run off an edge.
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -70,6 +59,16 @@ function Panel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProps): 
     onClose();
     m.run?.();
   };
+
+  const keyedItems = (() => {
+    const counts = new Map<string, number>();
+    return items.map((item) => {
+      const base = item === "-" ? "sep" : item.label;
+      const seen = counts.get(base) ?? 0;
+      counts.set(base, seen + 1);
+      return { item, key: `${base}-${seen}` };
+    });
+  })();
 
   return (
     <div
@@ -102,14 +101,12 @@ function Panel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProps): 
         }
       }}
     >
-      {items.map((m, i) =>
+      {keyedItems.map(({ item: m, key }, i) =>
         m === "-" ? (
-          // biome-ignore lint/suspicious/noArrayIndexKey: separators have no identity
-          <div key={`sep${i}`} className="sep" role="separator" />
+          <div key={key} className="sep" role="separator" />
         ) : (
           <button
-            // biome-ignore lint/suspicious/noArrayIndexKey: labels can repeat across menus, not within one
-            key={`${m.label}${i}`}
+            key={key}
             type="button"
             role="menuitem"
             data-index={i}
@@ -154,7 +151,6 @@ function Panel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProps): 
   );
 }
 
-/** The menu, open at a point; closes on a click elsewhere, Escape, scrolling or leaving the window. */
 export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }): ReactElement {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -168,7 +164,6 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
         onClose();
       }
     };
-    // Submenus open inside the root, so a click in one isn't "elsewhere".
     window.addEventListener("pointerdown", away, true);
     window.addEventListener("keydown", key, true);
     window.addEventListener("resize", onClose);
