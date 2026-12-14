@@ -268,7 +268,7 @@ export function registerDesignTools(
     {
       title: "Render video",
       description:
-        "Encode the current design as a seamlessly looping MP4 or WebM video in a connected browser tab and save it.",
+        "Encode the current design as a looping MP4 or WebM video in a connected browser tab and save it.",
       inputSchema: {
         mode: modeSchema,
         ...sizeSchema,

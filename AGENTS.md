@@ -1,0 +1,26 @@
+# Agent instructions
+
+Run `pnpm check` before finishing (requires `ast-grep` and `rumdl` on `PATH`). Code and config
+files carry zero comments of any kind, except parser-required `#!/usr/bin/env node` shebangs in
+executable entry files (`src/cli/index.ts`, `scripts/guards.ts`); put explanations in names, types,
+tests, or commit messages.
+
+Follow these repository constraints:
+
+- Delete orphaned files, symbols, CSS, types, dependencies, and tests before adding replacements.
+- Use `kebab-case` filenames and directory-as-namespace across `src/`, `scripts/`, and `tests/`.
+- Keep Biome (`@biomejs/biome`) as the sole formatter and linter.
+- Keep every `.ts`, `.tsx`, and `.css` module at or below 400 non-blank lines after Biome
+  formatting. Keep generous blank-line grouping and split cohesive modules instead of compressing
+  whitespace.
+- Keep runtime dependencies at or below the ceiling enforced by `scripts/guards.ts`, with no
+  install lifecycle scripts.
+- Use strict TypeScript and pure ESM with explicit `.ts` relative imports. Never use `any`,
+  `as unknown as`, non-null assertions (`!`), or empty `catch` blocks anywhere, including tests;
+  use explicit type guards or named helpers (`defined`, `bestEffort` in `src/core/safety.ts`).
+- Preserve full surface parity across the CLI (`src/cli/`), MCP (`src/mcp/`), REST (`src/server/`),
+  and the browser studio (`src/web/`, three modes only: Avatar, Background, and Landing).
+- Keep prose factual and plain: no em dashes, no exclamation marks, no marketing vocabulary, no
+  inline `#` comments in README code blocks, and no private organization references.
+- Use single-line conventional commits (`type(scope): subject`) with no trailers, and stage
+  explicit file paths.
