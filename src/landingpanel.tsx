@@ -34,12 +34,8 @@ import {
   type Tokens,
 } from "./landing.ts";
 
-/* The landing tab's controls: copy, actions, type, colour, and a way out to
-   raw CSS and HTML for whatever the recipe can't say. */
-
 type Props = {
   landing: Landing;
-  /** Image version, so preset thumbnails of an image background redraw. */
   version: number;
   onPreset: (preset: LandingPreset) => void;
   onChange: (patch: LandingPatch) => void;
@@ -50,14 +46,13 @@ type Props = {
   onElementChange: (change: ElementChange) => void;
   onSelectElement: (node: string) => void;
   onVariant: (operation: VariantOperation) => void;
-  /** Take text, accent and shade colours from the background's palette. */
   onTokensFromPalette: () => void;
 };
 
 const FONT_OPTIONS = [{ id: SYSTEM_FONT, label: "System" }, ...Object.keys(FONTS).map((f) => ({ id: f, label: f }))];
 const COMPONENT_REGION: Record<string, string> = { brand: "page:header", nav: "page:header", wordmark: "page:wordmark", corner1: "page:corner1", footer: "page:footer", socials: "page:footer", corner2: "page:corner2" };
 
-export function Text({ label, value, onChange, area, placeholder }: { label: string; value: string; onChange: (v: string) => void; area?: number; placeholder?: string }): ReactElement {
+export function Text({ label, value, onChange, area, placeholder }: { label: string; value: string; onChange: (v: string) => void; area?: number | undefined; placeholder?: string }): ReactElement {
   const id = useId();
   return (
     <div className="fld">
@@ -71,7 +66,6 @@ export function Text({ label, value, onChange, area, placeholder }: { label: str
   );
 }
 
-/** A curated family or any Google Fonts name, committed after editing. */
 export function FontField({ label, value, onChange }: { label: string; value: string; onChange: (name: string) => void }): ReactElement {
   const id = useId();
   const [draft, setDraft] = useState(value);
@@ -104,7 +98,6 @@ export function Colour({ label, value, onChange }: { label: string; value: strin
   );
 }
 
-/** Label + href pairs, with add and remove. */
 function Links<T extends Link>({
   items,
   max,
@@ -122,7 +115,6 @@ function Links<T extends Link>({
   return (
     <div className="links">
       {items.map((item, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: rows are positional
         <div key={i} className="link">
           <input type="text" aria-label="Label" value={item.label} placeholder="Label" onChange={(e) => put(i, { ...item, label: e.target.value })} />
           <input type="text" aria-label="Link" className="mono" value={item.href} placeholder="https://" onChange={(e) => put(i, { ...item, href: e.target.value })} />
@@ -156,7 +148,6 @@ function SectionFields({ section, revision, onChange }: { section: LandingSectio
     {section.layout === "gallery" ? <p className="hint">Select any gallery slot on the canvas and use Insert image in Selected element to add a URL or upload. Select the gallery grid to add more images. Each image becomes independently editable.</p> : null}
     {repeated ? <div className="links">
       {section.items.map((item, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: repeated fields are positional
         <div className="fld" key={index}>
           <Text label={section.layout === "faq" ? `Question ${index + 1}` : `${section.layout === "steps" ? "Step" : "Column"} ${index + 1} headline`} value={item.headline} onChange={(headline) => onChange({ items: section.items.map((entry, i) => i === index ? { ...entry, headline } : entry) })} />
           <Text label={section.layout === "faq" ? `Answer ${index + 1}` : `${section.layout === "steps" ? "Step" : "Column"} ${index + 1} body`} value={item.body} area={3} onChange={(body) => onChange({ items: section.items.map((entry, i) => i === index ? { ...entry, body } : entry) })} />
@@ -171,7 +162,6 @@ function SectionFields({ section, revision, onChange }: { section: LandingSectio
     </div> : null}
   </>;
 }
-
 
 function RootSource({ root, onSection }: { root: EditableRoot; onSection: Props["onSection"] }): ReactElement {
   const [html, setHtml] = useState(root.html);

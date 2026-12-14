@@ -30,15 +30,6 @@ import { EDITOR_CSS, editorScript } from "./landingeditor.ts";
 
 export type { Composition, ElementChange, ElementInfo, SectionVariant } from "./composition.ts";
 
-/* Landing pages: a viewport-height hero over a live dithered background,
-   followed by optional ordered content sections and the document footer.
-
-   A page is a `Landing` recipe: copy, a layout, fonts and design tokens.
-   For anything the recipe can't say, `css` is appended after the generated
-   styles and `html` replaces the generated content outright, keeping the
-   background and the tokens. Shared by the app and the MCP server, so this
-   file must stay free of DOM and Node imports. */
-
 export const LAYOUTS = [
   { id: "left", label: "Left", hint: "Headline left, centred vertically; art shows on the right" },
   { id: "center", label: "Center", hint: "Everything centred on the art" },
@@ -115,7 +106,6 @@ export const WORDMARKS = [
 ] as const;
 export type WordmarkId = (typeof WORDMARKS)[number]["id"];
 
-
 export const SHADES = [
   { id: "none", label: "None" },
   { id: "side", label: "Side" },
@@ -139,8 +129,6 @@ export const SOCIALS = [
 ] as const;
 export type SocialId = (typeof SOCIALS)[number]["id"];
 
-/* Google Fonts with the weights each one really has: asking for a weight a
-   family lacks fails the whole stylesheet. Any other name loads its regular. */
 export const FONTS: Record<string, string> = {
   "Space Grotesk": "wght@300..700",
   Inter: "wght@300..800",
@@ -186,10 +174,6 @@ export const FONTS: Record<string, string> = {
 };
 export const SYSTEM_FONT = "system";
 
-/* The page's parts. Any can be hidden (the copy is kept, so it can come
-   back), and any can be placed: pulled out of the layout's flow and pinned at
-   a point of the content box. Placement applies on wide screens; phones
-   stack everything in flow. */
 export const COMPONENTS = [
   { id: "brand", label: "Brand" },
   { id: "nav", label: "Top links" },
@@ -206,7 +190,6 @@ export const COMPONENTS = [
 ] as const;
 export type ComponentId = (typeof COMPONENTS)[number]["id"];
 
-/** Where a placed part sits: (x, y) in 0..1 of the content box, and which of its own points goes there (ax, ay in 0..1). `w` fixes its width as a share of the box. */
 export type Place = { x: number; y: number; ax: number; ay: number; w?: number };
 
 export type Link = { label: string; href: string };
@@ -214,54 +197,37 @@ export type Cta = Link & { kind: "primary" | "secondary" };
 export type Social = { kind: SocialId; href: string };
 
 export type Tokens = {
-  /** Text. */
   fg: string;
-  /** Secondary text: copy, footer. */
   muted: string;
-  /** Primary buttons, the headline's *accent*, dots and rules. */
   accent: string;
-  /** Text on the accent. */
   accentFg: string;
-  /** What the shade darkens toward, usually the palette's darkest colour. */
   ink: string;
   shade: ShadeId;
-  /** 0..1 */
   shadeStrength: number;
-  /** Corner radius of buttons and pills, px. */
   radius: number;
   buttonStyle: ButtonStyleId;
-  /** Headline size multiplier, ~0.6..1.6. */
   headlineScale: number;
   headlineWeight: number;
-  /** Headline letter spacing, em. */
   tracking: number;
   uppercase: boolean;
   italicAccent: boolean;
   accentStyle: AccentId;
-  /** The brand set huge along the bottom edge, and how it is filled. */
   wordmark: WordmarkId;
-  /** Opt-in geometric marks drifting over the background. */
   ambient: boolean;
 };
 
 export type Landing = {
   layout: LayoutId;
-  /** Shown top-left. */
   brand: string;
-  /** Inline SVG, HTTP(S)/image data URL, "" for the default mark, or "none". */
   mark: string;
   nav: Link[];
-  /** A small mono label above the headline. */
   eyebrow: string;
-  /** Wrap words in *stars* for the accent colour; a newline breaks the line. */
   headline: string;
   sub: string;
   ctas: Cta[];
-  /** A status line beside the buttons, with a pulsing dot ("Launching soon"). */
   note: string;
   socials: Social[];
   footer: string;
-  /** Tiny mono labels floating in two corners, the instrument-panel kind. */
   corners: [string, string];
   fonts: { display: string; body: string; mono: string };
   tokens: Tokens;
@@ -270,11 +236,8 @@ export type Landing = {
   regions: Partial<Record<RegionId, Composition>>;
   hidden: ComponentId[];
   place: Partial<Record<ComponentId, Place>>;
-  /** Appended after the generated stylesheet. */
   css: string;
-  /** Replaces the generated content (not the background), when set. */
   html: string;
-  /** <title> and description meta. */
   title: string;
   description: string;
 };
@@ -332,8 +295,6 @@ export const LANDING_DEFAULTS: Landing = {
   title: "Studio",
   description: "",
 };
-
-// ---- recipe hygiene ----
 
 export const HEX = /^#[0-9a-fA-F]{6}$/;
 export const clamp = (v: unknown, lo: number, hi: number, fallback: number): number =>
@@ -401,7 +362,6 @@ export function starterSection(layout: SectionLayout): LandingSection {
   };
 }
 
-/** A section owns content only; page-wide typography and colour stay shared. */
 export function patchSection(section: LandingSection, patch: SectionPatch): LandingSection {
   const composition = Object.hasOwn(patch, "composition")
     ? cleanComposition(patch.composition, section.id)
@@ -489,7 +449,6 @@ function ownRoot(landing: Landing, id: string, composition: Composition, variant
   };
 }
 
-/** Compile a reusable component's styles against its own inserted wrapper. */
 function componentCss(css: string, node: string): string {
   const scope = `component:${node}`;
   const tree = cssTree.parse(scopeCss(css, scope));
@@ -570,7 +529,6 @@ export function applySectionOperation(landing: Landing, operation: SectionOperat
   return { ...landing, sections };
 }
 
-/** `patch` over `base`, every field checked; tokens and fonts merge key by key. */
 export function patchLanding(base: Landing, patch: LandingPatch): Landing {
   const t = { ...base.tokens, ...patch.tokens };
   const f = { ...base.fonts, ...patch.fonts };
@@ -634,8 +592,6 @@ export function patchLanding(base: Landing, patch: LandingPatch): Landing {
   };
 }
 
-// ---- colour ----
-
 export function luminance(c: string): number {
   const [r, g, b] = [1, 3, 5].map((i) => {
     const v = Number.parseInt(c.slice(i, i + 2), 16) / 255;
@@ -659,12 +615,10 @@ export function mix(a: string, b: string, k: number): string {
   return `#${ch(1)}${ch(3)}${ch(5)}`;
 }
 
-/** Text, accent and shade colours that sit on a background in `palette`. */
 export function tokensFromPalette(palette: string[]): Partial<Tokens> {
   const sorted = [...palette].filter((c) => HEX.test(c)).sort((a, b) => luminance(a) - luminance(b));
   const ink = sorted[0] ?? "#000000";
   const light = sorted.at(-1) ?? "#ffffff";
-  // The accent is colourful and bright enough to read on the dark side.
   const upper = sorted.slice(Math.floor(sorted.length / 2));
   const score = (c: string): number => saturation(c) * Math.sqrt(luminance(c));
   const accent = [...upper].sort((a, b) => score(b) - score(a))[0] ?? light;
@@ -677,8 +631,6 @@ export function tokensFromPalette(palette: string[]): Partial<Tokens> {
     accentFg: luminance(saturation(accent) < 0.15 ? fg : accent) > 0.35 ? ink : "#ffffff",
   };
 }
-
-// ---- markup ----
 
 export const esc = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const attr = esc;
@@ -695,7 +647,6 @@ export function iconSvg(node: IconNode, size: number): string {
   return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" aria-hidden="true">${parts.join("")}</svg>`;
 }
 
-/** Headline copy to markup: *stars* become the accent, newlines become breaks. */
 export function headlineHtml(text: string): string {
   return esc(text)
     .replace(/\*([^*]+)\*/g, "<em>$1</em>")
@@ -775,8 +726,6 @@ function buttonCss(t: Tokens): string {
   }
 }
 
-/* Each layout places the same three blocks (top bar, hero, bottom bar) on a
-   full-viewport grid. Hero is `.copy` (eyebrow, h1, sub) and `.act` (buttons, note). */
 const LAYOUT_CSS: Record<LayoutId, string> = {
   left: `.hero{align-self:center;max-width:min(820px,100%)}
 .sub{max-width:520px}`,
@@ -894,8 +843,6 @@ function walkElements(parent: MarkupParent, visit: (element: MarkupElement) => v
   }
 }
 
-/** Identity is assigned before sanitizing so trusted generated metadata can be
- * reapplied by identity, never by matching author-controlled markup. */
 function generatedMarkup(source: string, id: string, normalized?: string): string {
   const raw = parseFragment(source);
   const trusted = new Map<string, MarkupElement["attrs"]>();
@@ -921,8 +868,6 @@ function generatedMarkup(source: string, id: string, normalized?: string): strin
   return serialize(rendered);
 }
 
-/** Drag identities are app-owned and can only reattach once per matching root.
- * Legacy text/item mutations stay absent once composition owns the content. */
 function ownedMarkup(html: string, id: string): string {
   const root = parseFragment(html);
   const parts = new Map<ComponentId, MarkupElement[]>();
@@ -1015,7 +960,6 @@ ${decorative("corner1") ? `<div class="corner c1" data-section-id="page:corner1"
 </div>${l.sections.length ? `<main class="page-sections">${sections}</main>${footer}` : ""}`;
 }
 
-/** Placed parts: out of flow and pinned, on screens wide enough for a composition. */
 function placeCss(l: Landing): string {
   const rules = (Object.entries(l.place) as [ComponentId, Place][]).map(([id, p]) => {
     const w = p.w !== undefined ? `width:calc(${p.w} * (100% - 2 * var(--px)));max-width:none;` : "";
@@ -1026,7 +970,6 @@ ${rules.join("\n")}
 }` : "";
 }
 
-/** The palette's brighter half there and back, for the scan wordmark's rolling fill. */
 function rampCss(palette: string[]): string {
   const lit = palette.filter((c) => HEX.test(c) && luminance(c) > 0.04);
   const ramp = lit.length >= 2 ? lit : ["#3d5afe", "#93a5ff", "#ffffff"];
@@ -1042,7 +985,6 @@ export function accentCss(style: AccentId): string {
 
 function styles(l: Landing, palette: string[]): string {
   const t = l.tokens;
-  // Visibility is render-only: native edits must never persist derived hiding.
   const visibility = l.hidden.map((id) => `[data-section-id="page:${COMPONENT_REGION[id]}"] [data-c="${id}"]{display:none!important}`).join("\n");
   return `:root{color-scheme:dark;--fg:${t.fg};--muted:${t.muted};--accent:${t.accent};--accent-fg:${t.accentFg};--ink:${t.ink};--radius:${t.radius}px;--hs:${t.headlineScale};--display:${fontStack(l.fonts.display, "display")};--body:${fontStack(l.fonts.body, "body")};--mono:${fontStack(l.fonts.mono, "mono")}}
 *{box-sizing:border-box}
@@ -1169,7 +1111,6 @@ h1{font-size:calc(var(--hs) * clamp(38px,11vw,64px))!important;line-height:1.02!
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}`;
 }
 
-/** The page: `background` is the dithered canvas snippet (see buildEmbed, placement "page"). */
 export function buildLanding(l: Landing, background: string, palette: string[] = [], opts: { editor?: boolean } = {}): string {
   const roots: Record<string, EditableRoot> = l.html.trim() ? {} : Object.fromEntries(
     [...REGION_IDS.map((region) => `page:${region}`), ...l.sections.map((section) => section.id)].map((id) => [id, getEditableRoot(l, id)]),
@@ -1204,8 +1145,6 @@ ${opts.editor && !l.html.trim() ? `<style>${EDITOR_CSS}</style><script>${editorS
 
 const fxOn = (l: Landing): boolean => l.tokens.ambient || l.tokens.wordmark !== "none";
 
-/* Opt-in geometric marks and the wordmark's dither/pixel fills share the
-   coarse canvas. Pointer interaction belongs to the background renderer. */
 function fxScript(l: Landing, palette: string[]): string {
   const lit = palette.filter((c) => HEX.test(c) && luminance(c) > 0.02);
   const cfg = {
@@ -1220,7 +1159,6 @@ function fxScript(l: Landing, palette: string[]): string {
   return FX_RUNTIME.replace("__CFG__", JSON.stringify(cfg));
 }
 
-// Plain ES5-ish, like the background runtime.
 const FX_RUNTIME = `(function(){
 var C=__CFG__,cv=document.querySelector(".fx"),g=cv.getContext("2d"),P=3,W=0,H=0;
 var col={f:C.fg,a:C.accent,m:C.muted};
@@ -1273,17 +1211,9 @@ g.globalAlpha=.45;for(var r=0;r<sp.length;r++)for(var c=0;c<sp[r].length;c++){va
 }
 requestAnimationFrame(frame)})();`;
 
-// ---- presets ----
-
-/* Whole looks for a page: a background preset, a layout, type, colour and
-   effects. Applying one keeps the copy (brand, headline, links) and replaces
-   everything else; `fromPalette` presets take their colours from the
-   background, so they always sit on it. */
-
 export type LandingPreset = {
   id: string;
   name: string;
-  /** A background preset id (see PRESETS). */
   background: string;
   fromPalette?: boolean;
   style: Pick<LandingPatch, "layout" | "fonts" | "tokens" | "corners" | "hidden" | "place">;
@@ -1590,11 +1520,10 @@ export const LANDING_PRESETS: LandingPreset[] = [
   },
 ];
 
-/** `preset`'s look over `current`'s copy. `palette` is the preset background's. */
 export function applyLandingPreset(current: Landing, preset: LandingPreset, palette: string[]): Landing {
   const tokens = { ...LANDING_DEFAULTS.tokens, ...(preset.fromPalette ? tokensFromPalette(palette) : {}), ...preset.style.tokens };
   return patchLanding(current, {
-    layout: preset.style.layout,
+    ...(preset.style.layout !== undefined ? { layout: preset.style.layout } : {}),
     fonts: { ...LANDING_DEFAULTS.fonts, ...preset.style.fonts },
     tokens,
     corners: preset.style.corners ?? current.corners,
@@ -1604,14 +1533,6 @@ export function applyLandingPreset(current: Landing, preset: LandingPreset, pale
     html: "",
   });
 }
-
-// ---- in-preview editing ----
-
-/* Only in the app's preview, never in an export. The page tells the app what
-   the person did, through postMessage: the app owns the recipe and rebuilds.
-     { dither: "move", id, place }   a part dragged to a new spot
-     { dither: "text", key, value }  text edited in place (key: field, or cta:i / nav:i)
-     { dither: "remove", id }        a part deleted (or an item: cta:i, nav:i, social:i) */
 
 export type EditorMessage =
   | { dither: "move"; id: ComponentId; place: Place }
@@ -1632,7 +1553,6 @@ const COMPONENT_REGION: Partial<Record<string, RegionId>> = {
   cta: "hero", social: "footer",
 };
 
-/** A preview edit applied to the recipe. Unknown or malformed edits change nothing. */
 export function applyEdit(l: Landing, m: EditorMessage): Landing {
   if (!isEditorMessage(m)) return l;
   if (m.dither === "section-select" || m.dither === "element-select") return l;
@@ -1741,10 +1661,6 @@ export function isEditorMessage(v: unknown): v is EditorMessage {
   return false;
 }
 
-// ---- randomize ----
-
-/* Type pairings that hold together, with the weight the display face wants
-   and how it likes to be set. */
 export const PAIRINGS: { display: string; body: string; mono: string; weight: number; tracking: number; caps?: boolean; serif?: boolean; scale?: number }[] = [
   { display: "Instrument Sans", body: "Inter", mono: "Geist Mono", weight: 600, tracking: -0.04 },
   { display: "Manrope", body: "Public Sans", mono: "Roboto Mono", weight: 600, tracking: -0.035 },
@@ -1773,7 +1689,6 @@ export const PAIRINGS: { display: string; body: string; mono: string; weight: nu
   { display: "Pixelify Sans", body: "Space Mono", mono: "Silkscreen", weight: 600, tracking: -0.02, scale: 0.95 },
 ];
 
-/* Spots the layouts leave free, for small parts pulled out of the flow. */
 const SLOTS: Record<string, Place> = {
   rightTop: { x: 1, y: 0.1, ax: 1, ay: 0 },
   rightMid: { x: 1, y: 0.48, ax: 1, ay: 0.5 },
@@ -1804,11 +1719,6 @@ const SHADE_FOR: Record<LayoutId, ShadeId[]> = {
   poster: ["bottom"],
 };
 
-/**
- * A fresh composition over the same copy: layout, which parts show and where
- * the small ones sit, type, buttons, effects, and colours from the background.
- * `backgrounds` are the preset ids to choose from, with their palettes.
- */
 export function randomLanding(
   current: Landing,
   seed: number,
@@ -1825,7 +1735,6 @@ export function randomLanding(
   const buttonStyle: ButtonStyleId = pixelType ? "pixel" : pick(["solid", "solid", "outline", "glass", "pixel"] as const);
   const wordmark: WordmarkId = chance(0.35) && layout !== "stack" ? pick(["scan", "dither", "pixel"] as const) : "none";
 
-  // Which parts show: the headline and the buttons always; the rest by taste.
   const hidden: ComponentId[] = [];
   if (chance(0.4)) hidden.push("eyebrow");
   if (chance(0.3)) hidden.push("note");
@@ -1836,7 +1745,6 @@ export function randomLanding(
   if (chance(0.7)) hidden.push("corner2");
   if (wordmark !== "none" && chance(0.5)) hidden.push("footer");
 
-  // Pull one or two small parts into free spots.
   const place: Partial<Record<ComponentId, Place>> = {};
   const movable = (["note", "eyebrow", "socials"] as const).filter((c) => !hidden.includes(c));
   const slots = [...FREE_SLOTS[layout]];

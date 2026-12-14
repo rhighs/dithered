@@ -1,10 +1,14 @@
-#!/usr/bin/env bun
+#!/usr/bin/env node
+import { spawn } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, resolve } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import type { ServerWebSocket } from "bun";
+import { type WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import { generate, parse, walk } from "css-tree";
 import { PLACEMENTS } from "../src/embed.ts";
@@ -33,71 +37,79 @@ import { BRIDGE_PORT, type DesignResult, type FileResult, type HtmlResult, type 
 const PORT = Number(process.env.DITHER_BRIDGE_PORT ?? BRIDGE_PORT);
 const APP_URL = process.env.DITHER_APP_URL ?? "http://127.0.0.1:5199";
 const OUT_DIR = process.env.DITHER_OUT_DIR ?? resolve(homedir(), "Downloads");
-const REPO = resolve(dirname(new URL(import.meta.url).pathname), "..");
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 const log = (...args: unknown[]): void => console.error("[dither-mcp]", ...args);
 
-const tabs: ServerWebSocket<unknown>[] = [];
-const current = (): ServerWebSocket<unknown> | null => tabs.at(-1) ?? null;
+const tabs: WebSocket[] = [];
+const current = (): WebSocket | null => tabs.at(-1) ?? null;
 let bridgeError: string | null = null;
 let nextId = 1;
-const pending = new Map<number, { resolve: (r: Reply) => void; timer: Timer; ws: ServerWebSocket<unknown>; envelope: string }>();
+const pending = new Map<
+  number,
+  { resolve: (r: Reply) => void; timer: NodeJS.Timeout; ws: WebSocket; envelope: string }
+>();
 
 const BIND_RETRY_MS = 3000;
 
 function listen(): void {
-  try {
-    Bun.serve({
-      hostname: "127.0.0.1",
-      port: PORT,
-      fetch(req, server) {
-        if (server.upgrade(req)) return undefined;
-        return new Response("Dithered MCP bridge", { status: 426 });
-      },
-      websocket: {
-        maxPayloadLength: 512 * 1024 * 1024,
-        open(ws) {
-          tabs.push(ws);
-          log("app connected");
-        },
-        message(_ws, raw) {
-          const msg = JSON.parse(String(raw)) as Reply | { hello: string };
-          if ("hello" in msg) return;
-          const entry = pending.get(msg.id);
-          if (!entry) return;
-          clearTimeout(entry.timer);
-          pending.delete(msg.id);
-          entry.resolve(msg);
-        },
-        close(ws) {
-          const i = tabs.indexOf(ws);
-          if (i >= 0) tabs.splice(i, 1);
-          log("app disconnected");
-          const next = current();
-          for (const [id, entry] of pending) {
-            if (entry.ws !== ws) continue;
-            if (next) {
-              entry.ws = next;
-              next.send(entry.envelope);
-            } else {
-              clearTimeout(entry.timer);
-              pending.delete(id);
-              entry.resolve({ id, ok: false, error: "The app tab closed before it answered. Reopen it and retry." });
-            }
-          }
-        },
-      },
+  const httpServer = createServer((_req, res) => {
+    res.writeHead(426, { "content-type": "text/plain; charset=utf-8" });
+    res.end("Dithered MCP bridge");
+  });
+  const wss = new WebSocketServer({ server: httpServer, maxPayload: 512 * 1024 * 1024 });
+
+  wss.on("connection", (ws) => {
+    tabs.push(ws);
+    log("app connected");
+
+    ws.on("message", (raw) => {
+      const msg = JSON.parse(String(raw)) as Reply | { hello: string };
+      if ("hello" in msg) return;
+      const entry = pending.get(msg.id);
+      if (!entry) return;
+      clearTimeout(entry.timer);
+      pending.delete(msg.id);
+      entry.resolve(msg);
     });
-    bridgeError = null;
-    log(`bridge listening on ws://127.0.0.1:${PORT}`);
-  } catch (error) {
+
+    ws.on("close", () => {
+      const i = tabs.indexOf(ws);
+      if (i >= 0) tabs.splice(i, 1);
+      log("app disconnected");
+      const next = current();
+      for (const [id, entry] of pending) {
+        if (entry.ws !== ws) continue;
+        if (next) {
+          entry.ws = next;
+          next.send(entry.envelope);
+        } else {
+          clearTimeout(entry.timer);
+          pending.delete(id);
+          entry.resolve({
+            id,
+            ok: false,
+            error: "The app tab closed before it answered. Reopen it and retry.",
+          });
+        }
+      }
+    });
+  });
+
+  httpServer.on("error", (error) => {
     if (!bridgeError) log(`port ${PORT} taken, retrying`, error);
     bridgeError = [
       `The bridge port ${PORT} is taken, so the app tab cannot reach this server.`,
-      `Usually another Dithered MCP server, or a second \`bun run dev\` that fell back onto ${PORT}: stop it (\`lsof -iTCP:${PORT} -sTCP:LISTEN\`) and this server picks the port up within seconds.`,
+      `Usually another Dithered MCP server, or a second \`pnpm run dev\` that fell back onto ${PORT}: stop it (\`lsof -iTCP:${PORT} -sTCP:LISTEN\`) and this server picks the port up within seconds.`,
     ].join(" ");
+    wss.close();
     setTimeout(listen, BIND_RETRY_MS);
-  }
+  });
+
+  httpServer.listen(PORT, "127.0.0.1", () => {
+    bridgeError = null;
+    log(`bridge listening on ws://127.0.0.1:${PORT}`);
+  });
 }
 listen();
 
@@ -110,23 +122,30 @@ function noApp(): Error {
     bridgeError ??
       [
         "Dithered isn't running.",
-        "Run `dithered` (or `bun run start` in a clone) and open the URL it prints.",
+        "Run `dithered` (or `pnpm run start` in a clone) and open the URL it prints.",
         "It connects on its own within a couple of seconds; then retry.",
       ].join(" "),
   );
 }
 
 function openInBrowser(url: string): void {
-  const command = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
-  Bun.spawn(command, { stdout: "ignore", stderr: "ignore" }).unref();
+  const [command, args] =
+    process.platform === "darwin"
+      ? ["open", [url]]
+      : process.platform === "win32"
+        ? ["cmd", ["/c", "start", "", url]]
+        : ["xdg-open", [url]];
+  spawn(command, args, { stdio: "ignore", detached: true }).unref();
 }
 
 function launchServer(): void {
   const url = new URL(APP_URL);
   if (!["127.0.0.1", "localhost", "::1"].includes(url.hostname)) return;
-  const bun = Bun.which("bun");
-  if (!bun) return;
-  Bun.spawn([bun, "run", resolve(REPO, "scripts/serve.ts"), "--no-open", "--port", url.port || "5199"], { stdout: "ignore", stderr: "ignore" }).unref();
+  spawn(
+    process.execPath,
+    [resolve(REPO, "scripts/serve.ts"), "--no-open", "--port", url.port || "5199"],
+    { stdio: "ignore", detached: true },
+  ).unref();
 }
 
 async function reachable(url: string): Promise<boolean> {
@@ -140,7 +159,7 @@ async function reachable(url: string): Promise<boolean> {
 
 let launchedAt = 0;
 
-async function appTab(): Promise<ServerWebSocket<unknown>> {
+async function appTab(): Promise<WebSocket> {
   const open = current();
   if (open) return open;
   if (!(await reachable(APP_URL))) {
@@ -149,13 +168,13 @@ async function appTab(): Promise<ServerWebSocket<unknown>> {
       launchServer();
     }
     for (let i = 0; i < 20; i++) {
-      await Bun.sleep(150);
+      await delay(150);
       if (await reachable(APP_URL)) break;
     }
   }
   openInBrowser(APP_URL);
   for (let i = 0; i < 40; i++) {
-    await Bun.sleep(250);
+    await delay(250);
     const ws = current();
     if (ws) return ws;
   }
@@ -180,16 +199,38 @@ async function ask<T extends Result>(request: Request, timeoutMs = 60_000, note?
 
 const ids = <T extends readonly { id: string }[]>(list: T) => list.map((x) => x.id) as [T[number]["id"], ...T[number]["id"][]];
 
-const mode = z.enum(["avatar", "background"]).optional().describe("Which tab to act on. Defaults to the tab the app is showing.");
+function exactPartial<S extends Record<string, z.ZodType>>(
+  shape: S,
+): z.ZodObject<{ [K in keyof S]: z.ZodExactOptional<S[K]> }> {
+  const entries = Object.entries(shape).map(([key, schema]) => [key, z.exactOptional(schema)]);
+  return z.object(
+    Object.fromEntries(entries) as { [K in keyof S]: z.ZodExactOptional<S[K]> },
+  );
+}
+
+type DefinedProperties<T> = {
+  [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
+} & {
+  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
+};
+
+function omitUndefined<T extends Record<string, unknown>>(obj: T): DefinedProperties<T> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(obj)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out as DefinedProperties<T>;
+}
+
+const mode = z.enum(["avatar", "background"]).exactOptional().describe("Which tab to act on. Defaults to the tab the app is showing.");
 const note = z
   .string()
   .max(200)
-  .optional()
+  .exactOptional()
   .describe("One short line on what you are going for, shown live in the app beside this step, e.g. 'darker, so the headline reads'");
 const hex = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
 
-const params = z
-  .object({
+const params = exactPartial({
     pattern: z.enum(ids(PATTERNS)),
     seed: z.number().int().min(0).max(999).describe("Varies noise, cell layout and light direction"),
     cells: z.number().int().min(4).max(512).describe("Cells across the shorter output side; ASCII needs roughly 8 output pixels per cell, so use at most shortSide/8 cells for legibility"),
@@ -238,12 +279,11 @@ const params = z
     logoColors: z.boolean().describe("Keep the logo's own light and dark instead of one flat tone"),
     logoX: z.number().min(-2).max(2).describe("Logo centre, frame units (short side = 2)"),
     logoY: z.number().min(-2).max(2),
-  })
-  .partial();
+  });
 
 const size = {
-  width: z.number().int().min(8).max(4096).optional(),
-  height: z.number().int().min(8).max(4096).optional(),
+  width: z.number().int().min(8).max(4096).exactOptional(),
+  height: z.number().int().min(8).max(4096).exactOptional(),
 };
 
 function outPath(path: string | undefined, fallback: string): string {
@@ -378,16 +418,16 @@ server.registerTool(
       format: z
         .object({
           id: z.enum(ids(FORMATS)),
-          width: z.number().int().min(16).max(4096).optional().describe("Only for id 'custom'"),
-          height: z.number().int().min(16).max(4096).optional().describe("Only for id 'custom'"),
+          width: z.number().int().min(16).max(4096).exactOptional().describe("Only for id 'custom'"),
+          height: z.number().int().min(16).max(4096).exactOptional().describe("Only for id 'custom'"),
         })
-        .optional()
+        .exactOptional()
         .describe("Output dimensions in background mode; choose custom for badges, icons, loading loops and other component art"),
       note,
     },
   },
   async ({ note: why, ...args }) => {
-    const r = await ask<DesignResult>({ type: "set_design", ...args }, undefined, why);
+    const r = await ask<DesignResult>(omitUndefined({ type: "set_design" as const, ...args }), undefined, why);
     return { content: [{ type: "text", text: summary(r) }] };
   },
 );
@@ -442,7 +482,7 @@ server.registerTool(
   async ({ path, mode: m, extract_palette, color_map, fit, note: why }) => {
     const { data, mime, name } = await loadImageAsset(path, 40 * 1024 * 1024);
     const r = await ask<DesignResult>(
-      { type: "set_image", mode: m, data, mime, name, extractPalette: extract_palette, colorMap: color_map, fit },
+      omitUndefined({ type: "set_image" as const, mode: m, data, mime, name, extractPalette: extract_palette, colorMap: color_map, fit }),
       120_000,
       why,
     );
@@ -467,7 +507,7 @@ server.registerTool(
   async ({ path, mode: m, size, tone, note: why }) => {
     const { data, mime, name } = await loadImageAsset(path, 20 * 1024 * 1024);
     const patch = { ...(size !== undefined ? { logoSize: size } : {}), ...(tone !== undefined ? { logoTone: tone } : {}) };
-    const r = await ask<DesignResult>({ type: "set_logo", mode: m, data, mime, name, patch }, 120_000, why);
+    const r = await ask<DesignResult>(omitUndefined({ type: "set_logo" as const, mode: m, data, mime, name, patch }), 120_000, why);
     return { content: [{ type: "text", text: `Logo ${name} in.\n${summary(r)}\n(The logo itself is not in the link.)` }] };
   },
 );
@@ -485,7 +525,7 @@ server.registerTool(
     },
   },
   async ({ note: why, ...args }) => {
-    const r = await ask<DesignResult>({ type: "randomize", ...args }, undefined, why);
+    const r = await ask<DesignResult>(omitUndefined({ type: "randomize" as const, ...args }), undefined, why);
     return { content: [{ type: "text", text: summary(r) }] };
   },
 );
@@ -506,7 +546,7 @@ server.registerTool(
   async ({ mode: m, width, height, save_to, include_image = true }) => {
     const content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] = [];
     if (save_to) {
-      const file = await ask<FileResult>({ type: "render_image", mode: m, width, height });
+      const file = await ask<FileResult>(omitUndefined({ type: "render_image" as const, mode: m, width, height }));
       const path = outPath(save_to, "");
       await save(path, file);
       tell(`Saved ${file.width}×${file.height} PNG to ${path}`);
@@ -517,7 +557,7 @@ server.registerTool(
       const mm = m ?? d.mode;
       const full = mm === "background" ? { w: width ?? d.format.width, h: height ?? d.format.height } : { w: width ?? 512, h: height ?? width ?? 512 };
       const k = Math.min(1, 768 / Math.max(full.w, full.h));
-      const preview = await ask<FileResult>({ type: "render_image", mode: m, width: Math.round(full.w * k), height: Math.round(full.h * k) });
+      const preview = await ask<FileResult>(omitUndefined({ type: "render_image" as const, mode: m, width: Math.round(full.w * k), height: Math.round(full.h * k) }));
       content.push({ type: "image", data: preview.data, mimeType: "image/png" });
     }
     if (content.length === 0) content.push({ type: "text", text: "Nothing to do: pass save_to or include_image." });
@@ -543,7 +583,7 @@ server.registerTool(
     },
   },
   async ({ mode: m, placement, page, save_to }) => {
-    const r = await ask<HtmlResult>({ type: "export_html", mode: m, placement, page });
+    const r = await ask<HtmlResult>(omitUndefined({ type: "export_html" as const, mode: m, placement, page }));
     if (save_to) {
       const path = outPath(save_to, "");
       await mkdir(dirname(path), { recursive: true });
@@ -571,7 +611,7 @@ server.registerTool(
     },
   },
   async ({ mode: m, width, height, save_to, format, seconds, fps, cycles }) => {
-    const file = await ask<FileResult>({ type: "render_video", mode: m, width, height, format, seconds, fps, cycles }, 15 * 60_000);
+    const file = await ask<FileResult>(omitUndefined({ type: "render_video" as const, mode: m, width, height, format, seconds, fps, cycles }), 15 * 60_000);
     const path = outPath(save_to, `dither-${Date.now()}.${format}`);
     await save(path, file);
     tell(`Saved ${format.toUpperCase()} (${(file.bytes / 1024 / 1024).toFixed(1)} MB) to ${path}`);
@@ -591,7 +631,7 @@ const composition = z.object({ html: markup, css: localCss }).strict();
 const sectionVariant = z.object({
   id: variantId,
   name: z.string().min(1).max(120),
-  html: markup.optional().describe("Omit for a CSS-only layout; include a component template for insertion or a layout with data-content-key slots to preserve existing copy/media."),
+  html: markup.exactOptional().describe("Omit for a CSS-only layout; include a component template for insertion or a layout with data-content-key slots to preserve existing copy/media."),
   css: localCss,
 }).strict();
 const variantOperation = z.discriminatedUnion("op", [
@@ -609,27 +649,28 @@ const elementChange = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("remove") }).strict(),
   z.object({ kind: z.literal("insert"), where: insertion, html: markup }).strict(),
 ]);
-const sectionFields = z.object({
+const sectionFieldShape = {
   layout: z.enum(ids(SECTION_LAYOUTS)),
   headline: z.string().max(240),
   body: z.string().max(6000),
   image: z.string().max(16_000_000).describe("Image URL, data URL, or local file path; empty keeps the section copy-only. Composition HTML can contain any number of images."),
   alt: z.string().max(500),
   items: z.array(z.object({ headline: z.string().max(240), body: z.string().max(3000) }).strict()).max(12),
-  composition: composition.optional().describe("Canonical custom HTML/CSS, including html:'' for an intentionally empty root. Generated fields no longer compete with it."),
-  variant: variantId.optional(),
-});
-const sectionPatch = sectionFields.partial().strict();
+  composition: composition.exactOptional().describe("Canonical custom HTML/CSS, including html:'' for an intentionally empty root. Generated fields no longer compete with it."),
+  variant: variantId.exactOptional(),
+};
+const sectionFields = z.object(sectionFieldShape);
+const sectionPatch = exactPartial(sectionFieldShape).strict();
 const sectionOperation = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("add"), layout: z.enum(ids(SECTION_LAYOUTS)), after: sectionId.optional(), patch: sectionPatch.optional() }).strict(),
+  z.object({ op: z.literal("add"), layout: z.enum(ids(SECTION_LAYOUTS)), after: sectionId.exactOptional(), patch: sectionPatch.exactOptional() }).strict(),
   z.object({ op: z.literal("edit"), id: sectionId, patch: sectionPatch }).strict(),
   z.object({ op: z.literal("duplicate"), id: sectionId }).strict(),
   z.object({ op: z.literal("remove"), id: sectionId }).strict(),
   z.object({ op: z.literal("move"), id: sectionId, to: z.number().int().min(0).max(63) }).strict(),
-  z.object({ op: z.literal("compose"), id: rootId, html: markup, css: localCss.optional() }).strict(),
+  z.object({ op: z.literal("compose"), id: rootId, html: markup, css: localCss.exactOptional() }).strict(),
   z.object({ op: z.literal("element"), id: rootId, node: z.string().min(1).max(200), change: elementChange }).strict(),
   z.object({ op: z.literal("apply-variant"), id: rootId, variant: variantId }).strict(),
-  z.object({ op: z.literal("insert-variant"), id: rootId, node: z.string().min(1).max(200).optional(), variant: variantId, where: insertion.optional() }).strict(),
+  z.object({ op: z.literal("insert-variant"), id: rootId, node: z.string().min(1).max(200).exactOptional(), variant: variantId, where: insertion.exactOptional() }).strict(),
 ]);
 
 async function inlineAsset(src: string): Promise<string> {
@@ -724,85 +765,79 @@ async function inlineLandingPatch(patch: LandingPatch): Promise<LandingPatch> {
   };
 }
 
-const landingPatch = z
-  .object({
-    layout: z.enum(ids(LAYOUTS)).describe(LAYOUTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
-    brand: z.string().max(60),
-    mark: z.string().max(4_000_000).describe("Logo: inline <svg> markup (currentColor / var(--accent)), HTTP(S) image URL or image data URL; '' uses the default pixel mark, 'none' removes it"),
-    nav: z.array(link).max(4).describe("Pill links top-right"),
-    eyebrow: z.string().max(120).describe("Small mono label above the headline"),
-    headline: z.string().max(240).describe("Wrap words in *stars* for the accent colour; \n breaks the line. Short and strong: 3 to 9 words"),
-    sub: z.string().max(600).describe("One or two sentences under the headline"),
-    ctas: z
-      .array(link.extend({ kind: z.enum(["primary", "secondary"]) }))
-      .max(3)
-      .describe("Buttons; one primary is usual"),
-    note: z.string().max(120).describe("Status line beside the buttons, with a pulsing dot, e.g. 'Launching Q1'"),
-    socials: z.array(z.object({ kind: z.enum(ids(SOCIALS)), href: z.string().max(500) }).strict()).max(8),
-    footer: z.string().max(200),
-    corners: z.tuple([z.string().max(80), z.string().max(80)]).describe("Two tiny mono corner labels, top-right and bottom-right; '' hides one"),
-    sections: z.array(sectionFields.extend({ id: sectionId }).strict()).max(64).describe("Whole section-list replacement. Prefer sections operations by stable ID for ordinary edits; shared fonts/tokens belong only to the page"),
-    regions: z.object({
-      header: composition.optional(),
-      hero: composition.optional(),
-      footer: composition.optional(),
-      wordmark: composition.optional(),
-      corner1: composition.optional(),
-      corner2: composition.optional(),
-    }).strict().describe("Explicit canonical content for page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2. Empty HTML deliberately clears a region; use targeted operations for normal edits."),
-    sectionVariants: z.array(sectionVariant).max(128).describe("Whole reusable library replacement; prefer variants save/remove operations. Updates never propagate into existing instances."),
-    fonts: z
-      .object({ display: z.string(), body: z.string(), mono: z.string() })
-      .partial()
-      .strict()
-      .describe("Google Fonts family names, or 'system'"),
-    tokens: z
-      .object({
-        fg: hex,
-        muted: hex,
-        accent: hex,
-        accentFg: hex.describe("Text on accent-coloured buttons"),
-        ink: hex.describe("Shade and page colour, usually the background palette's darkest"),
-        shade: z.enum(ids(SHADES)).describe("Scrim over the art so copy reads"),
-        shadeStrength: z.number().min(0).max(1),
-        radius: z.number().min(0).max(40),
-        buttonStyle: z.enum(ids(BUTTON_STYLES)),
-        headlineScale: z.number().min(0.5).max(2),
-        headlineWeight: z.number().min(100).max(900),
-        tracking: z.number().min(-0.12).max(0.3).describe("Headline letter spacing in em; display type looks best tight, -0.06..-0.02"),
-        uppercase: z.boolean(),
-        italicAccent: z.boolean(),
-        accentStyle: z.enum(ids(ACCENTS)).describe(ACCENTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
-        wordmark: z.enum(ids(WORDMARKS)).describe(WORDMARKS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
-        ambient: z.boolean().describe("Opt-in drifting geometric marks (cross, diamond, ring, dash, dot); off by default"),
-      })
-      .partial().strict(),
-    css: z.string().max(40000).describe("Extra CSS after the generated styles. Variables: --fg --muted --accent --accent-fg --ink --radius --display --body --mono --hs"),
-    html: z
-      .string()
-      .max(16_000_000)
-      .describe(
-        "Replaces generated hero and sections inside .page; keeps background, shade, fonts and tokens but disables inline/section editing. '' returns to generated. Use sections operations for structured long pages; reserve HTML for an explicit custom page",
-      ),
-    hidden: z.array(z.enum(ids(COMPONENTS))).describe("Parts not shown; their copy is kept, so removing one from the list brings it back"),
-    place: z
-      .partialRecord(
-        z.enum(ids(COMPONENTS)),
-        z.object({
-          x: z.number().min(-0.2).max(1.2),
-          y: z.number().min(-0.2).max(1.2),
-          ax: z.number().min(0).max(1),
-          ay: z.number().min(0).max(1),
-          w: z.number().min(0.05).max(1).optional(),
-        }).strict(),
-      )
-      .describe(
-        "Parts pulled out of the layout and pinned (wide screens only; phones stack): x, y in 0..1 of the content box, ax, ay which point of the part sits there (1,0 = its top-right), w its width as a share. {} unpins all",
-      ),
-    title: z.string().max(120),
-    description: z.string().max(300),
-  })
-  .partial().strict();
+const landingPatch = exactPartial({
+  layout: z.enum(ids(LAYOUTS)).describe(LAYOUTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
+  brand: z.string().max(60),
+  mark: z.string().max(4_000_000).describe("Logo: inline <svg> markup (currentColor / var(--accent)), HTTP(S) image URL or image data URL; '' uses the default pixel mark, 'none' removes it"),
+  nav: z.array(link).max(4).describe("Pill links top-right"),
+  eyebrow: z.string().max(120).describe("Small mono label above the headline"),
+  headline: z.string().max(240).describe("Wrap words in *stars* for the accent colour; \n breaks the line. Short and strong: 3 to 9 words"),
+  sub: z.string().max(600).describe("One or two sentences under the headline"),
+  ctas: z
+    .array(link.extend({ kind: z.enum(["primary", "secondary"]) }))
+    .max(3)
+    .describe("Buttons; one primary is usual"),
+  note: z.string().max(120).describe("Status line beside the buttons, with a pulsing dot, e.g. 'Launching Q1'"),
+  socials: z.array(z.object({ kind: z.enum(ids(SOCIALS)), href: z.string().max(500) }).strict()).max(8),
+  footer: z.string().max(200),
+  corners: z.tuple([z.string().max(80), z.string().max(80)]).describe("Two tiny mono corner labels, top-right and bottom-right; '' hides one"),
+  sections: z.array(sectionFields.extend({ id: sectionId }).strict()).max(64).describe("Whole section-list replacement. Prefer sections operations by stable ID for ordinary edits; shared fonts/tokens belong only to the page"),
+  regions: z.object({
+    header: composition.exactOptional(),
+    hero: composition.exactOptional(),
+    footer: composition.exactOptional(),
+    wordmark: composition.exactOptional(),
+    corner1: composition.exactOptional(),
+    corner2: composition.exactOptional(),
+  }).strict().describe("Explicit canonical content for page:header/page:hero/page:footer/page:wordmark/page:corner1/page:corner2. Empty HTML deliberately clears a region; use targeted operations for normal edits."),
+  sectionVariants: z.array(sectionVariant).max(128).describe("Whole reusable library replacement; prefer variants save/remove operations. Updates never propagate into existing instances."),
+  fonts: exactPartial({ display: z.string(), body: z.string(), mono: z.string() })
+    .strict()
+    .describe("Google Fonts family names, or 'system'"),
+  tokens: exactPartial({
+    fg: hex,
+    muted: hex,
+    accent: hex,
+    accentFg: hex.describe("Text on accent-coloured buttons"),
+    ink: hex.describe("Shade and page colour, usually the background palette's darkest"),
+    shade: z.enum(ids(SHADES)).describe("Scrim over the art so copy reads"),
+    shadeStrength: z.number().min(0).max(1),
+    radius: z.number().min(0).max(40),
+    buttonStyle: z.enum(ids(BUTTON_STYLES)),
+    headlineScale: z.number().min(0.5).max(2),
+    headlineWeight: z.number().min(100).max(900),
+    tracking: z.number().min(-0.12).max(0.3).describe("Headline letter spacing in em; display type looks best tight, -0.06..-0.02"),
+    uppercase: z.boolean(),
+    italicAccent: z.boolean(),
+    accentStyle: z.enum(ids(ACCENTS)).describe(ACCENTS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
+    wordmark: z.enum(ids(WORDMARKS)).describe(WORDMARKS.map((x) => `${x.id}: ${x.hint}`).join("; ")),
+    ambient: z.boolean().describe("Opt-in drifting geometric marks (cross, diamond, ring, dash, dot); off by default"),
+  }).strict(),
+  css: z.string().max(40000).describe("Extra CSS after the generated styles. Variables: --fg --muted --accent --accent-fg --ink --radius --display --body --mono --hs"),
+  html: z
+    .string()
+    .max(16_000_000)
+    .describe(
+      "Replaces generated hero and sections inside .page; keeps background, shade, fonts and tokens but disables inline/section editing. '' returns to generated. Use sections operations for structured long pages; reserve HTML for an explicit custom page",
+    ),
+  hidden: z.array(z.enum(ids(COMPONENTS))).describe("Parts not shown; their copy is kept, so removing one from the list brings it back"),
+  place: z
+    .partialRecord(
+      z.enum(ids(COMPONENTS)),
+      z.object({
+        x: z.number().min(-0.2).max(1.2),
+        y: z.number().min(-0.2).max(1.2),
+        ax: z.number().min(0).max(1),
+        ay: z.number().min(0).max(1),
+        w: z.number().min(0.05).max(1).exactOptional(),
+      }).strict(),
+    )
+    .describe(
+      "Parts pulled out of the layout and pinned (wide screens only; phones stack): x, y in 0..1 of the content box, ax, ay which point of the part sits there (1,0 = its top-right), w its width as a share. {} unpins all",
+    ),
+  title: z.string().max(120),
+  description: z.string().max(300),
+}).strict();
 
 const LANDING_DEVICES = { desktop: [1440, 900], laptop: [1280, 720], mobile: [390, 844] } as const;
 
@@ -879,7 +914,7 @@ server.registerTool(
       sections === undefined ? undefined : Promise.all(sections.map(inlineSectionOperation)),
       variants === undefined ? undefined : Promise.all(variants.map(async (operation): Promise<VariantOperation> => operation.op === "save" ? { ...operation, variant: await inlineVariant(operation.variant) } : operation)),
     ]);
-    const r = await ask<LandingResult>({ type: "set_landing", patch: p, sections: operations, variants: library, reset, preset, randomize, tokensFromPalette: tokens_from_palette }, undefined, why);
+    const r = await ask<LandingResult>(omitUndefined({ type: "set_landing" as const, patch: p, sections: operations, variants: library, reset, preset, randomize, tokensFromPalette: tokens_from_palette }), undefined, why);
     return { content: [{ type: "text", text: landingSummary(r) }] };
   },
 );
@@ -907,7 +942,7 @@ server.registerTool(
     const content: ({ type: "text"; text: string } | { type: "image"; data: string; mimeType: string })[] = [];
     for (const d of devices) {
       const [w, h] = LANDING_DEVICES[d];
-      const png = await screenshot(r.html, w, h, 1, { fullPage: !section && (full_page ?? r.landing.sections.length > 0), section });
+      const png = await screenshot(r.html, w, h, 1, omitUndefined({ fullPage: !section && (full_page ?? r.landing.sections.length > 0), section }));
       content.push({ type: "text", text: `${d} ${w}×${h} viewport${section ? ` · section ${section}` : (full_page ?? r.landing.sections.length > 0) ? " · full page" : ""}` });
       content.push({ type: "image", data: png.toString("base64"), mimeType: "image/png" });
       if (save_to) {
@@ -957,7 +992,7 @@ server.registerTool(
     inputSchema: { target: z.enum(["design", "landing"]), steps: z.number().int().min(1).max(50).optional(), note },
   },
   async ({ target, steps, note: why }) => {
-    const r = await ask<Result>({ type: "undo", target, steps }, 120_000, why);
+    const r = await ask<Result>(omitUndefined({ type: "undo" as const, target, steps }), 120_000, why);
     return { content: [{ type: "text", text: "landing" in r ? landingSummary(r) : summary(r as DesignResult) }] };
   },
 );

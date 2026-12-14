@@ -1,21 +1,31 @@
 {
   "name": "dithered",
-  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
   "type": "module",
+  "repository": "https://github.com/rhighs/dithered",
+  "description": "Browser-based dithered art and landing studio with a CLI and MCP server",
   "bin": {
     "dithered": "scripts/serve.ts"
   },
   "engines": {
-    "bun": ">=1.2"
+    "node": ">=22.12"
   },
-  "packageManager": "bun@1.4.4",
+  "packageManager": "pnpm@10.30.1",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5199",
-    "build": "tsc --noEmit && tsc --noEmit -p mcp && tsc --noEmit -p tsconfig.scripts.json && vite build",
-    "start": "bun run scripts/serve.ts",
-    "mcp": "bun run mcp/server.ts",
-    "test": "bun test",
-    "check": "bun run build && bun test"
+    "build:web": "vite build",
+    "build:node": "tsc -p tsconfig.node.json",
+    "build": "pnpm run build:web && pnpm run build:node",
+    "start": "node scripts/serve.ts",
+    "mcp": "node mcp/server.ts",
+    "lint:comments": "ast-grep scan --config .ast-grep/sgconfig.yml src scripts tests mcp index.html vite.config.ts vitest.config.ts",
+    "lint:biome": "biome check .",
+    "lint:md": "rumdl check .",
+    "typecheck": "tsc --noEmit",
+    "guards": "node scripts/guards.ts",
+    "test": "vitest run",
+    "check": "pnpm run lint:comments && pnpm run lint:biome && pnpm run typecheck && pnpm run build && pnpm run guards && pnpm run test && pnpm run lint:md"
   },
   "dependencies": {
     "@hugeicons/core-free-icons": "^4.4.0",
@@ -26,15 +36,19 @@
     "parse5": "^8.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "ws": "^8.18.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/bun": "^1.4.4",
+    "@biomejs/biome": "2.5.5",
     "@types/css-tree": "^3.2.0",
+    "@types/node": "^22.15.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
+    "@types/ws": "^8.18.1",
     "@vitejs/plugin-react": "^5.0.4",
     "typescript": "^5.9.3",
-    "vite": "^7.1.5"
+    "vite": "^7.1.5",
+    "vitest": "^3.2.4"
   }
 }

@@ -3,33 +3,22 @@ import { BRIDGE_PORT, type Envelope, type Notice, type Reply, type Request, type
 
 export type BridgeStatus = "offline" | "connected" | "busy";
 
-/** One step of agent work, as the activity feed shows it. */
 export type Activity = {
   id: number;
   title: string;
-  /** The agent's own reason, when it gave one. */
-  note?: string;
-  /** What came of it: the changes made, the file written, the error. */
-  detail?: string;
+  note?: string | undefined;
+  detail?: string | undefined;
   state: "running" | "ok" | "error";
-  /** 0..1 for long jobs that report it. */
-  progress?: number;
+  progress?: number | undefined;
   started: number;
-  ms?: number;
+  ms?: number | undefined;
 };
 
-/** What a request handler can tell the feed while it works. */
 export type Job = { progress: (done: number) => void; detail: (text: string) => void };
 
 const RETRY_MS = 2000;
 const KEEP = 40;
 
-/**
- * Keep a connection to a local MCP server, if one is running, and answer its
- * requests with `handle`. No server is the normal case: the socket fails
- * quietly and retries in the background. Every request lands in `log`, newest
- * last, titled by `describe`.
- */
 export function useBridge(
   handle: (request: Request, job: Job) => Promise<Result>,
   describe: (request: Request) => string,
@@ -44,7 +33,6 @@ export function useBridge(
     let retry = 0;
     let closed = false;
     let running = 0;
-    // Server notices get ids of their own, apart from request ids.
     let noticeId = -1;
 
     const push = (entry: Activity): void => setLog((l) => [...l.slice(1 - KEEP), entry]);
@@ -57,7 +45,6 @@ export function useBridge(
         socket?.send(JSON.stringify({ hello: "dither", url: location.origin + location.pathname }));
       };
       socket.onclose = () => {
-        // A socket closed by cleanup must not mark its successor offline.
         if (closed) return;
         setStatus("offline");
         retry = window.setTimeout(connect, RETRY_MS);

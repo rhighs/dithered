@@ -1,18 +1,43 @@
-import { describe, expect, test } from "bun:test";
-import { LANDING_DEFAULTS, applyEdit, patchLanding } from "../src/landing.ts";
+import { describe, expect, test } from "vitest";
 import * as landing from "../src/landing.ts";
+import { applyEdit, LANDING_DEFAULTS, patchLanding } from "../src/landing.ts";
 
-const page = () => patchLanding(LANDING_DEFAULTS, {
-  headline: "Keep the hero",
-  sections: [
-    { id: "workflow", layout: "text", headline: "How it works", body: "A real workflow.", image: "", alt: "", items: [] },
-    { id: "proof", layout: "columns", headline: "Evidence", body: "", image: "", alt: "", items: [{ headline: "Measured", body: "From real runs." }] },
-  ],
-});
+function defined<T>(value: T | null | undefined, label: string): T {
+  if (value === null || value === undefined) throw new Error(`missing: ${label}`);
+  return value;
+}
+
+const page = () =>
+  patchLanding(LANDING_DEFAULTS, {
+    headline: "Keep the hero",
+    sections: [
+      {
+        id: "workflow",
+        layout: "text",
+        headline: "How it works",
+        body: "A real workflow.",
+        image: "",
+        alt: "",
+        items: [],
+      },
+      {
+        id: "proof",
+        layout: "columns",
+        headline: "Evidence",
+        body: "",
+        image: "",
+        alt: "",
+        items: [{ headline: "Measured", body: "From real runs." }],
+      },
+    ],
+  });
 
 describe("landing section edits", () => {
   test("loading an older recipe retains its hero and starts without sections", () => {
-    const restored = patchLanding(LANDING_DEFAULTS, { headline: "An existing page", tokens: { accent: "#f98765" } });
+    const restored = patchLanding(LANDING_DEFAULTS, {
+      headline: "An existing page",
+      tokens: { accent: "#f98765" },
+    });
     expect(restored.headline).toBe("An existing page");
     expect(restored.tokens.accent).toBe("#f98765");
     expect(restored.sections).toEqual([]);
@@ -20,25 +45,39 @@ describe("landing section edits", () => {
 
   test("editing a section preserves its identity, neighbors, hero and shared look", () => {
     const before = page();
-    const after = landing.applySectionOperation(before, { op: "edit", id: "workflow", patch: { headline: "A clearer explanation" } });
-    expect(after.sections[0]!.id).toBe("workflow");
-    expect(after.sections[0]!.headline).toBe("A clearer explanation");
+    const after = landing.applySectionOperation(before, {
+      op: "edit",
+      id: "workflow",
+      patch: { headline: "A clearer explanation" },
+    });
+    const firstAfter = defined(after.sections[0], "first section after edit");
+    const firstBefore = defined(before.sections[0], "first section before edit");
+    expect(firstAfter.id).toBe("workflow");
+    expect(firstAfter.headline).toBe("A clearer explanation");
     expect(after.sections[1]).toEqual(before.sections[1]);
     expect(after.headline).toBe(before.headline);
     expect(after.fonts).toEqual(before.fonts);
     expect(after.tokens).toEqual(before.tokens);
-    expect(before.sections[0]!.headline).toBe("How it works");
+    expect(firstBefore.headline).toBe("How it works");
   });
 
   test("a duplicate has independent content and a fresh identity immediately after its source", () => {
     const before = page();
     const copied = landing.applySectionOperation(before, { op: "duplicate", id: "proof" });
-    const duplicate = copied.sections[2]!;
+    const duplicate = defined(copied.sections[2], "duplicated section");
     expect(copied.sections.map((s) => s.id)).toEqual(["workflow", "proof", duplicate.id]);
     expect(duplicate.id).not.toBe("proof");
-    const edited = landing.applySectionOperation(copied, { op: "edit", id: duplicate.id, patch: { items: [{ headline: "Independent", body: "Only this copy." }] } });
-    expect(edited.sections[1]!.items).toEqual(before.sections[1]!.items);
-    expect(edited.sections[2]!.items[0]!.headline).toBe("Independent");
+    const edited = landing.applySectionOperation(copied, {
+      op: "edit",
+      id: duplicate.id,
+      patch: { items: [{ headline: "Independent", body: "Only this copy." }] },
+    });
+    expect(defined(edited.sections[1], "original section").items).toEqual(
+      defined(before.sections[1], "original section before").items,
+    );
+    expect(
+      defined(defined(edited.sections[2], "edited duplicate").items[0], "first item").headline,
+    ).toBe("Independent");
   });
 
   test("moving uses the final index and removing the last section returns to a hero-only page", () => {
@@ -52,14 +91,25 @@ describe("landing section edits", () => {
 
   test("unknown section IDs fail rather than editing an unintended section", () => {
     const before = page();
-    expect(() => landing.applySectionOperation(before, { op: "edit", id: "missing", patch: { headline: "Wrong" } })).toThrow();
+    expect(() =>
+      landing.applySectionOperation(before, {
+        op: "edit",
+        id: "missing",
+        patch: { headline: "Wrong" },
+      }),
+    ).toThrow();
     expect(before.sections.map((s) => s.headline)).toEqual(["How it works", "Evidence"]);
   });
 
   test("inline section text does not fall through to the hero headline", () => {
     const before = page();
-    const after = applyEdit(before, { dither: "section-text", id: "workflow", key: "headline", value: "Edited on the canvas" });
-    expect(after.sections[0]!.headline).toBe("Edited on the canvas");
+    const after = applyEdit(before, {
+      dither: "section-text",
+      id: "workflow",
+      key: "headline",
+      value: "Edited on the canvas",
+    });
+    expect(defined(after.sections[0], "edited section").headline).toBe("Edited on the canvas");
     expect(after.headline).toBe("Keep the hero");
   });
 });

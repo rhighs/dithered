@@ -1,0 +1,19 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "outDir": "dist-node",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
+    "types": ["node"]
+  },
+  "include": [
+    "src/core/**/*.ts",
+    "src/server/**/*.ts",
+    "src/cli/**/*.ts",
+    "src/mcp/**/*.ts",
+    "mcp/**/*.ts"
+  ],
+  "exclude": ["**/*.test.ts"]
+}

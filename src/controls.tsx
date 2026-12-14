@@ -27,10 +27,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, useId, useState } from "react";
 
-/* Control primitives, restated from the Superlens set canvas-agent uses
-   (`.sec`, `.seg`, `.sw`, `.go`) so this app reads as the same family. */
-
-/* Icons come from Hugeicons, the set canvas-agent uses, behind short local names. */
 const ICONS = {
   shuffle: ShuffleIcon,
   download: Download04Icon,
@@ -64,7 +60,6 @@ export function Ic({ name, size = 14 }: { name: IconName; size?: number }): Reac
   return <HugeiconsIcon icon={ICONS[name]} size={size} strokeWidth={1.5} aria-hidden="true" />;
 }
 
-/** A collapsible pane section with an uppercase caption. */
 export function Section({
   title,
   count,
@@ -72,7 +67,7 @@ export function Section({
   children,
 }: {
   title: string;
-  count?: string;
+  count?: string | undefined;
   defaultOpen?: boolean;
   children: ReactNode;
 }): ReactElement {
@@ -95,7 +90,6 @@ export function Section({
 
 const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-/** A radio group drawn as a segmented track. */
 export function Segmented<T extends string>({
   label,
   options,
@@ -153,7 +147,6 @@ export function Switch({
   );
 }
 
-/** A labelled range with its value in mono; double-click the label to reset. */
 export function Slider({
   label,
   value,
@@ -196,7 +189,6 @@ export function Slider({
   );
 }
 
-/** A labelled native select, painted like the rest. */
 export function Select<T extends string>({
   label,
   value,

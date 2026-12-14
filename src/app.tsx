@@ -854,7 +854,11 @@ export function App(): ReactElement {
           const patch: Partial<Params> = {};
           if (req.fit) patch.fit = req.fit;
           if (req.colorMap) patch.colorMap = req.colorMap;
-          const next = await acceptImage(base64ToBlob(req.data, req.mime), req.name, { mode: m, extract: req.extractPalette, patch });
+          const next = await acceptImage(base64ToBlob(req.data, req.mime), req.name, {
+            mode: m,
+            ...(req.extractPalette !== undefined ? { extract: req.extractPalette } : {}),
+            patch,
+          });
           const r = result(next);
           job.detail([`${req.name} in`, changes(d, next)].filter(Boolean).join(" · "));
           return r;
@@ -1510,7 +1514,9 @@ export function App(): ReactElement {
             mode={mode}
             params={params}
             set={set}
-            onExtract={image ? () => set("palette", paletteFromImage(image.bitmap, params.palette.length)) : undefined}
+            {...(image
+              ? { onExtract: () => set("palette", paletteFromImage(image.bitmap, params.palette.length)) }
+              : {})}
           />
           <InteractionPanel params={params} set={set} />
           <AdvancedPanel params={params} set={set} />
@@ -1575,7 +1581,7 @@ export function App(): ReactElement {
           status={bridge.status}
           log={bridge.log}
           version={imageVersion}
-          html={landingOn ? landingHtml : undefined}
+          {...(landingOn ? { html: landingHtml } : {})}
           onClose={stopWatching}
         />
       ) : null}
