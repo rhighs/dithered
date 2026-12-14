@@ -19,7 +19,7 @@ import {
   normalizeMediaAsset,
   type OperationOutput,
   type StudioState,
-} from "../core/studio-types.ts";
+} from "../core/studio-model.ts";
 import { errnoCode, ServerError } from "./errors.ts";
 
 export type StateChangeSource = "api" | "ui" | "reload";
@@ -55,14 +55,14 @@ export function resolveStateFilePath(override?: string): string {
       : resolve(process.cwd(), explicit.replace(/^~(?=\/)/, homedir()));
   }
 
-  const envPath = process.env.DITHERED_STATE_FILE?.trim();
+  const envPath = process.env["DITHERED_STATE_FILE"]?.trim();
   if (envPath) {
     return isAbsolute(envPath)
       ? envPath
       : resolve(process.cwd(), envPath.replace(/^~(?=\/)/, homedir()));
   }
 
-  const xdgState = process.env.XDG_STATE_HOME?.trim();
+  const xdgState = process.env["XDG_STATE_HOME"]?.trim();
   const base = xdgState && isAbsolute(xdgState) ? xdgState : join(homedir(), ".local", "state");
 
   return join(base, "dithered", "state.json");
@@ -77,20 +77,21 @@ function hydrateDesign(raw: unknown): Design {
     return DEFAULT_DESIGN;
   }
 
-  const rawFormat = isObject(raw.format) ? raw.format : undefined;
-  const formatId = typeof rawFormat?.id === "string" ? rawFormat.id : undefined;
+  const rawFormat = isObject(raw["format"]) ? raw["format"] : undefined;
+  const formatId = typeof rawFormat?.["id"] === "string" ? rawFormat["id"] : undefined;
   const matchedFormat = FORMATS.find((entry) => entry.id === formatId);
   const format = matchedFormat
     ? formatOf(matchedFormat.id, {
-        width: typeof rawFormat?.width === "number" ? rawFormat.width : matchedFormat.width,
-        height: typeof rawFormat?.height === "number" ? rawFormat.height : matchedFormat.height,
+        width: typeof rawFormat?.["width"] === "number" ? rawFormat["width"] : matchedFormat.width,
+        height:
+          typeof rawFormat?.["height"] === "number" ? rawFormat["height"] : matchedFormat.height,
       })
     : DEFAULT_DESIGN.format;
 
   return {
-    mode: raw.mode === "background" ? "background" : "avatar",
-    avatar: sanitize(isObject(raw.avatar) ? raw.avatar : {}, DEFAULTS),
-    background: sanitize(isObject(raw.background) ? raw.background : {}, BACKGROUND_DEFAULTS),
+    mode: raw["mode"] === "background" ? "background" : "avatar",
+    avatar: sanitize(isObject(raw["avatar"]) ? raw["avatar"] : {}, DEFAULTS),
+    background: sanitize(isObject(raw["background"]) ? raw["background"] : {}, BACKGROUND_DEFAULTS),
     format,
   };
 }
@@ -100,14 +101,14 @@ function hydrateMediaAsset(raw: unknown): MediaAsset | null {
     return null;
   }
 
-  const name = typeof raw.name === "string" ? raw.name : "image";
+  const name = typeof raw["name"] === "string" ? raw["name"] : "image";
 
-  if (typeof raw.dataUrl === "string") {
-    return normalizeMediaAsset({ dataUrl: raw.dataUrl, name });
+  if (typeof raw["dataUrl"] === "string") {
+    return normalizeMediaAsset({ dataUrl: raw["dataUrl"], name });
   }
 
-  if (typeof raw.data === "string" && typeof raw.mime === "string") {
-    return normalizeMediaAsset({ data: raw.data, mime: raw.mime, name });
+  if (typeof raw["data"] === "string" && typeof raw["mime"] === "string") {
+    return normalizeMediaAsset({ data: raw["data"], mime: raw["mime"], name });
   }
 
   return null;
@@ -122,30 +123,30 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
     );
   }
 
-  const design = hydrateDesign(raw.design);
-  const landing = isObject(raw.landing)
-    ? patchLanding(LANDING_DEFAULTS, raw.landing as Partial<Landing>)
+  const design = hydrateDesign(raw["design"]);
+  const landing = isObject(raw["landing"])
+    ? patchLanding(LANDING_DEFAULTS, raw["landing"] as Partial<Landing>)
     : LANDING_DEFAULTS;
-  const rawMedia = isObject(raw.media) ? raw.media : {};
+  const rawMedia = isObject(raw["media"]) ? raw["media"] : {};
   const media = {
-    image: hydrateMediaAsset(rawMedia.image),
-    logo: hydrateMediaAsset(rawMedia.logo),
+    image: hydrateMediaAsset(rawMedia["image"]),
+    logo: hydrateMediaAsset(rawMedia["logo"]),
   };
 
-  const rawHistory = isObject(raw.history) ? raw.history : {};
-  const designHistory = Array.isArray(rawHistory.design)
-    ? rawHistory.design.slice(-MAX_HISTORY).map(hydrateDesign)
+  const rawHistory = isObject(raw["history"]) ? raw["history"] : {};
+  const designHistory = Array.isArray(rawHistory["design"])
+    ? rawHistory["design"].slice(-MAX_HISTORY).map(hydrateDesign)
     : [];
-  const landingHistory = Array.isArray(rawHistory.landing)
-    ? rawHistory.landing
+  const landingHistory = Array.isArray(rawHistory["landing"])
+    ? rawHistory["landing"]
         .slice(-MAX_HISTORY)
         .filter(isObject)
         .map((entry) => patchLanding(LANDING_DEFAULTS, entry as Partial<Landing>))
     : [];
 
   const revision =
-    typeof raw.revision === "number" && Number.isInteger(raw.revision) && raw.revision >= 0
-      ? raw.revision
+    typeof raw["revision"] === "number" && Number.isInteger(raw["revision"]) && raw["revision"] >= 0
+      ? raw["revision"]
       : 0;
 
   return {

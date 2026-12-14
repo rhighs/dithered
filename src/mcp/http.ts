@@ -5,7 +5,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import type { DitheredBackend } from "../server/backend.ts";
 import { errorMessage } from "../server/errors.ts";
-import type { McpRequestHandler } from "../server/http-server.ts";
+import type { McpRequestHandler } from "../server/http.ts";
 import { type CreateMcpServerOptions, createMcpServer } from "./tools.ts";
 
 type ActiveSession = {
@@ -64,17 +64,40 @@ async function readMcpBody(req: IncomingMessage): Promise<unknown> {
   return JSON.parse(raw);
 }
 
+function isJsonContentType(req: IncomingMessage): boolean {
+  const header = req.headers["content-type"];
+  if (typeof header !== "string") {
+    return false;
+  }
+
+  return (header.split(";", 1)[0] ?? "").trim().toLowerCase() === "application/json";
+}
+
 export function createMcpHttpHandler(
   backend: DitheredBackend,
   options: CreateMcpServerOptions = {},
 ): McpRequestHandler {
   const sessions = new Map<string, ActiveSession>();
+  const serverOptions: CreateMcpServerOptions = {
+    ...options,
+    confineSavesToOutDir: options.confineSavesToOutDir ?? true,
+  };
 
   const handleRequest = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const method = req.method ?? "GET";
     const sessionId = readSessionId(req);
 
     if (method === "POST") {
+      if (!isJsonContentType(req)) {
+        sendJsonRpcError(
+          res,
+          415,
+          -32000,
+          'Unsupported Media Type: Content-Type must be "application/json".',
+        );
+        return;
+      }
+
       let body: unknown;
 
       try {
@@ -100,7 +123,7 @@ export function createMcpHttpHandler(
         return;
       }
 
-      const server = createMcpServer(backend, options);
+      const server = createMcpServer(backend, serverOptions);
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: (id) => {

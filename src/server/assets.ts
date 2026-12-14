@@ -13,10 +13,15 @@ import {
   type VariantOperation,
 } from "../core/landing/index.ts";
 import { type FetchImageOptions, fetchImageSource } from "../core/media.ts";
-import type { SetLandingInput } from "../core/studio-types.ts";
+import { ValidationError } from "../core/safety.ts";
+import type { SetLandingInput } from "../core/studio-model.ts";
+import { isPlainRecord, validateSetLandingInput } from "../core/studio-validation.ts";
+import { withNodeSsrfGuard } from "./net-fetch.ts";
 
 export const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
+
 export const MAX_LOGO_BYTES = 20 * 1024 * 1024;
+
 export const MAX_LANDING_ASSET_BYTES = Math.round(2.5 * 1024 * 1024);
 
 export type LoadedAsset = {
@@ -47,7 +52,7 @@ export async function loadImageAsset(
   options: FetchImageOptions = {},
 ): Promise<LoadedAsset> {
   if (/^https?:/i.test(source)) {
-    const { blob, name } = await fetchImageSource(source, maxBytes, options);
+    const { blob, name } = await fetchImageSource(source, maxBytes, withNodeSsrfGuard(options));
     const data = Buffer.from(await blob.arrayBuffer()).toString("base64");
     return { data, mime: blob.type, name };
   }
@@ -141,9 +146,15 @@ async function inlineElementChange(change: ElementChange): Promise<ElementChange
   if (change.kind === "attributes") {
     const entries = await Promise.all(
       Object.entries(change.values).map(async ([key, value]) => {
-        if (value === null) return [key, value] as const;
-        if (key.toLowerCase() === "src") return [key, await inlineAsset(value)] as const;
-        if (key.toLowerCase() === "style") return [key, await inlineStyle(value)] as const;
+        if (value === null) {
+          return [key, value] as const;
+        }
+        if (key.toLowerCase() === "src") {
+          return [key, await inlineAsset(value)] as const;
+        }
+        if (key.toLowerCase() === "style") {
+          return [key, await inlineStyle(value)] as const;
+        }
         return [key, value] as const;
       }),
     );
@@ -154,7 +165,9 @@ async function inlineElementChange(change: ElementChange): Promise<ElementChange
   if (change.kind === "style") {
     const entries = await Promise.all(
       Object.entries(change.values).map(async ([key, value]) => {
-        if (value === null) return [key, value] as const;
+        if (value === null) {
+          return [key, value] as const;
+        }
         const mapped = await mapCssAssets(`:scope{${key}:${value}}`, inlineAsset);
         let result = value;
 
@@ -210,6 +223,18 @@ async function inlineSectionOperation(operation: SectionOperation): Promise<Sect
 }
 
 async function inlineLandingPatch(patch: LandingPatch): Promise<LandingPatch> {
+  if (patch.sections !== undefined && !Array.isArray(patch.sections)) {
+    throw new ValidationError("patch.sections must be an array.");
+  }
+
+  if (patch.regions !== undefined && !isPlainRecord(patch.regions)) {
+    throw new ValidationError("patch.regions must be an object.");
+  }
+
+  if (patch.sectionVariants !== undefined && !Array.isArray(patch.sectionVariants)) {
+    throw new ValidationError("patch.sectionVariants must be an array.");
+  }
+
   const [sections, regions, sectionVariants] = await Promise.all([
     patch.sections === undefined ? undefined : Promise.all(patch.sections.map(inlineSection)),
     patch.regions === undefined
@@ -234,6 +259,10 @@ async function inlineLandingPatch(patch: LandingPatch): Promise<LandingPatch> {
 
 async function inlineVariantOperation(operation: VariantOperation): Promise<VariantOperation> {
   if (operation.op === "save") {
+    if (!isPlainRecord(operation.variant)) {
+      throw new ValidationError("Variant save operation requires a variant object.");
+    }
+
     return { ...operation, variant: await inlineVariant(operation.variant) };
   }
 
@@ -241,6 +270,8 @@ async function inlineVariantOperation(operation: VariantOperation): Promise<Vari
 }
 
 export async function inlineLandingUpdateInput(input: SetLandingInput): Promise<SetLandingInput> {
+  validateSetLandingInput(input);
+
   const [patch, sections, variants] = await Promise.all([
     input.patch === undefined ? undefined : inlineLandingPatch(input.patch),
     input.sections === undefined

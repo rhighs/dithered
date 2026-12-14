@@ -7,8 +7,11 @@ import { resolveServerUrl } from "../server/backend.ts";
 import { resolveStateFilePath } from "../server/state-store.ts";
 
 export const EXIT_OK = 0;
+
 export const EXIT_ERROR = 1;
+
 export const EXIT_USAGE = 2;
+
 export const EXIT_SERVER = 3;
 
 export type CliFlags = Readonly<Record<string, string | boolean | undefined>>;
@@ -56,16 +59,18 @@ export function setStdinReaderForTests(reader: (() => string) | null): void {
 
 export function resolveCliConfig(flags: CliFlags, isTTY: boolean): CliConfig {
   const flagUrl =
-    typeof flags.url === "string" && flags.url.trim().length > 0 ? flags.url : undefined;
+    typeof flags["url"] === "string" && flags["url"].trim().length > 0 ? flags["url"] : undefined;
   const flagState =
-    typeof flags.state === "string" && flags.state.trim().length > 0 ? flags.state : undefined;
+    typeof flags["state"] === "string" && flags["state"].trim().length > 0
+      ? flags["state"]
+      : undefined;
 
   return {
     url: resolveServerUrl(flagUrl),
     stateFile: resolveStateFilePath(flagState),
     explicitUrl: flagUrl !== undefined,
     explicitState: flagState !== undefined,
-    json: flags.json === true || !isTTY,
+    json: flags["json"] === true || !isTTY,
     isTTY,
   };
 }
@@ -81,7 +86,9 @@ export function parseIntFlag(
   bounds?: { min?: number; max?: number },
 ): number | undefined {
   const raw = stringFlag(flags, key);
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
 
   const value = Number(raw.trim());
   if (!Number.isInteger(value)) {
@@ -117,7 +124,9 @@ export function parseNumberFlag(
   bounds?: { min?: number; max?: number; positive?: boolean },
 ): number | undefined {
   const raw = stringFlag(flags, key);
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
 
   const value = Number(raw.trim());
   if (!Number.isFinite(value)) {
@@ -153,7 +162,9 @@ export function parseEnumFlag<T extends string>(
   allowed: readonly T[],
 ): T | undefined {
   const raw = stringFlag(flags, key);
-  if (raw === undefined) return undefined;
+  if (raw === undefined) {
+    return undefined;
+  }
 
   const normalized = raw.trim();
   const match = allowed.find((entry) => entry === normalized);
@@ -232,5 +243,7 @@ export function openInBrowser(url: string): void {
         ? ["cmd", ["/c", "start", "", url]]
         : ["xdg-open", [url]];
 
-  spawn(command, args, { stdio: "ignore", detached: true }).unref();
+  const child = spawn(command, args, { stdio: "ignore", detached: true });
+  child.once("error", () => undefined);
+  child.unref();
 }

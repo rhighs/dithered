@@ -17,8 +17,11 @@ import {
 } from "./config.ts";
 
 const MODES = ["avatar", "background"] as const;
+
 const VIDEO_FORMATS = ["mp4", "webm"] as const;
+
 const DEVICES = Object.keys(LANDING_DEVICES) as readonly LandingDevice[];
+
 const PLACEMENT_IDS = PLACEMENTS.map((entry) => entry.id) as readonly Placement[];
 
 function requireOutFlag(flags: CliFlags, usage: string): string {
@@ -117,7 +120,7 @@ export async function handleRenderCommand(
       "dithered render landing [--device desktop|laptop|mobile] [--width N] [--height N] [--scale N] [--section <id>] [--full-page|--viewport] --out <file.png>",
     );
 
-    if (flags["full-page"] === true && flags.viewport === true) {
+    if (flags["full-page"] === true && flags["viewport"] === true) {
       throw new CliError(
         EXIT_USAGE,
         "conflicting-flags",
@@ -131,7 +134,7 @@ export async function handleRenderCommand(
     const scale = parseNumberFlag(flags, "scale", { positive: true, max: 4 });
     const section = stringFlag(flags, "section");
     const fullPage =
-      flags["full-page"] === true ? true : flags.viewport === true ? false : undefined;
+      flags["full-page"] === true ? true : flags["viewport"] === true ? false : undefined;
 
     const images = await backend.renderLanding({
       ...(device !== undefined ? { device } : {}),
@@ -180,7 +183,7 @@ export async function handleExportCommand(
   if (sub === "html") {
     const mode = parseEnumFlag<Mode>(flags, "mode", MODES);
     const placement = parseEnumFlag<Placement>(flags, "placement", PLACEMENT_IDS);
-    const page = flags.page === true ? true : undefined;
+    const page = flags["page"] === true ? true : undefined;
     const width = parseIntFlag(flags, "width", { min: 8, max: 4096 });
     const height = parseIntFlag(flags, "height", { min: 8, max: 4096 });
     const out = stringFlag(flags, "out");

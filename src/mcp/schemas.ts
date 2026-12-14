@@ -1,6 +1,7 @@
+import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { dirname, isAbsolute, resolve, sep } from "node:path";
 import { z } from "zod";
 import {
   CELL_STYLES,
@@ -155,16 +156,59 @@ export const sizeSchema = {
 export function defaultOutDir(override?: string): string {
   return (
     override ??
-    process.env.DITHERED_OUT_DIR ??
-    process.env.DITHER_OUT_DIR ??
+    process.env["DITHERED_OUT_DIR"] ??
+    process.env["DITHER_OUT_DIR"] ??
     resolve(homedir(), "Downloads")
   );
 }
 
-export function resolveOutPath(path: string | undefined, fallback: string, outDir: string): string {
+export function resolveOutPath(
+  path: string | undefined,
+  fallback: string,
+  outDir: string,
+  options: { confineToOutDir?: boolean } = {},
+): string {
   const raw = path ?? fallback;
+  if (raw.includes("\0")) {
+    throw new Error("Output path cannot contain null bytes.");
+  }
+
+  const root = resolve(outDir.replace(/^~(?=\/)/, homedir()));
   const expanded = raw.replace(/^~(?=\/)/, homedir());
-  return isAbsolute(expanded) ? expanded : resolve(outDir, expanded);
+  const target = isAbsolute(expanded) ? resolve(expanded) : resolve(root, expanded);
+
+  if (options.confineToOutDir) {
+    if (!target.startsWith(root + sep)) {
+      throw new Error(`Output path must stay inside ${root}.`);
+    }
+
+    if (existsSync(root)) {
+      const realRoot = realpathSync(root);
+      let cursor = dirname(target);
+
+      while (!existsSync(cursor)) {
+        const parent = dirname(cursor);
+        if (parent === cursor) {
+          break;
+        }
+
+        cursor = parent;
+      }
+
+      if (existsSync(cursor)) {
+        const realCursor = realpathSync(cursor);
+        if (realCursor !== realRoot && !realCursor.startsWith(realRoot + sep)) {
+          throw new Error(`Output path must stay inside ${root}.`);
+        }
+      }
+
+      if (existsSync(target) && lstatSync(target).isSymbolicLink()) {
+        throw new Error(`Output path cannot overwrite a symbolic link inside ${root}.`);
+      }
+    }
+  }
+
+  return target;
 }
 
 export async function saveBase64File(path: string, file: FileResult): Promise<void> {

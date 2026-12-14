@@ -22,7 +22,9 @@ export function registerLandingTools(
   server: McpServer,
   backend: DitheredBackend,
   outDir: string,
+  options: { confineToOutDir?: boolean } = {},
 ): void {
+  const pathOptions = { confineToOutDir: options.confineToOutDir === true };
   server.registerTool(
     "get_landing",
     {
@@ -172,6 +174,7 @@ export function registerLandingTools(
             `${save_to.replace(/\.png$/i, "")}${image.section ? `-${image.section}` : ""}-${label}.png`,
             "",
             outDir,
+            pathOptions,
           );
           await mkdir(dirname(target), { recursive: true });
           await writeFile(target, Buffer.from(image.data, "base64"));
@@ -205,6 +208,7 @@ export function registerLandingTools(
         save_to.endsWith(".html") ? save_to : `${save_to}.html`,
         "",
         outDir,
+        pathOptions,
       );
       await mkdir(dirname(target), { recursive: true });
       await writeFile(target, result.html);

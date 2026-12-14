@@ -50,20 +50,22 @@ function buildSetLandingInput(flags: CliFlags): SetLandingInput & { note?: strin
   if (filePath !== undefined) {
     const raw = readJsonObjectInput(filePath);
     const hasUpdateKey = Object.keys(raw).some((key) => LANDING_UPDATE_KEYS.has(key));
-    const sectionOps = isSectionOperationArray(raw.sections) ? raw.sections : undefined;
+    const sectionOps = isSectionOperationArray(raw["sections"]) ? raw["sections"] : undefined;
 
     if (hasUpdateKey || sectionOps !== undefined) {
       const tokensFromPalette =
-        raw.tokensFromPalette === true || raw.tokens_from_palette === true ? true : undefined;
+        raw["tokensFromPalette"] === true || raw["tokens_from_palette"] === true ? true : undefined;
       base = {
-        ...(raw.patch !== undefined ? { patch: raw.patch as LandingPatch } : {}),
+        ...(raw["patch"] !== undefined ? { patch: raw["patch"] as LandingPatch } : {}),
         ...(sectionOps !== undefined ? { sections: sectionOps } : {}),
-        ...(Array.isArray(raw.variants) ? { variants: raw.variants as VariantOperation[] } : {}),
-        ...(raw.reset === true ? { reset: true } : {}),
-        ...(typeof raw.preset === "string" ? { preset: raw.preset } : {}),
-        ...(typeof raw.randomize === "number" ? { randomize: raw.randomize } : {}),
+        ...(Array.isArray(raw["variants"])
+          ? { variants: raw["variants"] as VariantOperation[] }
+          : {}),
+        ...(raw["reset"] === true ? { reset: true } : {}),
+        ...(typeof raw["preset"] === "string" ? { preset: raw["preset"] } : {}),
+        ...(typeof raw["randomize"] === "number" ? { randomize: raw["randomize"] } : {}),
         ...(tokensFromPalette ? { tokensFromPalette: true } : {}),
-        ...(typeof raw.note === "string" ? { note: raw.note } : {}),
+        ...(typeof raw["note"] === "string" ? { note: raw["note"] } : {}),
       };
     } else {
       base = { patch: raw as LandingPatch };
@@ -71,7 +73,7 @@ function buildSetLandingInput(flags: CliFlags): SetLandingInput & { note?: strin
   }
 
   const preset = stringFlag(flags, "preset");
-  const reset = flags.reset === true ? true : undefined;
+  const reset = flags["reset"] === true ? true : undefined;
   const randomize = parseIntFlag(flags, "randomize", { min: 0 });
   const tokensFromPalette = flags["tokens-from-palette"] === true ? true : undefined;
   const note = stringFlag(flags, "note");

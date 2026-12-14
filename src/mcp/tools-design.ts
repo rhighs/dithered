@@ -25,7 +25,9 @@ export function registerDesignTools(
   server: McpServer,
   backend: DitheredBackend,
   outDir: string,
+  options: { confineToOutDir?: boolean } = {},
 ): void {
+  const pathOptions = { confineToOutDir: options.confineToOutDir === true };
   server.registerTool(
     "describe_options",
     {
@@ -221,8 +223,8 @@ export function registerDesignTools(
       let savedFile: Awaited<ReturnType<DitheredBackend["renderImage"]>> | undefined;
 
       if (save_to) {
+        const target = resolveOutPath(save_to, "", outDir, pathOptions);
         savedFile = await backend.renderImage(omitUndefined({ mode, width, height }));
-        const target = resolveOutPath(save_to, "", outDir);
         await saveBase64File(target, savedFile);
         backend.notify(`Saved ${savedFile.width}x${savedFile.height} PNG to ${target}`);
         content.push({
@@ -289,10 +291,10 @@ export function registerDesignTools(
       },
     },
     async ({ mode, width, height, save_to, format, seconds, fps, cycles }) => {
+      const target = resolveOutPath(save_to, `dither-${Date.now()}.${format}`, outDir, pathOptions);
       const file = await backend.renderVideo(
         omitUndefined({ mode, width, height, format, seconds, fps, cycles }),
       );
-      const target = resolveOutPath(save_to, `dither-${Date.now()}.${format}`, outDir);
       await saveBase64File(target, file);
       backend.notify(
         `Saved ${format.toUpperCase()} (${(file.bytes / 1024 / 1024).toFixed(1)} MB) to ${target}`,
@@ -335,7 +337,7 @@ export function registerDesignTools(
       const result = await backend.exportHtml(omitUndefined({ mode, placement, page }));
 
       if (save_to) {
-        const target = resolveOutPath(save_to, "", outDir);
+        const target = resolveOutPath(save_to, "", outDir, pathOptions);
         await mkdir(dirname(target), { recursive: true });
         await writeFile(target, result.html);
         backend.notify(`Saved ${result.placement} embed to ${target}`);

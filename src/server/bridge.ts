@@ -11,7 +11,7 @@ import type {
   StateSyncMessage,
   TabToServerMessage,
 } from "../core/protocol.ts";
-import type { StudioState } from "../core/studio-types.ts";
+import type { StudioState } from "../core/studio-model.ts";
 import { ServerError } from "./errors.ts";
 
 export type BridgeCallbacks = {
@@ -28,6 +28,7 @@ type PendingRequest = {
 };
 
 const MAX_WS_PAYLOAD = 512 * 1024 * 1024;
+
 const WS_OPEN = 1;
 
 function stateSyncPayload(state: StudioState, note?: string): StateSyncMessage {
@@ -79,12 +80,22 @@ export class StudioBridge {
   constructor(callbacks: BridgeCallbacks) {
     this.callbacks = callbacks;
 
+    this.wss.on("error", (error) => {
+      console.error("[dithered-bridge] websocket server error", error);
+    });
+
     this.wss.on("connection", (ws) => {
       this.tabs.push(ws);
 
+      ws.on("error", () => {
+        ws.terminate();
+      });
+
       ws.on("message", (raw) => {
         const message = parseTabMessage(String(raw));
-        if (!message) return;
+        if (!message) {
+          return;
+        }
 
         if ("hello" in message) {
           this.sendJson(ws, stateSyncPayload(this.callbacks.getState()));
@@ -101,7 +112,10 @@ export class StudioBridge {
 
         if ("id" in message) {
           const entry = this.pending.get(message.id);
-          if (!entry) return;
+          if (!entry) {
+            return;
+          }
+
           clearTimeout(entry.timer);
           this.pending.delete(message.id);
           entry.resolve(message);
@@ -117,11 +131,12 @@ export class StudioBridge {
         const fallback = this.currentTab();
 
         for (const [id, entry] of this.pending) {
-          if (entry.ws !== ws) continue;
+          if (entry.ws !== ws) {
+            continue;
+          }
 
-          if (fallback && fallback.readyState === WS_OPEN) {
+          if (fallback && this.sendRaw(fallback, entry.envelope)) {
             entry.ws = fallback;
-            fallback.send(entry.envelope);
           } else {
             clearTimeout(entry.timer);
             this.pending.delete(id);
@@ -137,20 +152,44 @@ export class StudioBridge {
   }
 
   private currentTab(): WebSocket | null {
-    return this.tabs.at(-1) ?? null;
+    for (let index = this.tabs.length - 1; index >= 0; index -= 1) {
+      const candidate = this.tabs[index];
+      if (candidate && candidate.readyState === WS_OPEN) {
+        return candidate;
+      }
+    }
+
+    return null;
+  }
+
+  private sendRaw(ws: WebSocket, payload: string): boolean {
+    if (ws.readyState !== WS_OPEN) {
+      return false;
+    }
+
+    try {
+      ws.send(payload, (error) => {
+        if (error) {
+          ws.terminate();
+        }
+      });
+      return true;
+    } catch {
+      ws.terminate();
+      return false;
+    }
   }
 
   private sendJson(ws: WebSocket, payload: unknown): void {
-    if (ws.readyState !== WS_OPEN) return;
-    ws.send(JSON.stringify(payload));
+    this.sendRaw(ws, JSON.stringify(payload));
   }
 
   tabCount(): number {
-    return this.tabs.length;
+    return this.tabs.filter((tab) => tab.readyState === WS_OPEN).length;
   }
 
   hasTabs(): boolean {
-    return this.tabs.length > 0;
+    return this.currentTab() !== null;
   }
 
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
@@ -163,8 +202,11 @@ export class StudioBridge {
     const payload = JSON.stringify(stateSyncPayload(state, options.note));
 
     for (const tab of this.tabs) {
-      if (tab === options.exclude || tab.readyState !== WS_OPEN) continue;
-      tab.send(payload);
+      if (tab === options.exclude) {
+        continue;
+      }
+
+      this.sendRaw(tab, payload);
     }
   }
 
@@ -172,8 +214,7 @@ export class StudioBridge {
     const payload = JSON.stringify({ notice, level } satisfies Notice);
 
     for (const tab of this.tabs) {
-      if (tab.readyState !== WS_OPEN) continue;
-      tab.send(payload);
+      this.sendRaw(tab, payload);
     }
   }
 
@@ -183,7 +224,7 @@ export class StudioBridge {
   ): Promise<T> {
     const tab = this.currentTab();
 
-    if (!tab || tab.readyState !== WS_OPEN) {
+    if (!tab) {
       const url = this.callbacks.baseUrl?.() ?? "http://127.0.0.1:5199";
       throw new ServerError(
         409,
@@ -212,7 +253,16 @@ export class StudioBridge {
       };
       const envelope = JSON.stringify(envelopeObj);
       this.pending.set(id, { resolve: resolveReply, timer, ws: tab, envelope });
-      tab.send(envelope);
+
+      if (!this.sendRaw(tab, envelope)) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        resolveReply({
+          id,
+          ok: false,
+          error: "The browser tab closed before receiving the request. Reopen it and retry.",
+        });
+      }
     });
 
     if (!reply.ok) {

@@ -23,9 +23,13 @@ import {
 } from "./config.ts";
 
 const MODES = ["avatar", "background"] as const;
+
 const FORMAT_IDS = FORMATS.map((entry) => entry.id) as readonly FormatId[];
+
 const FIT_IDS = FITS.map((entry) => entry.id);
+
 const COLOR_MAP_IDS = COLOR_MAPS.map((entry) => entry.id);
+
 const DESIGN_ENVELOPE_KEYS = new Set(["mode", "params", "reset", "preset", "format", "note"]);
 
 function formatDesignPlain(result: DesignResult): string {
@@ -52,7 +56,7 @@ function buildSetDesignInput(flags: CliFlags): SetDesignInput & { note?: string 
 
   const mode = parseEnumFlag<Mode>(flags, "mode", MODES);
   const preset = stringFlag(flags, "preset");
-  const reset = flags.reset === true ? true : undefined;
+  const reset = flags["reset"] === true ? true : undefined;
   const note = stringFlag(flags, "note");
   const rawParams = stringFlag(flags, "params");
   const flagParams =

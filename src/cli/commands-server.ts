@@ -1,4 +1,5 @@
 import { type DitheredBackend, probeServerHealth } from "../server/backend.ts";
+import { cleanupCaptureResources } from "../server/capture-process.ts";
 import { errnoCode, errorMessage } from "../server/errors.ts";
 import {
   DEFAULT_HOST,
@@ -6,7 +7,7 @@ import {
   isLoopbackHost,
   readPackageVersion,
   startDitheredServer,
-} from "../server/http-server.ts";
+} from "../server/http.ts";
 import { StudioStateStore } from "../server/state-store.ts";
 import {
   type CliConfig,
@@ -89,11 +90,11 @@ export async function runServeCommand(
     waitForShutdown?: () => Promise<void>;
   },
 ): Promise<void> {
-  const envPort = process.env.DITHERED_PORT ?? process.env.DITHER_PORT;
+  const envPort = process.env["DITHERED_PORT"] ?? process.env["DITHER_PORT"];
   const parsedEnvPort = envPort !== undefined ? Number(envPort) : DEFAULT_PORT;
 
   if (
-    flags.port === undefined &&
+    flags["port"] === undefined &&
     (!Number.isInteger(parsedEnvPort) || parsedEnvPort < 0 || parsedEnvPort > 65535)
   ) {
     throw new CliError(EXIT_USAGE, "invalid-port", `Invalid port in environment: "${envPort}".`);
@@ -102,8 +103,8 @@ export async function runServeCommand(
   const port = parseIntFlag(flags, "port", { min: 0, max: 65535 }) ?? parsedEnvPort;
   const host =
     stringFlag(flags, "host") ??
-    process.env.DITHERED_HOST ??
-    process.env.DITHER_HOST ??
+    process.env["DITHERED_HOST"] ??
+    process.env["DITHER_HOST"] ??
     DEFAULT_HOST;
 
   if (host.trim().length === 0) {
@@ -177,6 +178,7 @@ export async function runServeCommand(
       });
     }
   } finally {
+    cleanupCaptureResources();
     await running.close();
   }
 }

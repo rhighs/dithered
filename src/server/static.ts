@@ -50,14 +50,36 @@ function streamFile(
   const assetsDir = resolve(distDir, "assets") + sep;
   const cache = filePath.startsWith(assetsDir) ? "public, max-age=31536000, immutable" : "no-cache";
 
-  res.writeHead(200, { "content-type": type, "cache-control": cache });
-
   if (headOnly) {
+    res.writeHead(200, { "content-type": type, "cache-control": cache });
     res.end();
     return;
   }
 
-  createReadStream(filePath).pipe(res);
+  const stream = createReadStream(filePath);
+
+  stream.once("open", () => {
+    if (!res.headersSent) {
+      res.writeHead(200, { "content-type": type, "cache-control": cache });
+    }
+
+    stream.pipe(res);
+  });
+
+  stream.once("error", () => {
+    if (!res.headersSent) {
+      res.writeHead(404, { "content-type": "text/plain; charset=utf-8" });
+      res.end("Not found");
+    } else if (!res.writableEnded) {
+      res.destroy();
+    }
+  });
+
+  res.once("close", () => {
+    if (!stream.destroyed) {
+      stream.destroy();
+    }
+  });
 }
 
 export function serveStaticAsset(

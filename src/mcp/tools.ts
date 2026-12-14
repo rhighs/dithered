@@ -38,6 +38,7 @@ export const MCP_INSTRUCTIONS = [
 export type CreateMcpServerOptions = {
   outDir?: string;
   version?: string;
+  confineSavesToOutDir?: boolean;
 };
 
 export function createMcpServer(
@@ -50,8 +51,9 @@ export function createMcpServer(
   );
 
   const outDir = defaultOutDir(options.outDir);
-  registerDesignTools(server, backend, outDir);
-  registerLandingTools(server, backend, outDir);
+  const confineToOutDir = options.confineSavesToOutDir === true;
+  registerDesignTools(server, backend, outDir, { confineToOutDir });
+  registerLandingTools(server, backend, outDir, { confineToOutDir });
 
   return server;
 }

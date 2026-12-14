@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { runStdioMcp } from "../mcp/stdio.ts";
 import type { McpToolName } from "../mcp/tools.ts";
-import { readPackageVersion } from "../server/http-server.ts";
+import { readPackageVersion } from "../server/http.ts";
 import { type CliBackendOverrides, mapErrorToCliError, resolveCliBackend } from "./client.ts";
 import { handleDesignCommand, handleMediaCommand } from "./commands-design.ts";
 import { handleLandingCommand } from "./commands-landing.ts";
@@ -143,7 +143,7 @@ export async function runCli(
   const config = resolveCliConfig(flags, isTTY);
   const [command, sub, ...rest] = parsed.positionals;
 
-  if (flags.version === true) {
+  if (flags["version"] === true) {
     const version = readPackageVersion();
     return {
       exitCode: EXIT_OK,
@@ -152,7 +152,7 @@ export async function runCli(
     };
   }
 
-  if (!command || command === "help" || flags.help === true) {
+  if (!command || command === "help" || flags["help"] === true) {
     return { exitCode: EXIT_OK, stdout: `${CLI_HELP}\n`, stderr: "" };
   }
 
@@ -175,6 +175,8 @@ export async function runCli(
       await runStdioMcp({
         baseUrl: config.url,
         stateFile: config.stateFile,
+        explicitUrl: config.explicitUrl,
+        explicitState: config.explicitState,
         ...(options.backend !== undefined ? { backend: options.backend } : {}),
       });
       return { exitCode: EXIT_OK, stdout: "", stderr: "" };
@@ -223,7 +225,9 @@ export async function runCli(
 }
 
 export function isCliEntryPoint(argv1: string | undefined, modulePath: string): boolean {
-  if (!argv1 || argv1.trim().length === 0) return false;
+  if (!argv1 || argv1.trim().length === 0) {
+    return false;
+  }
 
   const resolveReal = (target: string): string => {
     try {
@@ -243,7 +247,9 @@ export function isCliEntryPoint(argv1: string | undefined, modulePath: string): 
 }
 
 function writeStream(stream: NodeJS.WriteStream, text: string): Promise<void> {
-  if (text.length === 0) return Promise.resolve();
+  if (text.length === 0) {
+    return Promise.resolve();
+  }
 
   return new Promise<void>((resolveWrite) => {
     const onError = (): void => {
@@ -281,7 +287,7 @@ async function runDirectServe(argv: readonly string[]): Promise<number> {
   const flags = parsed.values as CliFlags;
   const config = resolveCliConfig(flags, isTTY);
 
-  if (flags.help === true) {
+  if (flags["help"] === true) {
     await writeStream(process.stdout, `${CLI_HELP}\n`);
     return EXIT_OK;
   }

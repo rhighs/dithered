@@ -7,6 +7,7 @@ export type ScreenshotOptions = {
 };
 
 const MAX_EDGE_PIXELS = 32_768;
+
 const MAX_TOTAL_PIXELS = 40_000_000;
 
 function assertCaptureBounds(cssWidth: number, cssHeight: number, scale: number): void {
@@ -71,9 +72,9 @@ export async function screenshot(
       returnByValue: true,
     });
 
-    if (ready.exceptionDetails) {
+    if (ready["exceptionDetails"]) {
       throw new Error(
-        `Chrome could not prepare the screenshot: ${String(cdpRecord(ready.exceptionDetails).text)}`,
+        `Chrome could not prepare the screenshot: ${String(cdpRecord(ready["exceptionDetails"])["text"])}`,
       );
     }
 
@@ -90,11 +91,11 @@ export async function screenshot(
         returnByValue: true,
       });
 
-      if (section.exceptionDetails) {
+      if (section["exceptionDetails"]) {
         throw new Error(`Chrome could not measure section ${JSON.stringify(options.section)}.`);
       }
 
-      const value = cdpRecord(section.result).value;
+      const value = cdpRecord(section["result"])["value"];
       if (!value) {
         throw new Error(
           `Landing section ${JSON.stringify(options.section)} was not found. Use get_landing to list the current section IDs.`,
@@ -102,23 +103,23 @@ export async function screenshot(
       }
 
       const bounds = cdpRecord(value);
-      const x = Math.floor(cdpCoordinate(bounds.x));
-      const y = Math.floor(cdpCoordinate(bounds.y));
+      const x = Math.floor(cdpCoordinate(bounds["x"]));
+      const y = Math.floor(cdpCoordinate(bounds["y"]));
       clip = {
         x,
         y,
-        width: Math.ceil(cdpCoordinate(bounds.x) + cdpCoordinate(bounds.width)) - x,
-        height: Math.ceil(cdpCoordinate(bounds.y) + cdpCoordinate(bounds.height)) - y,
+        width: Math.ceil(cdpCoordinate(bounds["x"]) + cdpCoordinate(bounds["width"])) - x,
+        height: Math.ceil(cdpCoordinate(bounds["y"]) + cdpCoordinate(bounds["height"])) - y,
         scale: 1,
       };
     } else if (options.fullPage) {
       const metrics = await request("Page.getLayoutMetrics");
-      const content = cdpRecord(metrics.cssContentSize);
+      const content = cdpRecord(metrics["cssContentSize"]);
       clip = {
         x: 0,
         y: 0,
-        width: Math.ceil(Math.max(width, cdpCoordinate(content.width))),
-        height: Math.ceil(Math.max(height, cdpCoordinate(content.height))),
+        width: Math.ceil(Math.max(width, cdpCoordinate(content["width"]))),
+        height: Math.ceil(Math.max(height, cdpCoordinate(content["height"]))),
         scale: 1,
       };
     }
@@ -140,11 +141,11 @@ export async function screenshot(
       clip,
     });
 
-    if (typeof result.data !== "string" || !result.data) {
+    if (typeof result["data"] !== "string" || !result["data"]) {
       throw new Error("Chrome did not produce a screenshot.");
     }
 
-    return Buffer.from(result.data, "base64");
+    return Buffer.from(result["data"], "base64");
   });
 }
 
@@ -173,11 +174,11 @@ export async function sampleImageRgba(dataUrl: string, size = 64): Promise<Uint8
       returnByValue: true,
     });
 
-    if (evaluated.exceptionDetails) {
+    if (evaluated["exceptionDetails"]) {
       throw new Error("Chrome could not sample pixels from the image for palette extraction.");
     }
 
-    const value = cdpRecord(evaluated.result).value;
+    const value = cdpRecord(evaluated["result"])["value"];
     if (!Array.isArray(value)) {
       throw new Error("Chrome returned invalid pixel data during palette extraction.");
     }

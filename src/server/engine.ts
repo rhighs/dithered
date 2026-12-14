@@ -11,6 +11,7 @@ import type {
   MediaKind,
   StatePushMessage,
 } from "../core/protocol.ts";
+import { normalizeMediaAsset, pushHistory } from "../core/studio-model.ts";
 import {
   clearMedia as applyClearMedia,
   randomizeDesign as applyRandomizeDesign,
@@ -33,7 +34,6 @@ import {
   type StudioState,
   type UndoInput,
 } from "../core/studio-state.ts";
-import { normalizeMediaAsset, pushHistory } from "../core/studio-types.ts";
 import {
   inlineLandingUpdateInput,
   loadImageAsset,
@@ -42,7 +42,6 @@ import {
 } from "./assets.ts";
 import type { StudioBridge } from "./bridge.ts";
 import { sampleImageRgba, screenshot } from "./capture.ts";
-import { renderDesignImage, renderDesignVideo, renderLandingImages } from "./engine-render.ts";
 import {
   type CaptureFn,
   type DitheredEngineOptions,
@@ -60,7 +59,8 @@ import {
   type StateResult,
   type StatusResult,
   sanitizePushedDesign,
-} from "./engine-types.ts";
+} from "./engine-contract.ts";
+import { renderDesignImage, renderDesignVideo, renderLandingImages } from "./engine-render.ts";
 import { errorMessage, ServerError } from "./errors.ts";
 import type { StudioStateStore } from "./state-store.ts";
 
@@ -101,7 +101,9 @@ export class DitheredEngine {
     this.fetchOptions = options.fetchOptions ?? {};
 
     this.store.subscribe((event) => {
-      if (event.source === "ui") return;
+      if (event.source === "ui") {
+        return;
+      }
       this.bridge?.broadcastState(
         event.state,
         event.note !== undefined ? { note: event.note } : {},
@@ -320,54 +322,59 @@ export class DitheredEngine {
   }
 
   async applyUiStatePush(message: StatePushMessage, sender?: WebSocket): Promise<StudioState> {
-    const current = this.store.getState();
-    const nextDesign =
-      message.design !== undefined
-        ? sanitizePushedDesign(current.design, message.design)
-        : current.design;
-    const nextLanding =
-      message.landing !== undefined
-        ? patchLanding(LANDING_DEFAULTS, message.landing)
-        : current.landing;
-    const nextMedia = {
-      image:
-        message.media?.image !== undefined
-          ? message.media.image === null
-            ? null
-            : normalizeMediaAsset({
-                dataUrl: message.media.image.dataUrl,
-                name: message.media.image.name,
-              })
-          : current.media.image,
-      logo:
-        message.media?.logo !== undefined
-          ? message.media.logo === null
-            ? null
-            : normalizeMediaAsset({
-                dataUrl: message.media.logo.dataUrl,
-                name: message.media.logo.name,
-              })
-          : current.media.logo,
-    };
-
-    const nextState: StudioState = {
-      design: nextDesign,
-      landing: nextLanding,
-      media: nextMedia,
-      history: {
-        design:
+    const saved = await this.store.mutate(
+      (current) => {
+        const nextDesign =
           message.design !== undefined
-            ? pushHistory(current.history.design, current.design)
-            : current.history.design,
-        landing:
+            ? sanitizePushedDesign(current.design, message.design)
+            : current.design;
+        const nextLanding =
           message.landing !== undefined
-            ? pushHistory(current.history.landing, current.landing)
-            : current.history.landing,
-      },
-      revision: current.revision + 1,
-    };
+            ? patchLanding(LANDING_DEFAULTS, message.landing)
+            : current.landing;
+        const nextMedia = {
+          image:
+            message.media?.image !== undefined
+              ? message.media.image === null
+                ? null
+                : normalizeMediaAsset({
+                    dataUrl: message.media.image.dataUrl,
+                    name: message.media.image.name,
+                  })
+              : current.media.image,
+          logo:
+            message.media?.logo !== undefined
+              ? message.media.logo === null
+                ? null
+                : normalizeMediaAsset({
+                    dataUrl: message.media.logo.dataUrl,
+                    name: message.media.logo.name,
+                  })
+              : current.media.logo,
+        };
 
-    const saved = await this.store.replace(nextState, { source: "ui" });
+        const nextState: StudioState = {
+          design: nextDesign,
+          landing: nextLanding,
+          media: nextMedia,
+          history: {
+            design:
+              message.design !== undefined
+                ? pushHistory(current.history.design, current.design)
+                : current.history.design,
+            landing:
+              message.landing !== undefined
+                ? pushHistory(current.history.landing, current.landing)
+                : current.history.landing,
+          },
+          revision: current.revision + 1,
+        };
+
+        return { state: nextState, result: nextState };
+      },
+      { source: "ui" },
+    );
+
     this.bridge?.broadcastState(saved, sender ? { exclude: sender } : {});
     return saved;
   }

@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { MediaKind } from "../core/protocol.ts";
+import { isValidationError } from "../core/safety.ts";
 import type {
   ExportHtmlInput,
   RandomizeDesignInput,
@@ -7,6 +8,13 @@ import type {
   SetLandingInput,
   UndoInput,
 } from "../core/studio-state.ts";
+import {
+  validateExportHtmlInput,
+  validateRandomizeDesignInput,
+  validateSetDesignInput,
+  validateSetLandingInput,
+  validateUndoInput,
+} from "../core/studio-validation.ts";
 import type {
   DitheredEngine,
   LoadImageInput,
@@ -37,11 +45,7 @@ export function sendError(res: ServerResponse, error: unknown): void {
   }
 
   const message = errorMessage(error);
-  const isValidation =
-    error instanceof Error &&
-    /unknown|invalid|must be|unsupported|required|nothing to undo|out of range|not found|cannot/i.test(
-      message,
-    );
+  const isValidation = isValidationError(error);
 
   sendJson(res, isValidation ? 400 : 500, {
     error: { code: isValidation ? "bad-request" : "internal-error", message },
@@ -49,6 +53,20 @@ export function sendError(res: ServerResponse, error: unknown): void {
 }
 
 export async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const contentType = req.headers["content-type"];
+  const mediaType =
+    typeof contentType === "string"
+      ? (contentType.split(";", 1)[0] ?? "").trim().toLowerCase()
+      : "";
+
+  if (mediaType !== "application/json") {
+    throw new ServerError(
+      415,
+      "unsupported-media-type",
+      'Content-Type must be "application/json".',
+    );
+  }
+
   const chunks: Buffer[] = [];
   let total = 0;
 
@@ -148,6 +166,7 @@ export async function handleApiRequest(
 
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
+      validateSetDesignInput(body);
       sendJson(res, 200, await engine.setDesign(body as SetDesignInput & { note?: string }));
       return true;
     }
@@ -155,6 +174,7 @@ export async function handleApiRequest(
     if (pathname === "/api/v1/design/randomize") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
+      validateRandomizeDesignInput(body);
       sendJson(res, 200, await engine.randomize(body as RandomizeDesignInput & { note?: string }));
       return true;
     }
@@ -170,6 +190,18 @@ export async function handleApiRequest(
 
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
+      const hasSource =
+        typeof body["path"] === "string" ||
+        typeof body["dataUrl"] === "string" ||
+        (typeof body["data"] === "string" && typeof body["mime"] === "string");
+      if (!hasSource) {
+        throw new ServerError(
+          400,
+          "invalid-media-source",
+          "Media load requires path, dataUrl, or data and mime.",
+        );
+      }
+
       const result =
         kind === "image"
           ? await engine.loadImage(body as LoadImageInput)
@@ -195,6 +227,7 @@ export async function handleApiRequest(
 
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
+      validateSetLandingInput(body);
       sendJson(res, 200, await engine.setLanding(body as SetLandingInput & { note?: string }));
       return true;
     }
@@ -202,10 +235,7 @@ export async function handleApiRequest(
     if (pathname === "/api/v1/undo") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
-      if (body.target !== "design" && body.target !== "landing") {
-        throw new ServerError(400, "invalid-target", 'target must be "design" or "landing".');
-      }
-
+      validateUndoInput(body);
       sendJson(res, 200, await engine.undo(body as UndoInput & { note?: string }));
       return true;
     }
@@ -235,6 +265,7 @@ export async function handleApiRequest(
     if (pathname === "/api/v1/export/html") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
+      validateExportHtmlInput(body);
       sendJson(res, 200, engine.exportHtml(body as ExportHtmlInput));
       return true;
     }
@@ -242,7 +273,7 @@ export async function handleApiRequest(
     if (pathname === "/api/v1/export/landing") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
-      const editor = body.editor === true;
+      const editor = body["editor"] === true;
       sendJson(res, 200, engine.exportLanding(editor ? { editor: true } : {}));
       return true;
     }
@@ -250,8 +281,8 @@ export async function handleApiRequest(
     if (pathname === "/api/v1/notify") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
-      const message = typeof body.message === "string" ? body.message : "";
-      const level = body.level === "error" ? "error" : "ok";
+      const message = typeof body["message"] === "string" ? body["message"] : "";
+      const level = body["level"] === "error" ? "error" : "ok";
       if (message) {
         engine.notify(message, level);
       }

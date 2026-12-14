@@ -1,3 +1,4 @@
+import { isValidationError } from "../core/safety.ts";
 import {
   type DitheredBackend,
   EngineBackend,
@@ -6,7 +7,7 @@ import {
 } from "../server/backend.ts";
 import { type CaptureFn, DitheredEngine, type SamplePixelsFn } from "../server/engine.ts";
 import { errorMessage, ServerError } from "../server/errors.ts";
-import { readPackageVersion } from "../server/http-server.ts";
+import { readPackageVersion } from "../server/http.ts";
 import { StudioStateStore } from "../server/state-store.ts";
 import { type CliConfig, CliError, EXIT_ERROR, EXIT_SERVER, EXIT_USAGE } from "./config.ts";
 
@@ -97,9 +98,7 @@ export function mapErrorToCliError(error: unknown): CliError {
   }
 
   const message = errorMessage(error);
-  if (
-    /unknown preset|unknown landing preset|unknown section|must be between|invalid/i.test(message)
-  ) {
+  if (isValidationError(error)) {
     return new CliError(EXIT_USAGE, "validation-error", message);
   }
 

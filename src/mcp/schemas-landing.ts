@@ -101,6 +101,7 @@ const sectionFieldShape = {
 };
 
 const sectionFieldsSchema = z.object(sectionFieldShape);
+
 const sectionPatchSchema = exactPartial(sectionFieldShape).strict();
 
 export const sectionOperationSchema = z.discriminatedUnion("op", [
@@ -192,7 +193,23 @@ export const landingPatchSchema = exactPartial({
     .strict()
     .describe("Explicit canonical content for virtual page regions."),
   sectionVariants: z.array(sectionVariantSchema).max(128),
-  fonts: exactPartial({ display: z.string(), body: z.string(), mono: z.string() })
+  fonts: exactPartial({
+    display: z
+      .string()
+      .min(1)
+      .max(60)
+      .regex(/^[a-zA-Z0-9 -]+$/),
+    body: z
+      .string()
+      .min(1)
+      .max(60)
+      .regex(/^[a-zA-Z0-9 -]+$/),
+    mono: z
+      .string()
+      .min(1)
+      .max(60)
+      .regex(/^[a-zA-Z0-9 -]+$/),
+  })
     .strict()
     .describe("Google Fonts family names, or 'system'"),
   tokens: exactPartial({

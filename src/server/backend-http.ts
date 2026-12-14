@@ -15,7 +15,7 @@ import type {
   StudioOptions,
   UndoInput,
 } from "../core/studio-state.ts";
-import { resolveLocalSourcePath } from "./assets.ts";
+import { inlineLandingUpdateInput, resolveLocalSourcePath } from "./assets.ts";
 import type { DitheredBackend } from "./backend.ts";
 import type {
   LoadImageInput,
@@ -27,7 +27,7 @@ import type {
   RenderVideoInput,
   StateResult,
   StatusResult,
-} from "./engine-types.ts";
+} from "./engine-contract.ts";
 import { ServerError } from "./errors.ts";
 
 export const DEFAULT_SERVER_URL = "http://127.0.0.1:5199";
@@ -42,7 +42,7 @@ export type HealthResponse = {
 };
 
 export function resolveServerUrl(override?: string): string {
-  const raw = override?.trim() || process.env.DITHERED_URL?.trim() || DEFAULT_SERVER_URL;
+  const raw = override?.trim() || process.env["DITHERED_URL"]?.trim() || DEFAULT_SERVER_URL;
   return raw.replace(/\/+$/, "");
 }
 
@@ -55,7 +55,9 @@ export async function probeServerHealth(
       signal: AbortSignal.timeout(timeoutMs),
     });
 
-    if (!response.ok) return null;
+    if (!response.ok) {
+      return null;
+    }
     const data: unknown = await response.json();
 
     if (
@@ -74,8 +76,12 @@ export async function probeServerHealth(
 }
 
 function resolveRemoteMediaPath<T extends { path?: string | undefined }>(input: T): T {
-  if (typeof input.path !== "string") return input;
-  if (/^[a-z][a-z0-9+.-]*:/i.test(input.path)) return input;
+  if (typeof input.path !== "string") {
+    return input;
+  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(input.path)) {
+    return input;
+  }
   return { ...input, path: resolveLocalSourcePath(input.path) };
 }
 
@@ -189,14 +195,23 @@ export class HttpBackend implements DitheredBackend {
 
   async getLanding(input: GetLandingInput = {}): Promise<LandingResult | LandingRootResult> {
     const query = new URLSearchParams();
-    if (input.section !== undefined) query.set("section", input.section);
-    if (input.editor) query.set("editor", "true");
+    if (input.section !== undefined) {
+      query.set("section", input.section);
+    }
+    if (input.editor) {
+      query.set("editor", "true");
+    }
     const suffix = query.size > 0 ? `?${query.toString()}` : "";
     return await this.request<LandingResult | LandingRootResult>("GET", `/api/v1/landing${suffix}`);
   }
 
   async setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult> {
-    return await this.request<LandingResult>("POST", "/api/v1/landing", input);
+    const { note, ...rawLandingInput } = input;
+    const inlined = await inlineLandingUpdateInput(rawLandingInput);
+    return await this.request<LandingResult>("POST", "/api/v1/landing", {
+      ...inlined,
+      ...(note !== undefined ? { note } : {}),
+    });
   }
 
   async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {

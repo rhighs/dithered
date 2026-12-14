@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { findChromeBinary, spawnChrome, terminateChrome } from "./capture-process.ts";
+import {
+  findChromeBinary,
+  registerCaptureDir,
+  spawnChrome,
+  terminateChrome,
+  unregisterCaptureDir,
+} from "./capture-process.ts";
 import { errnoCode } from "./errors.ts";
 
 const CAPTURE_TIMEOUT_MS = 60_000;
@@ -44,6 +50,7 @@ export async function withCdpPage<T>(
   }
 
   const dir = await mkdtemp(resolve(tmpdir(), "dithered-capture-"));
+  registerCaptureDir(dir);
   const controller = new AbortController();
   let socket: WebSocket | undefined;
   let browser: ChildProcess | undefined;
@@ -168,13 +175,15 @@ export async function withCdpPage<T>(
 
       const target = targets
         .map(cdpRecord)
-        .find((entry) => entry.type === "page" && typeof entry.webSocketDebuggerUrl === "string");
+        .find(
+          (entry) => entry["type"] === "page" && typeof entry["webSocketDebuggerUrl"] === "string",
+        );
 
-      if (typeof target?.webSocketDebuggerUrl !== "string") {
+      if (typeof target?.["webSocketDebuggerUrl"] !== "string") {
         throw new Error("Chrome debugger did not expose a page target.");
       }
 
-      const endpoint = new URL(target.webSocketDebuggerUrl);
+      const endpoint = new URL(target["webSocketDebuggerUrl"]);
       endpoint.hostname = "127.0.0.1";
       socket = new WebSocket(endpoint.toString());
 
@@ -196,21 +205,25 @@ export async function withCdpPage<T>(
       socket.addEventListener("message", (event) => {
         try {
           const message = cdpRecord(JSON.parse(String(event.data)));
-          if (message.method === "Page.loadEventFired") {
+          if (message["method"] === "Page.loadEventFired") {
             loadPage?.();
           }
 
-          if (typeof message.id !== "number") return;
-          const waiting = pending.get(message.id);
-          if (!waiting) return;
-          pending.delete(message.id);
+          if (typeof message["id"] !== "number") {
+            return;
+          }
+          const waiting = pending.get(message["id"]);
+          if (!waiting) {
+            return;
+          }
+          pending.delete(message["id"]);
 
-          if (message.error) {
+          if (message["error"]) {
             waiting.reject(
-              new Error(`Chrome debugger: ${String(cdpRecord(message.error).message)}`),
+              new Error(`Chrome debugger: ${String(cdpRecord(message["error"])["message"])}`),
             );
           } else {
-            waiting.resolve(cdpRecord(message.result));
+            waiting.resolve(cdpRecord(message["result"]));
           }
         } catch (error) {
           controller.abort(new Error(`Invalid Chrome debugger message: ${String(error)}`));
@@ -239,8 +252,8 @@ export async function withCdpPage<T>(
 
       await Promise.all([
         request("Page.navigate", { url: pathToFileURL(pagePath).href }).then((result) => {
-          if (result.errorText) {
-            throw new Error(`Chrome could not load the render page: ${result.errorText}`);
+          if (result["errorText"]) {
+            throw new Error(`Chrome could not load the render page: ${result["errorText"]}`);
           }
         }),
         loaded.promise,
@@ -262,7 +275,11 @@ export async function withCdpPage<T>(
           await terminateChrome(browser, exited);
         }
       } finally {
-        await rm(dir, { recursive: true, force: true });
+        try {
+          await rm(dir, { recursive: true, force: true });
+        } finally {
+          unregisterCaptureDir(dir);
+        }
       }
     }
   }
