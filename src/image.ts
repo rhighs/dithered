@@ -1,31 +1,19 @@
-import { extractPalette } from "./params.ts";
-import { fetchImageSource } from "./media.ts";
-
-/* Dropped images. They are decoded once, capped in size (a cell never needs
-   more than a few hundred source pixels, and 4K uploads cost a lot of GPU
-   memory per renderer), and kept premultiplied so mipmaps average edges of
-   transparent PNGs without dark fringes. The shader divides alpha back out. */
+import { extractPalette } from "./core/params.ts";
+import { fetchImageSource } from "./core/media.ts";
 
 export type LoadedImage = { name: string; width: number; height: number; bitmap: ImageBitmap };
 
 const MAX_SIDE = 2048;
-// SVGs without a width/height of their own are drawn at this size.
 const SVG_SIDE = 1024;
 const MAX_DOCUMENT_IMAGE = 4_000_000;
 const DOCUMENT_IMAGE_ERROR = "Image is too large for this document. Choose a smaller image or simplify the SVG (embedded sources must be under 4 million characters).";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
-/** Whether `file` looks like an image. Some systems hand over files with no MIME type at all. */
 function isImage(file: Blob, name: string): boolean {
   return file.type.startsWith("image/") || (file.type === "" && IMAGE_EXT.test(name));
 }
 
-/**
- * Decode `blob` into a bitmap, at most `MAX_SIDE` on a side. createImageBitmap
- * is fastest but cannot read SVG (and some browsers miss a format or two), so
- * an <img> decode backs it up.
- */
 async function decode(blob: Blob, name: string): Promise<ImageBitmap> {
   const options: ImageBitmapOptions = { premultiplyAlpha: "premultiply", imageOrientation: "from-image" };
   const resized = (source: ImageBitmapSource, w: number, h: number): Promise<ImageBitmap> => {
@@ -45,8 +33,8 @@ async function decode(blob: Blob, name: string): Promise<ImageBitmap> {
       const { width, height } = bitmap;
       bitmap.close();
       return await resized(blob, width, height);
-    } catch {
-      // Fall through to the <img> decode.
+    } catch (error) {
+      void error;
     }
   }
   const img = await decodeElement(blob, name);
@@ -75,7 +63,6 @@ export async function loadImage(blob: Blob, name: string): Promise<LoadedImage> 
   return { name, width: bitmap.width, height: bitmap.height, bitmap };
 }
 
-/** The image's own dominant colours, dark to light. */
 export function paletteFromImage(bitmap: ImageBitmap, count: number): string[] {
   const canvas = new OffscreenCanvas(64, 64);
   const ctx = canvas.getContext("2d");
@@ -89,23 +76,19 @@ export function base64ToBlob(data: string, mime: string): Blob {
   return new Blob([bytes], { type: mime });
 }
 
-/** The first image among dropped or pasted files, if any. */
 export function firstImage(files: FileList | null | undefined): File | null {
   return [...(files ?? [])].find((f) => isImage(f, f.name)) ?? null;
 }
 
-/** The image as a data: URL no larger than `max` on a side, for embedding in HTML. */
 export async function imageDataUrl(bitmap: ImageBitmap, max = 1024): Promise<string> {
   const k = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * k);
   canvas.height = Math.round(bitmap.height * k);
   canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  // WebP keeps alpha at a fraction of PNG's size; browsers that can't encode it fall back to PNG.
   return canvas.toDataURL("image/webp", 0.9);
 }
 
-/** Preserve editable vector assets; raster assets use the shared alpha-preserving encoder. */
 export async function imageSourceFromFile(file: File, max = 1024): Promise<string> {
   if (file.type.toLowerCase().split(";", 1)[0] === "image/svg+xml" || /\.svg$/i.test(file.name)) {
     const prefix = "data:image/svg+xml;base64,";
@@ -133,7 +116,6 @@ export async function imageSourceFromFile(file: File, max = 1024): Promise<strin
   } finally { loaded.bitmap.close(); }
 }
 
-/** Resolve and validate a URL before committing portable bytes to a document recipe. */
 export async function imageSourceFromUrl(source: string, max = 1024): Promise<string> {
   const value = source.trim();
   if (/^data:image\//i.test(value)) {
@@ -168,11 +150,6 @@ export async function imageSourceFromUrl(source: string, max = 1024): Promise<st
   return imageSourceFromFile(new File([blob], name, { type: blob.type }), max);
 }
 
-/**
- * A logo ready to dither: at most 1024 on a side, with transparency. A logo
- * that has none (a JPG, a PNG on white) has the colour of its corners keyed
- * out, softly, so only the mark is left.
- */
 export async function logoFromImage(loaded: LoadedImage): Promise<LoadedImage> {
   const k = Math.min(1, 1024 / Math.max(loaded.width, loaded.height));
   const w = Math.max(1, Math.round(loaded.width * k));

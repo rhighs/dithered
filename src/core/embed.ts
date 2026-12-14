@@ -1,13 +1,34 @@
 import type { Params } from "./params.ts";
-import { FRAG, VERT, designUniforms } from "./shader.ts";
+import { FRAG, VERT } from "./shader-source.ts";
+import { designUniforms, stepPhase } from "./shader-uniforms.ts";
 
 export const PLACEMENTS = [
   { id: "page", label: "Page background", hint: "Fixed behind everything on the page" },
-  { id: "fill", label: "Fill container", hint: "Covers its parent; give the parent position: relative" },
+  {
+    id: "fill",
+    label: "Fill container",
+    hint: "Covers its parent; give the parent position: relative",
+  },
   { id: "inline", label: "Inline", hint: "A block at the export aspect ratio" },
 ] as const;
 
 export type Placement = (typeof PLACEMENTS)[number]["id"];
+
+export type EmbedOptions = {
+  placement: Placement;
+  width: number;
+  height: number;
+  image: string | null;
+  logo?: string | null;
+};
+
+export type RenderPageOptions = {
+  width: number;
+  height: number;
+  image?: string | null;
+  logo?: string | null;
+  phase?: number;
+};
 
 const RUNTIME = `(function(){
 var D=__DATA__,c=document.currentScript.previousElementSibling;
@@ -73,19 +94,47 @@ if(dirty){dirty=false;paint(ph,interactionTime,on)}
 if(moving||ripple||(ton>0&&settling))raf=requestAnimationFrame(frame);else last=0}
 wake()})();`;
 
-const STYLES: Record<Placement, (w: number, h: number) => string> = {
-  page: () => "position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;display:block;pointer-events:none",
+const STATIC_RENDER_RUNTIME = `(function(){
+var D=__DATA__,c=document.getElementById("dither-canvas");
+c.width=D.width;c.height=D.height;
+var gl=c.getContext("webgl2",{antialias:false,premultipliedAlpha:false,preserveDrawingBuffer:true,alpha:true});
+if(!gl){c.style.background=D.fallback;return}
+function sh(t,s){var x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(x));return x}
+var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,D.vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,D.fs));gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);
+gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+var a=gl.getAttribLocation(pr,"aPos");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+function L(n){return gl.getUniformLocation(pr,n)}
+var k;for(k in D.u.f)gl.uniform1f(L(k),D.u.f[k]);for(k in D.u.i)gl.uniform1i(L(k),D.u.i[k]);
+for(k in D.u.v){if(D.u.v[k].length===2)gl.uniform2fv(L(k),D.u.v[k]);else gl.uniform3fv(L(k),D.u.v[k])}
+function blank(unit){gl.activeTexture(unit);var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));return t}
+var tex=blank(gl.TEXTURE0),markTex=blank(gl.TEXTURE1);
+gl.activeTexture(gl.TEXTURE0);
+gl.uniform1i(L("uImg"),0);gl.uniform1i(L("uHasImg"),0);gl.uniform2f(L("uImgSize"),1,1);
+gl.uniform1i(L("uMark"),1);gl.uniform1i(L("uHasMark"),0);gl.uniform2f(L("uMarkSize"),1,1);
+function paint(){gl.viewport(0,0,D.width,D.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(L("uRes"),D.width,D.height);gl.uniform1f(L("uTime"),D.phase);gl.uniform1f(L("uInteractionTime"),0);gl.uniform2f(L("uMouse"),0,0);gl.uniform1f(L("uMouseOn"),0);gl.drawArrays(gl.TRIANGLES,0,3)}
+function bindImage(id,unit,texture,hasName,sizeName){var el=document.getElementById(id);if(!el)return;function upload(){if(!el.naturalWidth||!el.naturalHeight)return;gl.activeTexture(unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(L(hasName),1);gl.uniform2f(L(sizeName),el.naturalWidth,el.naturalHeight);paint()}if(el.complete&&el.naturalWidth>0)upload();else el.addEventListener("load",upload,{once:true})}
+bindImage("dither-img",gl.TEXTURE0,tex,"uHasImg","uImgSize");
+bindImage("dither-logo",gl.TEXTURE1,markTex,"uHasMark","uMarkSize");
+paint()})();`;
+
+const STYLES: Record<Placement, (width: number, height: number) => string> = {
+  page: () =>
+    "position:fixed;inset:0;width:100vw;height:100vh;z-index:-1;display:block;pointer-events:none",
   fill: () => "position:absolute;inset:0;width:100%;height:100%;display:block",
-  inline: (w, h) => `display:block;width:100%;max-width:${w}px;aspect-ratio:${w}/${h};height:auto`,
+  inline: (width, height) =>
+    `display:block;width:100%;max-width:${width}px;aspect-ratio:${width}/${height};height:auto`,
 };
 
-export type EmbedOptions = {
-  placement: Placement;
-  width: number;
-  height: number;
-  image: string | null;
-  logo?: string | null;
-};
+function escapeInlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function escapeAttribute(value: string): string {
+  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
+}
 
 export function buildEmbed(params: Params, options: EmbedOptions): string {
   const data = {
@@ -104,11 +153,11 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
     logo: params.logo ? (options.logo ?? null) : null,
     fallback: params.palette[Math.floor(params.palette.length / 2)] ?? "#000",
   };
-  const json = JSON.stringify(data).replace(/</g, "\\u003c");
-  const label = `Dithered · ${params.pattern} · seed ${params.seed}`;
+
+  const json = escapeInlineJson(data);
   const style = STYLES[options.placement](options.width, options.height);
-  return `<!-- ${label}${options.placement === "fill" ? " · the parent needs position: relative" : ""} -->
-<canvas aria-hidden="true" style="${style}"></canvas>
+
+  return `<canvas aria-hidden="true" style="${style}"></canvas>
 <script>${RUNTIME.replace("__DATA__", () => json)}</script>
 `;
 }
@@ -120,6 +169,7 @@ export function buildPage(snippet: string, placement: Placement): string {
       : placement === "fill"
         ? `<section style="position:relative;height:70vh;margin:10vh 8vw;border-radius:16px;overflow:hidden">\n${snippet}</section>`
         : `<div style="max-width:960px;margin:10vh auto;padding:0 24px">\n${snippet}</div>`;
+
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -130,6 +180,50 @@ export function buildPage(snippet: string, placement: Placement): string {
 </head>
 <body>
 ${body}
+</body>
+</html>
+`;
+}
+
+export function buildRenderPage(params: Params, options: RenderPageOptions): string {
+  const width = Math.max(1, Math.round(options.width));
+  const height = Math.max(1, Math.round(options.height));
+  const phase = stepPhase(options.phase ?? params.phase, params.steps);
+  const imageSrc = params.pattern === "image" ? (options.image ?? null) : null;
+  const logoSrc = params.logo ? (options.logo ?? null) : null;
+
+  const data = {
+    vs: VERT,
+    fs: FRAG,
+    u: designUniforms(params),
+    width,
+    height,
+    phase,
+    fallback: params.transparent
+      ? "transparent"
+      : (params.palette[Math.floor(params.palette.length / 2)] ?? "#000000"),
+  };
+
+  const json = escapeInlineJson(data);
+  const imageTag = imageSrc
+    ? `<img id="dither-img" src="${escapeAttribute(imageSrc)}" alt="" style="display:none">`
+    : "";
+  const logoTag = logoSrc
+    ? `<img id="dither-logo" src="${escapeAttribute(logoSrc)}" alt="" style="display:none">`
+    : "";
+  const pageBg = params.transparent ? "transparent" : params.background;
+
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=${width},height=${height},initial-scale=1">
+<title>Dither render</title>
+<style>html,body{margin:0;padding:0;width:${width}px;height:${height}px;overflow:hidden;background:${pageBg}}#dither-canvas{display:block;width:${width}px;height:${height}px}</style>
+</head>
+<body>
+${imageTag}${logoTag}<canvas id="dither-canvas" width="${width}" height="${height}"></canvas>
+<script>${STATIC_RENDER_RUNTIME.replace("__DATA__", () => json)}</script>
 </body>
 </html>
 `;

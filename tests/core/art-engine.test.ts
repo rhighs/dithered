@@ -1,0 +1,178 @@
+import { describe, expect, test } from "vitest";
+import { buildEmbed, buildPage, buildRenderPage } from "../../src/core/embed.ts";
+import {
+  BACKGROUND_DEFAULTS,
+  DEFAULT_DESIGN,
+  DEFAULTS,
+  decode,
+  encode,
+  extractPalette,
+  formatOf,
+  hexToRgb,
+  randomize,
+  sanitize,
+} from "../../src/core/params.ts";
+import { applyPreset, PRESETS } from "../../src/core/presets.ts";
+import { bestEffort, defined } from "../../src/core/safety.ts";
+import { FRAG, VERT } from "../../src/core/shader-source.ts";
+import { designUniforms, phaseAt, pointerIn, stepPhase } from "../../src/core/shader-uniforms.ts";
+
+describe("safety helpers", () => {
+  test("defined returns non-nullish values and throws with context when absent", () => {
+    expect(defined(0, "zero")).toBe(0);
+    expect(defined("", "empty")).toBe("");
+    expect(() => defined(undefined, "missing item")).toThrow(
+      "Expected defined value: missing item",
+    );
+    expect(() => defined(null, "null item")).toThrow("Expected defined value: null item");
+  });
+
+  test("bestEffort returns result on success, undefined on failure, and requires a reason", () => {
+    expect(bestEffort("parse json", () => JSON.parse('{"ok":true}'))).toEqual({ ok: true });
+    expect(bestEffort("parse invalid json", () => JSON.parse("{"))).toBeUndefined();
+    expect(() => bestEffort("   ", () => 1)).toThrow(/reason/i);
+  });
+});
+
+describe("params defaults, sanitization, encoding, and randomization", () => {
+  test("sanitize clamps out-of-range values and falls back on invalid enums or palettes", () => {
+    const cleaned = sanitize({
+      cells: 9999,
+      seed: -50,
+      contrast: Number.NaN,
+      palette: ["#111111"],
+      background: "not-a-hex",
+    });
+
+    expect(cleaned.cells).toBe(512);
+    expect(cleaned.seed).toBe(0);
+    expect(cleaned.contrast).toBe(DEFAULTS.contrast);
+    expect(cleaned.palette).toEqual(DEFAULTS.palette);
+    expect(cleaned.background).toBe(DEFAULTS.background);
+  });
+
+  test("formatOf clamps custom dimensions and resolves known presets", () => {
+    expect(formatOf("desktop-hd")).toEqual({ id: "desktop-hd", width: 1920, height: 1080 });
+    expect(formatOf("custom", { width: 4, height: 9999 })).toEqual({
+      id: "custom",
+      width: 16,
+      height: 4096,
+    });
+  });
+
+  test("encode and decode round-trip full designs and legacy bare avatar hashes", () => {
+    const encoded = encode(DEFAULT_DESIGN);
+    expect(decode(`#${encoded}`)).toEqual(DEFAULT_DESIGN);
+
+    const legacyHash = encode({ pattern: "rings", cells: 64, seed: 7 });
+    const decodedLegacy = decode(legacyHash);
+    expect(decodedLegacy?.mode).toBe("avatar");
+    expect(decodedLegacy?.avatar.pattern).toBe("rings");
+    expect(decodedLegacy?.avatar.cells).toBe(64);
+
+    expect(decode("not-valid-base64!!!")).toBeNull();
+  });
+
+  test("randomize is deterministic per seed, avoids landing on image, and preserves kept keys", () => {
+    const first = randomize(12345, { palette: ["#111111", "#eeeeee"] }, "background");
+    const second = randomize(12345, { palette: ["#111111", "#eeeeee"] }, "background");
+
+    expect(first).toEqual(second);
+    expect(first.palette).toEqual(["#111111", "#eeeeee"]);
+    expect(first.pattern).not.toBe("image");
+    expect(first.animate).toBe(true);
+
+    const keptImage = randomize(42, { pattern: "image", fit: "contain" }, "avatar");
+    expect(keptImage.pattern).toBe("image");
+    expect(keptImage.fit).toBe("contain");
+    expect(keptImage.scale).toBe(1);
+    expect(keptImage.warp).toBe(0);
+  });
+
+  test("extractPalette returns dominant colors ordered dark to light", () => {
+    const pixels = new Uint8ClampedArray([
+      250, 250, 250, 255, 255, 255, 255, 255, 10, 10, 10, 255, 0, 0, 0, 255, 255, 0, 0, 0,
+    ]);
+    const extracted = extractPalette(pixels, 2);
+
+    expect(extracted).toHaveLength(2);
+    expect(extracted[0]).toMatch(/^#0/);
+    expect(extracted[1]).toMatch(/^#f/);
+  });
+
+  test("hexToRgb converts six-digit hex strings to unit floats", () => {
+    expect(hexToRgb("#ff0080")).toEqual([1, 0, 128 / 255]);
+  });
+});
+
+describe("presets, shader uniforms, and embed builders", () => {
+  test("applyPreset overlays curated preset parameters over background defaults", () => {
+    const preset = defined(PRESETS[0], "first preset");
+    const applied = applyPreset(preset);
+
+    expect(applied.pattern).toBe(preset.params.pattern);
+    expect(applied.animate).toBe(true);
+    expect(applied.drive).toBe(BACKGROUND_DEFAULTS.drive);
+  });
+
+  test("shader source exports WebGL2 GLSL without comments", () => {
+    expect(VERT).toContain("#version 300 es");
+    expect(FRAG).toContain("#version 300 es");
+    expect(FRAG).toContain("float pattern(vec2 q, vec2 p)");
+    expect(FRAG).not.toContain("//");
+    expect(FRAG).not.toContain("/*");
+  });
+
+  test("designUniforms, pointerIn, stepPhase, and phaseAt compute expected values", () => {
+    const uniforms = designUniforms({
+      ...DEFAULTS,
+      ditherMode: "none",
+      palette: ["#000000", "#ffffff"],
+    });
+    expect(uniforms.f.uDither).toBe(0);
+    expect(uniforms.i.uCount).toBe(2);
+    expect(uniforms.v.uPal).toHaveLength(24);
+
+    expect(pointerIn({ left: 100, top: 50, width: 200, height: 100 }, 200, 100)).toEqual({
+      x: 0,
+      y: -0,
+    });
+
+    expect(stepPhase(1.23, 0)).toBe(1.23);
+    expect(stepPhase(Math.PI, 4)).toBeCloseTo(Math.PI, 6);
+    expect(phaseAt({ ...DEFAULTS, animate: true, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
+      6.5,
+    );
+    expect(phaseAt({ ...DEFAULTS, animate: false, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
+      0.5,
+    );
+  });
+
+  test("buildEmbed, buildPage, and buildRenderPage produce clean standalone HTML", () => {
+    const snippet = buildEmbed(DEFAULTS, {
+      placement: "inline",
+      width: 512,
+      height: 512,
+      image: null,
+    });
+    expect(snippet).toContain("<canvas");
+    expect(snippet).toContain("<script>");
+    expect(snippet).not.toContain("<!--");
+
+    const demo = buildPage(snippet, "inline");
+    expect(demo).toContain("<!doctype html>");
+    expect(demo).toContain(snippet);
+
+    const staticPage = buildRenderPage(
+      { ...DEFAULTS, phase: 1.5, steps: 0, transparent: true, logo: true },
+      { width: 320, height: 240, logo: "data:image/png;base64,AAAA" },
+    );
+    expect(staticPage).toContain("<!doctype html>");
+    expect(staticPage).toContain("overflow:hidden");
+    expect(staticPage).toContain("margin:0");
+    expect(staticPage).toContain('width="320" height="240"');
+    expect(staticPage).toContain('id="dither-logo"');
+    expect(staticPage).toContain('"phase":1.5');
+    expect(staticPage).not.toContain("requestAnimationFrame");
+  });
+});

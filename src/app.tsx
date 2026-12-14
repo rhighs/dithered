@@ -4,7 +4,7 @@ import { type Activity, type BridgeStatus, type Job, blobToBase64, useBridge } f
 import { Ic, type IconName, Segmented } from "./controls.tsx";
 import { VIDEO_DEFAULTS, type VideoOptions, download, fileName, renderPng, renderVideo } from "./export.ts";
 import { type LoadedImage, base64ToBlob, firstImage, imageDataUrl, loadImage, logoFromImage, paletteFromImage } from "./image.ts";
-import { fetchImageSource } from "./media.ts";
+import { fetchImageSource } from "./core/media.ts";
 import {
   AdvancedPanel,
   AspectGlyph,
@@ -38,10 +38,10 @@ import {
   randomize,
   rng,
   sanitize,
-} from "./params.ts";
+} from "./core/params.ts";
 import type { DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
 import type { ElementChange, ElementInfo } from "./composition.ts";
-import { type Placement, buildEmbed, buildPage } from "./embed.ts";
+import { type Placement, buildEmbed, buildPage } from "./core/embed.ts";
 import {
   LANDING_DEFAULTS,
   LANDING_PRESETS,
@@ -67,7 +67,7 @@ import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
 import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
 import { getItem, setItem } from "./store.ts";
 import { DEVICES, type DeviceId, LandingFrame } from "./landingpreview.tsx";
-import { PRESETS, applyPreset } from "./presets.ts";
+import { PRESETS, applyPreset } from "./core/presets.ts";
 import { NO_POINTER, Renderer, phaseAt, pointerIn, setLogoImage, setSourceImage } from "./shader.ts";
 import { Thumb, fit } from "./thumb.tsx";
 import { type ThemePreference, useTheme } from "./theme.ts";

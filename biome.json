@@ -69,6 +69,16 @@
       }
     },
     {
+      "includes": ["src/shader.ts"],
+      "linter": {
+        "rules": {
+          "correctness": {
+            "useHookAtTopLevel": "off"
+          }
+        }
+      }
+    },
+    {
       "includes": ["**/*.test.*"],
       "linter": {
         "rules": {

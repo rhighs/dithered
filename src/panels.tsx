@@ -1,10 +1,10 @@
 import type { ReactElement } from "react";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "./controls.tsx";
-import { PLACEMENTS, type Placement } from "./embed.ts";
+import { PLACEMENTS, type Placement } from "./core/embed.ts";
 import type { VideoOptions } from "./export.ts";
 import type { LoadedImage } from "./image.ts";
 import { UrlImport } from "./mediafield.tsx";
-import { PRESETS, type Preset, applyPreset } from "./presets.ts";
+import { PRESETS, type Preset, applyPreset } from "./core/presets.ts";
 import { Thumb, fit } from "./thumb.tsx";
 import {
   BACKGROUND_DEFAULTS,
@@ -27,9 +27,7 @@ import {
   formatOf,
   randomPalette,
   rng,
-} from "./params.ts";
-
-/* The right pane: every knob of the current tab's recipe. */
+} from "./core/params.ts";
 
 type SetParam = <K extends keyof Params>(key: K, value: Params[K]) => void;
 
@@ -42,7 +40,6 @@ export function ParamsPanel({
   mode: Mode;
   params: Params;
   set: SetParam;
-  /** Present when an image is loaded: replace the palette with its colours. */
   onExtract?: () => void;
 }): ReactElement {
   const d = mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS;
@@ -130,7 +127,6 @@ export function ParamsPanel({
       <Section title="Palette" count={presetName ?? "Custom"}>
         <div className="swatches">
           {pal.map((c, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: swatches are positional
             <label key={i} className="swatch" style={{ background: c }} data-tip={c}>
               <input type="color" value={c} onChange={(e) => setPal(pal.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Colour ${i + 1}`} />
             </label>
@@ -223,7 +219,6 @@ export function ParamsPanel({
   );
 }
 
-/** Curated backgrounds, previewed at the current format. */
 export function PresetsPanel({
   format,
   current,
@@ -253,7 +248,6 @@ export function PresetsPanel({
   );
 }
 
-/** What the pointer does, in the preview and the HTML embed. */
 export function InteractionPanel({ params, set }: { params: Params; set: SetParam }): ReactElement {
   const off = params.interact === "none";
   return (
@@ -285,7 +279,6 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
   );
 }
 
-/** The knobs most designs never touch. */
 export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }): ReactElement {
   return (
     <Section title="Advanced" defaultOpen={false}>
@@ -326,7 +319,6 @@ export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }
   );
 }
 
-/** "Copy HTML": the live design as a pasteable snippet. */
 export function EmbedPanel({
   placement,
   onPlacement,
@@ -359,7 +351,6 @@ export function EmbedPanel({
   );
 }
 
-/** The dropped image: what it is, how it sits in the frame, how colours map. */
 export function ImagePanel({
   image,
   params,
@@ -407,7 +398,6 @@ export function ImagePanel({
   );
 }
 
-/** A dropped logo, dithered into the design in the same cells and palette. */
 export function LogoPanel({
   logo,
   params,
@@ -450,7 +440,6 @@ export function LogoPanel({
           onDrop={(e) => {
             const file = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/") || /\.svg$/i.test(f.name));
             if (!file) return;
-            // Ours, not the stage's: the window's drop would make it the pattern.
             e.preventDefault();
             e.stopPropagation();
             onDropFile(file);
@@ -480,7 +469,6 @@ export function LogoPanel({
 
 const GROUPS = [...new Set(FORMATS.map((f) => f.group))];
 
-/** Background sizes, grouped by where they end up. */
 export function FormatPanel({ format, onChange }: { format: Format; onChange: (next: Format) => void }): ReactElement {
   return (
     <Section title="Format" count={`${format.width}×${format.height}`}>

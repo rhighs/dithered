@@ -1,8 +1,5 @@
-import type { Params } from "./params.ts";
+import type { Params } from "./core/params.ts";
 import type { Renderer } from "./shader.ts";
-
-/* Exports draw on whatever renderer they are given, at the exact output size,
-   so the file never depends on how big the preview happens to be. */
 
 export type VideoFormat = "mp4" | "webm";
 
@@ -10,7 +7,6 @@ export type VideoOptions = {
   format: VideoFormat;
   seconds: number;
   fps: number;
-  /** How many full animation cycles the clip holds. Whole numbers loop seamlessly. */
   cycles: number;
 };
 
@@ -23,11 +19,6 @@ export async function renderPng(r: Renderer, params: Params, width: number, heig
   });
 }
 
-/**
- * Encode a seamless loop: frame `i` sits at phase `phase + 2π·cycles·i/frames`,
- * so the frame after the last is the first again. Frames are encoded one by
- * one with WebCodecs, never in real time, so a 4K clip just takes longer.
- */
 export async function renderVideo(
   r: Renderer,
   params: Params,
@@ -37,10 +28,8 @@ export async function renderVideo(
   onProgress?: (done: number) => void,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  // H.264 and VP9 both want even sides.
   const w = width - (width % 2);
   const h = height - (height % 2);
-  // The encoder is the bulk of the bundle; most sessions never export video.
   const { BufferTarget, CanvasSource, Mp4OutputFormat, Output, QUALITY_HIGH, WebMOutputFormat, canEncodeVideo } = await import("mediabunny");
   const codec = options.format === "mp4" ? "avc" : "vp9";
   if (!(await canEncodeVideo(codec, { width: w, height: h }))) {
@@ -51,7 +40,6 @@ export async function renderVideo(
     format: options.format === "mp4" ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(),
     target: new BufferTarget(),
   });
-  // Painting the first frame sizes the canvas before the source reads it.
   r.render(params, w, h, params.phase);
   const source = new CanvasSource(r.canvas, { codec, quality: QUALITY_HIGH, keyFrameInterval: 1 });
   output.addVideoTrack(source, { frameRate: options.fps });
@@ -75,7 +63,6 @@ export async function renderVideo(
   return new Blob([buffer], { type: options.format === "mp4" ? "video/mp4" : "video/webm" });
 }
 
-/** Save a file through the browser's download flow. */
 export async function download(blob: Blob, name: string): Promise<boolean> {
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);

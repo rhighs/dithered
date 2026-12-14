@@ -1,14 +1,13 @@
 import { BACKGROUND_DEFAULTS, type Params } from "./params.ts";
 
-/* Curated art: portable recipes for components, illustrations and backgrounds.
-   Applied over the background defaults, so a preset only names what makes
-   it itself. Output dimensions belong to the design, not the recipe. */
+export type Preset = {
+  id: string;
+  name: string;
+  params: Partial<Params>;
+};
 
-export type Preset = { id: string; name: string; params: Partial<Params> };
-
-// Deep and dark: near-black teal through ultramarine and violet to pink.
 const MIDNIGHT = ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"];
-// Pitch black and white, nothing between but the dither.
+
 const INK = ["#000000", "#ffffff"];
 
 export const PRESETS: Preset[] = [

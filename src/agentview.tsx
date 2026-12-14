@@ -1,15 +1,9 @@
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import type { Activity, BridgeStatus } from "./bridge.ts";
 import { LandingFrame } from "./landingpreview.tsx";
-import type { Params } from "./params.ts";
+import type { Params } from "./core/params.ts";
 import { Renderer, phaseAt } from "./shader.ts";
 import { fit } from "./thumb.tsx";
-
-/* Watching the agent: its canvas alone, full window, at the size it exports.
-   Read-only on purpose. No panels, no pointer effects, and keys, drops and
-   pastes are swallowed so nothing here can change the design under it. One
-   caption line says what the agent is doing. Escape or a click leaves. On
-   the landing tab the agent's canvas is the whole page, so that is shown. */
 
 const MARGIN = 48;
 const CAPTION = 56;
@@ -26,15 +20,12 @@ export function AgentView({
   onClose,
 }: {
   params: Params;
-  /** Export size, so the frame has the aspect the agent renders at. */
   width: number;
   height: number;
   label: string;
   status: BridgeStatus;
   log: Activity[];
-  /** Image version: redraw when the source image changes. */
   version: number;
-  /** The landing page, when that is what the agent is working on. */
   html?: string;
   onClose: () => void;
 }): ReactElement {
@@ -50,7 +41,6 @@ export function AgentView({
     return () => removeEventListener("resize", onResize);
   }, []);
 
-  // Read-only: everything the app listens for on window stops here first.
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       e.stopImmediatePropagation();
@@ -68,8 +58,6 @@ export function AgentView({
     };
   }, [onClose]);
 
-  // A fresh canvas per mount: a disposed context stays lost on its canvas, and
-  // StrictMode mounts twice.
   useEffect(() => {
     const host = holder.current;
     if (!host) return;
@@ -92,7 +80,6 @@ export function AgentView({
 
   const view = fit(width, height, Math.max(64, box.width - 2 * MARGIN), Math.max(64, box.height - 2 * MARGIN - CAPTION));
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: version only forces a redraw
   useEffect(() => {
     const r = renderer.current;
     if (!r) return;
@@ -116,7 +103,6 @@ export function AgentView({
   const step = current ?? last;
 
   return (
-    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape closes it, handled above
     <div className="watch" role="dialog" aria-modal="true" aria-label="Agent canvas, read-only" onClick={onClose}>
       {html !== undefined ? (
         <LandingFrame html={html} device="desktop" boxWidth={box.width - 2 * MARGIN} boxHeight={box.height - 2 * MARGIN - CAPTION} />

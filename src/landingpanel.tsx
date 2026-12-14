@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useId, useState } from "react";
-import { PRESETS, applyPreset } from "./presets.ts";
+import { PRESETS, applyPreset } from "./core/presets.ts";
 import { Thumb } from "./thumb.tsx";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "./controls.tsx";
 import type { ElementChange } from "./composition.ts";

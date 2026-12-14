@@ -41,8 +41,6 @@ export const LEGACY_MODULE_LINE_LIMITS: Readonly<Record<string, number>> = {
   "src/landing.ts": 1703,
   "src/landingpanel.tsx": 484,
   "src/panels.tsx": 571,
-  "src/params.ts": 502,
-  "src/shader.ts": 763,
 };
 
 export const LEGACY_UNSAFE_PATTERN_LIMITS: Readonly<Record<string, number>> = {
@@ -50,7 +48,6 @@ export const LEGACY_UNSAFE_PATTERN_LIMITS: Readonly<Record<string, number>> = {
   "src/composition.ts": 21,
   "src/image.ts": 12,
   "src/landing.ts": 12,
-  "src/media.ts": 2,
 };
 
 export type GateStep = {

@@ -11,7 +11,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { type WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import { generate, parse, walk } from "css-tree";
-import { PLACEMENTS } from "../src/embed.ts";
+import { PLACEMENTS } from "../src/core/embed.ts";
 import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, PAIRINGS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/landing.ts";
 import { mapCssAssets, mapMarkupAssets, type Composition, type ElementChange, type SectionVariant } from "../src/composition.ts";
 import { screenshot } from "./capture.ts";
@@ -29,9 +29,9 @@ import {
   PATTERNS,
   type Params,
   SHAPES,
-} from "../src/params.ts";
-import { PRESETS } from "../src/presets.ts";
-import { fetchImageSource } from "../src/media.ts";
+} from "../src/core/params.ts";
+import { PRESETS } from "../src/core/presets.ts";
+import { fetchImageSource } from "../src/core/media.ts";
 import { BRIDGE_PORT, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type LandingRootResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
 
 const PORT = Number(process.env.DITHER_BRIDGE_PORT ?? BRIDGE_PORT);

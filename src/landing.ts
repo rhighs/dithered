@@ -8,7 +8,7 @@ import {
   TelegramIcon,
   YoutubeIcon,
 } from "@hugeicons/core-free-icons";
-import { rng } from "./params.ts";
+import { rng } from "./core/params.ts";
 import { parseFragment, serialize, type DefaultTreeAdapterTypes } from "parse5";
 import * as cssTree from "css-tree";
 import {
