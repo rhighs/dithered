@@ -3,7 +3,7 @@ import type { Mode, Params } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { firstImage } from "./image.ts";
 import { postElementAction } from "./stage/landing-editor.ts";
-import { isTypingTarget } from "./studio-persistence.ts";
+import { isInteractiveTarget, isTypingTarget } from "./studio-persistence.ts";
 
 export function useDropAndPaste(options: {
   logoZoneRef: RefObject<HTMLDivElement | null>;
@@ -126,13 +126,13 @@ export function useStudioKeyboardShortcuts(options: {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (isTypingTarget(event.target)) {
+      if (event.defaultPrevented || isTypingTarget(event.target)) {
         return;
       }
 
       if (
         (event.metaKey || event.ctrlKey) &&
-        (event.key.toLowerCase() === "z" || event.key === "y")
+        (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")
       ) {
         event.preventDefault();
         const back = event.key.toLowerCase() === "z" && !event.shiftKey;
@@ -148,16 +148,33 @@ export function useStudioKeyboardShortcuts(options: {
         return;
       }
 
+      if (event.key === "Escape") {
+        if (document.querySelector(".ctxmenu") === null) {
+          setFocus(false);
+        }
+
+        return;
+      }
+
+      if (isInteractiveTarget(event.target)) {
+        return;
+      }
+
       switch (event.key) {
         case "r":
-          if (landingOn) shuffleLanding();
-          else shuffle();
+          if (landingOn) {
+            shuffleLanding();
+          } else {
+            shuffle();
+          }
           break;
         case "s":
           void savePng();
           break;
         case "v":
-          if (!isExportingVideo) void saveVideo();
+          if (!isExportingVideo) {
+            void saveVideo();
+          }
           break;
         case "1":
           showTab("avatar");
@@ -179,9 +196,6 @@ export function useStudioKeyboardShortcuts(options: {
           break;
         case "f":
           setFocus((current) => !current);
-          break;
-        case "Escape":
-          setFocus(false);
           break;
         case " ":
           event.preventDefault();

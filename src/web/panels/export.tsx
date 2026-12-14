@@ -3,7 +3,7 @@ import { PLACEMENTS, type Placement } from "../../core/embed.ts";
 import { INTERACTIONS, MIRRORS, type Params } from "../../core/params.ts";
 import { Ic, Row, Section, Segmented, Slider } from "../components/controls.tsx";
 import type { VideoOptions } from "../export.ts";
-import type { SetParam } from "./params-panel.tsx";
+import type { SetParam } from "./params.tsx";
 
 export function InteractionPanel({ params, set }: { params: Params; set: SetParam }): ReactElement {
   const off = params.interact === "none";

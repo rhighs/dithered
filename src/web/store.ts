@@ -1,5 +1,7 @@
 const DB_NAME = "dithered";
+
 const LEGACY_DB_NAME = "dither-studio";
+
 const STORE_NAME = "kv";
 
 let opened: Promise<IDBDatabase> | null = null;

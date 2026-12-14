@@ -14,9 +14,9 @@ import { fitBox } from "./components/thumb.tsx";
 import { buildContextMenuItems } from "./context-menu-items.ts";
 import { firstImage } from "./image.ts";
 import { InspectorSidebar } from "./panels/inspector-sidebar.tsx";
-import { ArtStage } from "./stage/art-stage.tsx";
+import { ArtStage } from "./stage/art.tsx";
+import { ExportBar, VariationsStrip } from "./stage/footer.tsx";
 import { DEVICES } from "./stage/landing-preview.tsx";
-import { ExportBar, VariationsStrip } from "./stage/stage-footer.tsx";
 import { buildPatternTiles, buildVariations } from "./studio-persistence.ts";
 import { useTheme } from "./theme.ts";
 import {
@@ -120,7 +120,7 @@ export function App(): ReactElement {
         variations,
         image: studio.media.image,
         logo: studio.media.logo,
-        hasHistory: studio.designHistoryCount > 0,
+        hasHistory: landingOn ? studio.landingHistoryCount > 0 : studio.designHistoryCount > 0,
         isExportingVideo: studio.exports.progress !== null,
         focus: studio.focus,
         showTab: studio.showTab,
@@ -130,7 +130,7 @@ export function App(): ReactElement {
         setParam: studio.setParam,
         shuffle: studio.shuffle,
         shuffleLanding: studio.shuffleLanding,
-        undo: studio.undoDesign,
+        undo: landingOn ? studio.undoLanding : studio.undoDesign,
         savePng: studio.exports.savePng,
         copyPng: studio.exports.copyPng,
         saveVideo: studio.exports.saveVideo,

@@ -14,7 +14,7 @@ import {
 import { Ic, Row, Section, Select } from "../components/controls.tsx";
 import { ElementInspector, type SelectedElement } from "../components/element-inspector.tsx";
 import { SectionFields } from "./landing-fields.tsx";
-import { RootSourceSection, VariantsSection } from "./landing-source-panel.tsx";
+import { RootSourceSection, VariantsSection } from "./landing-source.tsx";
 
 export function LandingSectionsPanel({
   landing,
@@ -48,9 +48,20 @@ export function LandingSectionsPanel({
   onVariant: (operation: VariantOperation) => void;
 }): ReactElement {
   const [addLayout, setAddLayout] = useState<SectionLayout>("text");
-  const element =
-    selectedElement?.id === root.id && selectedElement.revision === root.revision
-      ? selectedElement
+  const liveSelectedInfo =
+    selectedElement?.id === root.id
+      ? selectedElement.revision === root.revision
+        ? selectedElement.info
+        : inspectEditableElement(landing, root.id, selectedElement.node)
+      : null;
+  const element: SelectedElement | null =
+    selectedElement && liveSelectedInfo
+      ? {
+          id: root.id,
+          node: selectedElement.node,
+          revision: root.revision,
+          info: liveSelectedInfo,
+        }
       : null;
   const rootInfo = inspectEditableElement(landing, root.id, "root");
   const inspectorTarget: SelectedElement | null =

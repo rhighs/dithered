@@ -27,32 +27,32 @@ export function parsePreviewFrameMessage(raw: unknown): PreviewFrameMessage | nu
   }
 
   const message = raw as Record<string, unknown>;
-  if (message.dither === "preview-ready") {
+  if (message["dither"] === "preview-ready") {
     return { kind: "ready" };
   }
 
   if (
-    message.dither === "preview-scroll" &&
-    typeof message.x === "number" &&
-    Number.isFinite(message.x) &&
-    typeof message.y === "number" &&
-    Number.isFinite(message.y)
+    message["dither"] === "preview-scroll" &&
+    typeof message["x"] === "number" &&
+    Number.isFinite(message["x"]) &&
+    typeof message["y"] === "number" &&
+    Number.isFinite(message["y"])
   ) {
-    return { kind: "scroll", x: message.x, y: message.y };
+    return { kind: "scroll", x: message["x"], y: message["y"] };
   }
 
   if (
-    message.dither === "section-focused" &&
-    (message.id === null || typeof message.id === "string")
+    message["dither"] === "section-focused" &&
+    (message["id"] === null || typeof message["id"] === "string")
   ) {
-    return { kind: "section-focused", id: message.id };
+    return { kind: "section-focused", id: message["id"] };
   }
 
   if (
-    message.dither === "section-select" &&
-    (message.id === null || typeof message.id === "string")
+    message["dither"] === "section-select" &&
+    (message["id"] === null || typeof message["id"] === "string")
   ) {
-    return { kind: "section-select", id: message.id };
+    return { kind: "section-select", id: message["id"] };
   }
 
   return null;
@@ -92,10 +92,20 @@ export function useLandingEditorMessages(options: {
   onCommitLanding: (next: Landing, continuous: boolean) => void;
   onSelectSection: (id: string | null) => void;
   onSelectElement: (selected: SelectedElement | null) => void;
+  onUndo: () => void;
+  onRedo: () => void;
   onError: (message: string) => void;
 }): void {
-  const { enabled, getLanding, onCommitLanding, onSelectSection, onSelectElement, onError } =
-    options;
+  const {
+    enabled,
+    getLanding,
+    onCommitLanding,
+    onSelectSection,
+    onSelectElement,
+    onUndo,
+    onRedo,
+    onError,
+  } = options;
 
   useEffect(() => {
     if (!enabled) {
@@ -105,6 +115,21 @@ export function useLandingEditorMessages(options: {
     const onMessage = (event: MessageEvent): void => {
       const frame = document.querySelector<HTMLIFrameElement>(".lframe iframe");
       if (event.origin !== "null" || event.source !== frame?.contentWindow) {
+        return;
+      }
+
+      if (
+        event.data &&
+        typeof event.data === "object" &&
+        (event.data as { dither?: unknown }).dither === "history"
+      ) {
+        const action = (event.data as { action?: unknown }).action;
+        if (action === "undo") {
+          onUndo();
+        } else if (action === "redo") {
+          onRedo();
+        }
+
         return;
       }
 
@@ -162,5 +187,14 @@ export function useLandingEditorMessages(options: {
 
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [enabled, getLanding, onCommitLanding, onSelectSection, onSelectElement, onError]);
+  }, [
+    enabled,
+    getLanding,
+    onCommitLanding,
+    onSelectSection,
+    onSelectElement,
+    onUndo,
+    onRedo,
+    onError,
+  ]);
 }

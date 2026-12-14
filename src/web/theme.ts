@@ -2,10 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import { bestEffort } from "../core/safety.ts";
 
 export type ThemePreference = "system" | "light" | "dark";
+
 export type ResolvedTheme = "light" | "dark";
 
 const THEME_KEY = "dithered:theme";
+
 const LEGACY_THEME_KEY = "dither-avatar:theme";
+
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function readStoredPreference(): ThemePreference {
@@ -41,9 +44,9 @@ export function useTheme(): {
   useEffect(() => {
     const root = document.documentElement;
     if (preference === "system") {
-      delete root.dataset.theme;
+      delete root.dataset["theme"];
     } else {
-      root.dataset.theme = preference;
+      root.dataset["theme"] = preference;
     }
 
     setResolved(resolveTheme(preference));

@@ -10,9 +10,9 @@ import {
   type Params,
   randomize,
 } from "../core/params.ts";
-import type { Request, StatePushMessage, StateSyncMessage } from "../core/protocol.ts";
+import type { Request, StateSyncMessage } from "../core/protocol.ts";
+import { pushHistory } from "../core/studio-model.ts";
 import { createStudioState, type MediaAsset, type StudioState } from "../core/studio-state.ts";
-import { pushHistory } from "../core/studio-types.ts";
 import { type Job, useBridge } from "./bridge.ts";
 import { describeRequest } from "./bridge-describe.ts";
 import { handleBridgeRequest } from "./bridge-request.ts";
@@ -22,12 +22,14 @@ import {
   type AvatarSize,
   hasInitialDesignHash,
   initialDesign,
+  isDeepEqual,
   outputSizeFor,
   persistDesign,
   savedLanding,
 } from "./studio-persistence.ts";
 import { useLandingActions } from "./use-landing-actions.ts";
 import { useMediaActions } from "./use-media-actions.ts";
+import { useServerPush } from "./use-server-push.ts";
 import { useStudioExports } from "./use-studio-exports.ts";
 import { useStudioMedia } from "./use-studio-media.ts";
 
@@ -59,10 +61,11 @@ export function useStudioState() {
   const lastDesignEditRef = useRef(0);
   const hasInitialHashRef = useRef(hasInitialDesignHash());
   const syncedFromServerRef = useRef(false);
-  const pushTimerRef = useRef(0);
-  const pendingPushRef = useRef<Omit<StatePushMessage, "type"> | null>(null);
-  const pushStateFnRef = useRef<(payload: Omit<StatePushMessage, "type">) => void>(() => {});
+  const recordLandingDesignEditRef = useRef<(prev: StudioState, pushSnap: boolean) => void>(
+    () => {},
+  );
   const contextKeyRef = useRef("");
+  const { queueServerPush, cancelPendingPush, pushDirect, bindPushFn } = useServerPush();
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -83,42 +86,6 @@ export function useStudioState() {
     setDesignFuture([]);
   }, []);
 
-  const queueServerPush = useCallback(
-    (patch: Omit<StatePushMessage, "type">, immediate = false) => {
-      const merged: Omit<StatePushMessage, "type"> = {
-        ...pendingPushRef.current,
-        ...patch,
-        ...(pendingPushRef.current?.media || patch.media
-          ? { media: { ...pendingPushRef.current?.media, ...patch.media } }
-          : {}),
-      };
-
-      if (immediate) {
-        window.clearTimeout(pushTimerRef.current);
-        pushTimerRef.current = 0;
-        pendingPushRef.current = null;
-        pushStateFnRef.current(merged);
-        return;
-      }
-
-      pendingPushRef.current = merged;
-      window.clearTimeout(pushTimerRef.current);
-      pushTimerRef.current = window.setTimeout(() => {
-        pushTimerRef.current = 0;
-        const payload = pendingPushRef.current;
-        pendingPushRef.current = null;
-        if (payload) {
-          pushStateFnRef.current(payload);
-        }
-      }, 150);
-    },
-    [],
-  );
-
-  useEffect(() => {
-    return () => window.clearTimeout(pushTimerRef.current);
-  }, []);
-
   const applyRestoredLogo = useCallback((asset: MediaAsset) => {
     if (syncedFromServerRef.current) {
       return;
@@ -131,7 +98,10 @@ export function useStudioState() {
     });
   }, []);
 
-  const media = useStudioMedia({ onRestoredLogo: applyRestoredLogo });
+  const media = useStudioMedia({
+    onRestoredLogo: applyRestoredLogo,
+    isSyncedFromServer,
+  });
 
   const commitDesign = useCallback(
     (nextDesign: Design, continuous = false) => {
@@ -143,6 +113,8 @@ export function useStudioState() {
       if (pushSnap) {
         clearDesignRedo();
       }
+
+      recordLandingDesignEditRef.current(prev, pushSnap);
 
       updateState({
         ...prev,
@@ -182,10 +154,17 @@ export function useStudioState() {
     (format: Format) => {
       const prev = stateRef.current;
       const nextDesign: Design = { ...prev.design, format };
-      updateState({ ...prev, design: nextDesign, revision: prev.revision + 1 });
+      clearDesignRedo();
+      recordLandingDesignEditRef.current(prev, true);
+      updateState({
+        ...prev,
+        design: nextDesign,
+        history: { ...prev.history, design: pushHistory(prev.history.design, prev.design) },
+        revision: prev.revision + 1,
+      });
       queueServerPush({ design: nextDesign }, true);
     },
-    [updateState, queueServerPush],
+    [updateState, queueServerPush, clearDesignRedo],
   );
 
   const undoDesign = useCallback(() => {
@@ -257,12 +236,13 @@ export function useStudioState() {
     state,
     getState,
     updateState,
-    commitDesign,
+    clearDesignRedo,
     queueServerPush,
     isSyncedFromServer,
     watching,
     notify,
   });
+  recordLandingDesignEditRef.current = landingActions.recordLandingDesignEdit;
 
   contextKeyRef.current = `${state.design.mode}:${landingActions.landingOn}`;
 
@@ -287,37 +267,62 @@ export function useStudioState() {
 
   const onStateSync = useCallback(
     (message: StateSyncMessage) => {
+      cancelPendingPush();
+
       if (message.revision === 0 && hasInitialHashRef.current) {
         hasInitialHashRef.current = false;
         syncedFromServerRef.current = true;
-        pushStateFnRef.current({ design: stateRef.current.design });
+        pushDirect({ design: stateRef.current.design });
         return;
       }
 
       hasInitialHashRef.current = false;
       syncedFromServerRef.current = true;
       landingActions.markLandingTouched();
+      landingActions.resetLastLandingEdit();
+      lastDesignEditRef.current = 0;
+      clearDesignRedo();
+      landingActions.clearLandingRedo();
+
       const prev = stateRef.current;
+      const designChanged = !isDeepEqual(message.design, prev.design);
+      const landingChanged = !isDeepEqual(message.landing, prev.landing);
 
       if (message.revision > 0) {
-        const landingChanged = JSON.stringify(message.landing) !== JSON.stringify(prev.landing);
         if (landingChanged) {
           landingActions.setLandingOn(true);
         } else if (message.design.mode === "avatar" && prev.design.mode !== "avatar") {
           landingActions.setLandingOn(false);
         }
+
+        if (landingChanged || (designChanged && landingActions.isLandingOn())) {
+          landingActions.recordSyncedSnapshot(prev);
+        }
       }
+
+      const nextHistory =
+        message.revision > 0
+          ? {
+              design: designChanged
+                ? pushHistory(prev.history.design, prev.design)
+                : prev.history.design,
+              landing: landingChanged
+                ? pushHistory(prev.history.landing, prev.landing)
+                : prev.history.landing,
+            }
+          : prev.history;
 
       updateState({
         ...prev,
         design: message.design,
         landing: message.landing,
         media: message.media,
+        history: nextHistory,
         revision: message.revision,
       });
       media.syncFromMediaSnapshot(message.media);
     },
-    [updateState, media, landingActions],
+    [cancelPendingPush, clearDesignRedo, pushDirect, updateState, media, landingActions],
   );
 
   const outputSize = useCallback(
@@ -347,12 +352,13 @@ export function useStudioState() {
         setLandingOn: landingActions.setLandingOn,
         setSelectedSection: landingActions.setSelectedSection,
         clearSelectedElement: landingActions.clearSelectedElement,
+        whenMediaReady: media.whenMediaReady,
       }),
-    [getState, updateState, clearDesignRedo, outputSize, mediaActions, landingActions],
+    [getState, updateState, clearDesignRedo, outputSize, media, mediaActions, landingActions],
   );
 
   const bridge = useBridge(handleRequest, describeRequest, { onStateSync });
-  pushStateFnRef.current = bridge.pushState;
+  bindPushFn(bridge.pushState);
 
   const exports = useStudioExports({
     getState,
@@ -375,7 +381,6 @@ export function useStudioState() {
     params: state.design[state.design.mode],
     designHistoryCount: state.history.design.length,
     designFutureCount: designFuture.length,
-    landingHistoryCount: state.history.landing.length,
     avatarSize,
     setAvatarSize,
     video,

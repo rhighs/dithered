@@ -187,7 +187,7 @@ export function ElementInspector({
           />
           <DraftField
             label="Image description (alt)"
-            value={info.attributes.alt ?? info.attributes["aria-label"] ?? ""}
+            value={info.attributes["alt"] ?? info.attributes["aria-label"] ?? ""}
             onCommit={(value) =>
               onChange({
                 kind: "attributes",
@@ -245,7 +245,7 @@ export function ElementInspector({
         <div className="inspector-group">
           <DraftField
             label="Link destination"
-            value={info.attributes.href ?? ""}
+            value={info.attributes["href"] ?? ""}
             onCommit={(value) => onChange({ kind: "attributes", values: { href: value.trim() } })}
           />
           <DraftField
@@ -255,7 +255,7 @@ export function ElementInspector({
           />
           <DraftField
             label="Link title"
-            value={info.attributes.title ?? ""}
+            value={info.attributes["title"] ?? ""}
             onCommit={(value) => onChange({ kind: "attributes", values: { title: value || null } })}
           />
         </div>

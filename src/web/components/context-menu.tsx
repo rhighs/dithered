@@ -124,7 +124,7 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
           onBack();
         } else if (event.key === "ArrowRight") {
           const el = list[currentIndex];
-          const index = Number(el?.dataset.index);
+          const index = Number(el?.dataset["index"]);
           const item = items[index];
           if (el && item && item !== "-" && item.items) {
             event.preventDefault();

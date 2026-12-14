@@ -19,10 +19,13 @@ import {
 import { bestEffort } from "../core/safety.ts";
 
 export const DESIGN_KEY = "dither.design";
+
 export const LANDING_KEY = "dither.landing";
+
 export const LOGO_KEY = "dither.logo";
 
 export const AVATAR_SIZES = ["native", "256", "512", "1024", "2048"] as const;
+
 export type AvatarSize = (typeof AVATAR_SIZES)[number];
 
 export function hasInitialDesignHash(): boolean {
@@ -116,11 +119,22 @@ export function shareUrl(design: Design): string {
   return `${location.origin}${location.pathname}#${encode(design)}`;
 }
 
+const INTERACTIVE_TARGET_SELECTOR =
+  'button, a[href], summary, [role="switch"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], [role="checkbox"], [role="slider"], .ctxmenu';
+
 export function isTypingTarget(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
   );
+}
+
+export function isInteractiveTarget(target: EventTarget | null): boolean {
+  if (typeof document !== "undefined" && document.querySelector(".ctxmenu") !== null) {
+    return true;
+  }
+
+  return target instanceof Element && target.closest(INTERACTIVE_TARGET_SELECTOR) !== null;
 }
 
 const VARIATION_COUNT = 8;
@@ -140,6 +154,36 @@ export function buildPatternTiles(
         cells: Math.min(params.cells, 32),
       },
     }));
+}
+
+export function isDeepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+
+  if (typeof left !== "object" || left === null || typeof right !== "object" || right === null) {
+    return false;
+  }
+
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) {
+      return false;
+    }
+
+    return left.every((item, index) => isDeepEqual(item, right[index]));
+  }
+
+  const leftRecord = left as Record<string, unknown>;
+  const rightRecord = right as Record<string, unknown>;
+  const leftKeys = Object.keys(leftRecord).filter((key) => leftRecord[key] !== undefined);
+  const rightKeys = Object.keys(rightRecord).filter((key) => rightRecord[key] !== undefined);
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+
+  return leftKeys.every(
+    (key) => Object.hasOwn(rightRecord, key) && isDeepEqual(leftRecord[key], rightRecord[key]),
+  );
 }
 
 export function buildVariations(params: Params, mode: Mode, variationSeed: number): Params[] {

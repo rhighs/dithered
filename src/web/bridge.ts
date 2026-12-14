@@ -31,7 +31,9 @@ export type BridgeOptions = {
 };
 
 const INITIAL_RETRY_MS = 2000;
+
 const MAX_RETRY_MS = 15_000;
+
 const KEEP_ACTIVITIES = 40;
 
 export function bridgeWebSocketUrl(loc: { protocol: string; host: string }): string | null {
@@ -53,7 +55,7 @@ export function isDitheredHealthPayload(value: unknown): boolean {
   }
 
   const record = value as Record<string, unknown>;
-  return record.app === "dithered" && record.ok === true;
+  return record["app"] === "dithered" && record["ok"] === true;
 }
 
 export async function probeSameOriginBridge(
@@ -116,12 +118,10 @@ export function useBridge(
       return;
     }
 
-    let socket: WebSocket | null = null;
     let retryTimer = 0;
     let closed = false;
     let everConnected = false;
     let retryDelay = INITIAL_RETRY_MS;
-    let running = 0;
     let noticeId = -1;
     const probeAbort = new AbortController();
 
@@ -153,14 +153,23 @@ export function useBridge(
         return;
       }
 
-      socket = new WebSocket(wsUrl);
-      socketRef.current = socket;
+      const ws = new WebSocket(wsUrl);
+      let inFlight = 0;
+      socketRef.current = ws;
 
-      socket.onopen = () => {
+      const isCurrentOpen = (): boolean =>
+        !closed && socketRef.current === ws && ws.readyState === WebSocket.OPEN;
+
+      ws.onopen = () => {
+        if (closed || socketRef.current !== ws) {
+          ws.close();
+          return;
+        }
+
         everConnected = true;
         retryDelay = INITIAL_RETRY_MS;
         setStatus("connected");
-        socket?.send(
+        ws.send(
           JSON.stringify({
             hello: "dither",
             url: window.location.origin + window.location.pathname,
@@ -168,11 +177,12 @@ export function useBridge(
         );
       };
 
-      socket.onclose = () => {
-        if (socketRef.current === socket) {
-          socketRef.current = null;
+      ws.onclose = () => {
+        if (socketRef.current !== ws) {
+          return;
         }
 
+        socketRef.current = null;
         if (closed) {
           return;
         }
@@ -181,11 +191,15 @@ export function useBridge(
         scheduleReconnect();
       };
 
-      socket.onerror = () => {
-        socket?.close();
+      ws.onerror = () => {
+        ws.close();
       };
 
-      socket.onmessage = async (event) => {
+      ws.onmessage = async (event) => {
+        if (closed || socketRef.current !== ws) {
+          return;
+        }
+
         let msg: ServerToTabMessage;
         try {
           msg = JSON.parse(String(event.data)) as ServerToTabMessage;
@@ -215,6 +229,7 @@ export function useBridge(
               ms: 0,
             });
           }
+
           return;
         }
 
@@ -227,7 +242,7 @@ export function useBridge(
           state: "running",
           started,
         });
-        running++;
+        inFlight++;
         setStatus("busy");
 
         const job: Job = {
@@ -250,8 +265,13 @@ export function useBridge(
           });
         }
 
-        socket?.send(JSON.stringify(reply));
-        if (--running === 0) {
+        inFlight = Math.max(0, inFlight - 1);
+        if (!isCurrentOpen()) {
+          return;
+        }
+
+        ws.send(JSON.stringify(reply));
+        if (inFlight === 0) {
           setStatus("connected");
         }
       };
@@ -298,7 +318,7 @@ export function useBridge(
       window.clearTimeout(retryTimer);
       window.removeEventListener("online", onResume);
       document.removeEventListener("visibilitychange", onResume);
-      socket?.close();
+      socketRef.current?.close();
       socketRef.current = null;
     };
   }, []);

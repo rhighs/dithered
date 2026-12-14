@@ -125,30 +125,40 @@ export function Segmented<T extends string>({
     }
 
     const index = options.findIndex((option) => option.value === value);
-    const next = options[(index + step + options.length) % options.length];
+    const nextIndex = (index + step + options.length) % options.length;
+    const next = options[nextIndex];
     if (!next) {
       return;
     }
 
     event.preventDefault();
+    event.stopPropagation();
+    event.nativeEvent.stopPropagation();
     onChange(next.value);
+    event.currentTarget.querySelectorAll<HTMLButtonElement>("button")[nextIndex]?.focus();
   };
 
   return (
     <fieldset className="seg" aria-label={label} onKeyDown={onKeyDown}>
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-pressed={option.value === value}
-          aria-label={option.tip}
-          tabIndex={option.value === value ? 0 : -1}
-          data-tip={option.tip}
-          onClick={() => onChange(option.value)}
-        >
-          {option.label}
-        </button>
-      ))}
+      {options.map((option) => {
+        const hasVisibleText = typeof option.label === "string" || typeof option.label === "number";
+
+        return (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={option.value === value}
+            aria-label={hasVisibleText ? undefined : option.tip}
+            aria-description={hasVisibleText ? option.tip : undefined}
+            title={option.tip}
+            tabIndex={option.value === value ? 0 : -1}
+            data-tip={option.tip}
+            onClick={() => onChange(option.value)}
+          >
+            {option.label}
+          </button>
+        );
+      })}
     </fieldset>
   );
 }

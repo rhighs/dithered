@@ -6,8 +6,11 @@ import { LandingFrame } from "../stage/landing-preview.tsx";
 import { fitBox } from "./thumb.tsx";
 
 const MARGIN = 48;
+
 const CAPTION = 56;
+
 const LINGER_MS = 6000;
+
 const FEED_ROWS = 6;
 
 function useFreshActivity(log: Activity[]): boolean {
@@ -156,7 +159,13 @@ export function AgentView({
     };
   }, [onClose]);
 
+  const showingArt = html === undefined;
+
   useEffect(() => {
+    if (!showingArt) {
+      return;
+    }
+
     const host = holder.current;
     if (!host) {
       return;
@@ -166,6 +175,7 @@ export function AgentView({
     let instance: Renderer;
     try {
       instance = new Renderer(canvas);
+      setFailed(null);
     } catch (error) {
       setFailed(error instanceof Error ? error.message : String(error));
       return;
@@ -179,7 +189,7 @@ export function AgentView({
       instance.dispose();
       canvas.remove();
     };
-  }, []);
+  }, [showingArt]);
 
   const view = fitBox(
     width,
@@ -190,8 +200,12 @@ export function AgentView({
 
   useEffect(() => {
     void version;
+    if (!showingArt) {
+      return;
+    }
+
     const instance = renderer.current;
-    if (!instance) {
+    if (!instance?.canvas.isConnected) {
       return;
     }
 
@@ -200,24 +214,67 @@ export function AgentView({
     const dpr = Math.min(devicePixelRatio, 2);
     const pixelWidth = Math.round(view.width * dpr);
     const pixelHeight = Math.round(view.height * dpr);
-    const clocked = params.animate && params.drive === "time";
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let still = motion.matches;
     let frame = 0;
 
-    const tick = (now: number): void => {
-      instance.render(
-        params,
-        pixelWidth,
-        pixelHeight,
-        phaseAt(params, (now - started.current) / 1000),
-      );
-      if (clocked) {
+    const shouldAnimate = (): boolean =>
+      params.animate && params.drive === "time" && !still && !document.hidden;
+
+    const schedule = (): void => {
+      if (frame === 0 && !document.hidden) {
         frame = requestAnimationFrame(tick);
       }
     };
 
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
-  }, [params, view.width, view.height, version]);
+    const tick = (now: number): void => {
+      frame = 0;
+      if (!instance.canvas.isConnected || document.hidden) {
+        return;
+      }
+
+      const phase = still ? params.phase : phaseAt(params, (now - started.current) / 1000);
+      instance.render(params, pixelWidth, pixelHeight, phase);
+
+      if (shouldAnimate()) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    const onVisibility = (): void => {
+      if (document.hidden) {
+        if (frame !== 0) {
+          cancelAnimationFrame(frame);
+          frame = 0;
+        }
+      } else {
+        schedule();
+      }
+    };
+
+    const onMotionChange = (event: MediaQueryListEvent): void => {
+      still = event.matches;
+      schedule();
+    };
+
+    if (document.hidden) {
+      instance.render(params, pixelWidth, pixelHeight, params.phase);
+    } else {
+      schedule();
+    }
+
+    document.addEventListener("visibilitychange", onVisibility);
+    motion.addEventListener("change", onMotionChange);
+
+    return () => {
+      if (frame !== 0) {
+        cancelAnimationFrame(frame);
+      }
+
+      document.removeEventListener("visibilitychange", onVisibility);
+      motion.removeEventListener("change", onMotionChange);
+    };
+  }, [showingArt, params, view.width, view.height, version]);
 
   const current = [...log].reverse().find((entry) => entry.state === "running");
   const last = log.at(-1);

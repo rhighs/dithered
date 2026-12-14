@@ -18,7 +18,6 @@
   --ca-inverse: #18181b;
   --ca-inverse-hover: #27272a;
   --ca-on-inverse: #fafafa;
-  --ca-on-inverse-2: #a1a1aa;
 
   --ca-selected-bg: #18181b;
   --ca-selected-fg: #fafafa;
@@ -28,21 +27,12 @@
   --ca-accent-soft: #f1edfd;
   --ca-accent-fg: #5b3fd0;
   --ca-scenario: #0e8a83;
-  --ca-scenario-soft: #e3f4f2;
-  --ca-scenario-fg: #0b6b66;
   --ca-focus: #2563eb;
   --ca-ok: #16a34a;
-  --ca-ok-soft: #e8f7ee;
-  --ca-ok-fg: #166534;
   --ca-warn: #d97706;
-  --ca-warn-soft: #fdf4e3;
-  --ca-warn-fg: #92400e;
   --ca-danger: #dc2626;
   --ca-danger-soft: #fdecec;
   --ca-danger-fg: #991b1b;
-
-  --ca-logo-plate: #ffffff;
-  --ca-logo-ring: rgba(24, 24, 27, 0.1);
 
   --ca-font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --ca-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, monospace;
@@ -51,25 +41,19 @@
   --ca-fs-sm: 12px;
   --ca-fs-md: 13px;
   --ca-fs-lg: 15px;
-  --ca-fs-xl: 18px;
   --ca-fs-2xl: 22px;
-  --ca-lh-tight: 1.25;
   --ca-lh: 1.45;
   --ca-lh-loose: 1.6;
-  --ca-fw-regular: 400;
   --ca-fw-medium: 500;
   --ca-fw-semibold: 600;
   --ca-tracking-caps: 0.05em;
 
-  --ca-space-0: 2px;
   --ca-space-1: 4px;
   --ca-space-1h: 6px;
   --ca-space-2: 8px;
   --ca-space-3: 12px;
   --ca-space-4: 16px;
-  --ca-space-5: 20px;
   --ca-space-6: 24px;
-  --ca-space-8: 32px;
 
   --ca-radius-xs: 4px;
   --ca-radius-sm: 6px;
@@ -86,9 +70,6 @@
   --ca-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ca-dur-fast: 120ms;
   --ca-dur: 220ms;
-
-  --ca-left-width: 272px;
-  --ca-right-width: 380px;
 
   color-scheme: light;
 }
@@ -112,7 +93,6 @@
     --ca-inverse: #ededef;
     --ca-inverse-hover: #d4d4d8;
     --ca-on-inverse: #18181b;
-    --ca-on-inverse-2: #52525b;
     --ca-selected-bg: #2c2c32;
     --ca-selected-fg: #f4f4f5;
     --ca-selected-fg-2: #9a9aa3;
@@ -120,20 +100,12 @@
     --ca-accent-soft: rgba(143, 120, 245, 0.14);
     --ca-accent-fg: #b6a7fa;
     --ca-scenario: #3cc4b9;
-    --ca-scenario-soft: rgba(60, 196, 185, 0.14);
-    --ca-scenario-fg: #7fdcd3;
     --ca-focus: #60a5fa;
     --ca-ok: #22c55e;
-    --ca-ok-soft: rgba(34, 197, 94, 0.13);
-    --ca-ok-fg: #86efac;
     --ca-warn: #f59e0b;
-    --ca-warn-soft: rgba(245, 158, 11, 0.13);
-    --ca-warn-fg: #fcd34d;
     --ca-danger: #f05252;
     --ca-danger-soft: rgba(240, 82, 82, 0.13);
     --ca-danger-fg: #fca5a5;
-    --ca-logo-plate: #26262b;
-    --ca-logo-ring: rgba(255, 255, 255, 0.08);
     --ca-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
     --ca-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
     --ca-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);
@@ -160,7 +132,6 @@
   --ca-inverse: #ededef;
   --ca-inverse-hover: #d4d4d8;
   --ca-on-inverse: #18181b;
-  --ca-on-inverse-2: #52525b;
   --ca-selected-bg: #2c2c32;
   --ca-selected-fg: #f4f4f5;
   --ca-selected-fg-2: #9a9aa3;
@@ -168,20 +139,12 @@
   --ca-accent-soft: rgba(143, 120, 245, 0.14);
   --ca-accent-fg: #b6a7fa;
   --ca-scenario: #3cc4b9;
-  --ca-scenario-soft: rgba(60, 196, 185, 0.14);
-  --ca-scenario-fg: #7fdcd3;
   --ca-focus: #60a5fa;
   --ca-ok: #22c55e;
-  --ca-ok-soft: rgba(34, 197, 94, 0.13);
-  --ca-ok-fg: #86efac;
   --ca-warn: #f59e0b;
-  --ca-warn-soft: rgba(245, 158, 11, 0.13);
-  --ca-warn-fg: #fcd34d;
   --ca-danger: #f05252;
   --ca-danger-soft: rgba(240, 82, 82, 0.13);
   --ca-danger-fg: #fca5a5;
-  --ca-logo-plate: #26262b;
-  --ca-logo-ring: rgba(255, 255, 255, 0.08);
   --ca-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.4);
   --ca-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.3);
   --ca-shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.4);

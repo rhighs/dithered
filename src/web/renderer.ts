@@ -1,9 +1,7 @@
 import type { Params } from "../core/params.ts";
 import { FRAG, VERT } from "../core/shader-source.ts";
 import {
-  type DesignUniforms,
   designUniforms,
-  type FrameRect,
   NO_POINTER,
   type Pointer,
   phaseAt,
@@ -11,20 +9,10 @@ import {
   stepPhase,
 } from "../core/shader-uniforms.ts";
 
-export {
-  type DesignUniforms,
-  designUniforms,
-  FRAG,
-  type FrameRect,
-  NO_POINTER,
-  type Pointer,
-  phaseAt,
-  pointerIn,
-  stepPhase,
-  VERT,
-};
+export { NO_POINTER, phaseAt, pointerIn };
 
 let source: { bitmap: ImageBitmap; version: number } | null = null;
+
 let sourceVersion = 0;
 
 export function setSourceImage(bitmap: ImageBitmap | null): void {
@@ -33,6 +21,7 @@ export function setSourceImage(bitmap: ImageBitmap | null): void {
 }
 
 let logo: ImageBitmap | null = null;
+
 let logoVersion = 0;
 
 export function setLogoImage(bitmap: ImageBitmap | null): void {

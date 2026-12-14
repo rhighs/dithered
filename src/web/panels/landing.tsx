@@ -20,8 +20,8 @@ import { Ic, Row, Section, Segmented, Slider, Switch } from "../components/contr
 import { DraftField, type SelectedElement } from "../components/element-inspector.tsx";
 import { Thumb } from "../components/thumb.tsx";
 import { ColourField, FontField } from "./landing-fields.tsx";
-import { LandingRegionPanel } from "./landing-region-panel.tsx";
-import { LandingSectionsPanel } from "./landing-sections-panel.tsx";
+import { LandingRegionPanel } from "./landing-region.tsx";
+import { LandingSectionsPanel } from "./landing-sections.tsx";
 
 const PAGE_ROOT_IDS = [
   "page:header",

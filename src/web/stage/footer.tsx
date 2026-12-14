@@ -3,7 +3,7 @@ import { encode, type Mode, type Params } from "../../core/params.ts";
 import { Ic, Segmented } from "../components/controls.tsx";
 import { Thumb } from "../components/thumb.tsx";
 import type { VideoOptions } from "../export.ts";
-import { AspectGlyph } from "../panels/presets-panel.tsx";
+import { AspectGlyph } from "../panels/presets.tsx";
 import { AVATAR_SIZES, type AvatarSize, nativeAvatarSide } from "../studio-persistence.ts";
 
 export function VariationsStrip({

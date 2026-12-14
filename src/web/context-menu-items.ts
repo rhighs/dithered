@@ -104,7 +104,7 @@ export function buildContextMenuItems(
     ];
   }
 
-  const pattern = target?.closest<HTMLElement>("[data-pattern]")?.dataset.pattern as
+  const pattern = target?.closest<HTMLElement>("[data-pattern]")?.dataset["pattern"] as
     | PatternId
     | undefined;
   if (pattern) {
@@ -138,7 +138,7 @@ export function buildContextMenuItems(
     ];
   }
 
-  const variationKey = target?.closest<HTMLElement>("[data-variation]")?.dataset.variation;
+  const variationKey = target?.closest<HTMLElement>("[data-variation]")?.dataset["variation"];
   const variation = variationKey
     ? deps.variations.find((item) => encode(item) === variationKey)
     : undefined;

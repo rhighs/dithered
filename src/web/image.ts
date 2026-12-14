@@ -1,7 +1,7 @@
 import { fetchImageSource } from "../core/media.ts";
 import { extractPalette } from "../core/params.ts";
 import { defined } from "../core/safety.ts";
-import { type MediaAsset, normalizeMediaAsset } from "../core/studio-types.ts";
+import { type MediaAsset, normalizeMediaAsset } from "../core/studio-model.ts";
 
 export type LoadedImage = {
   name: string;
@@ -11,8 +11,11 @@ export type LoadedImage = {
 };
 
 const MAX_SIDE = 2048;
+
 const SVG_SIDE = 1024;
+
 const MAX_DOCUMENT_IMAGE = 4_000_000;
+
 const DOCUMENT_IMAGE_ERROR =
   "Image is too large for this document. Choose a smaller image or simplify the SVG (embedded sources must be under 4 million characters).";
 

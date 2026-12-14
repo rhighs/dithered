@@ -36,6 +36,7 @@ export type BridgeRequestContext = {
   setLandingOn: (on: boolean) => void;
   setSelectedSection: (id: string | null) => void;
   clearSelectedElement: () => void;
+  whenMediaReady?: () => Promise<void>;
 };
 
 export async function handleBridgeRequest(
@@ -90,8 +91,12 @@ export async function handleBridgeRequest(
 
     case "set_image": {
       const patch: Partial<Params> = {};
-      if (req.fit) patch.fit = req.fit;
-      if (req.colorMap) patch.colorMap = req.colorMap;
+      if (req.fit) {
+        patch.fit = req.fit;
+      }
+      if (req.colorMap) {
+        patch.colorMap = req.colorMap;
+      }
       const next = await ctx.acceptImageBlob(base64ToBlob(req.data, req.mime), req.name, {
         mode,
         ...(req.extractPalette !== undefined ? { extract: req.extractPalette } : {}),
@@ -234,7 +239,9 @@ export async function handleBridgeRequest(
         throw new Error("width and height must be between 8 and 4096");
       }
 
-      const params = state.design[mode];
+      await ctx.whenMediaReady?.();
+      const latestState = ctx.getState();
+      const params = latestState.design[mode];
       job.detail(
         req.type === "render_image"
           ? `${width}×${height}`

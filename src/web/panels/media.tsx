@@ -3,7 +3,7 @@ import { COLOR_MAPS, FITS, type Params } from "../../core/params.ts";
 import { Ic, Row, Section, Segmented, Slider, Switch } from "../components/controls.tsx";
 import { UrlImport } from "../components/media-field.tsx";
 import type { LoadedImage } from "../image.ts";
-import type { SetParam } from "./params-panel.tsx";
+import type { SetParam } from "./params.tsx";
 
 export function ImagePanel({
   image,

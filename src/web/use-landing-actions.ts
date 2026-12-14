@@ -7,7 +7,6 @@ import {
   getEditableRoot,
   inspectEditableElement,
   LANDING_DEFAULTS,
-  type Landing,
   type LandingPatch,
   type LandingPreset,
   patchLanding,
@@ -20,16 +19,16 @@ import type { Design } from "../core/params.ts";
 import { applyPreset, PRESETS } from "../core/presets.ts";
 import type { StatePushMessage } from "../core/protocol.ts";
 import { exportLanding, type StudioState } from "../core/studio-state.ts";
-import { pushHistory } from "../core/studio-types.ts";
 import { type SelectedElement, useLandingEditorMessages } from "./stage/landing-editor.ts";
 import { getItem, setItem } from "./store.ts";
 import { LANDING_KEY } from "./studio-persistence.ts";
+import { useLandingHistory } from "./use-landing-history.ts";
 
 export function useLandingActions(options: {
   state: StudioState;
   getState: () => StudioState;
   updateState: (next: StudioState) => void;
-  commitDesign: (next: Design, continuous?: boolean) => void;
+  clearDesignRedo: () => void;
   queueServerPush: (patch: Omit<StatePushMessage, "type">, immediate?: boolean) => void;
   isSyncedFromServer: () => boolean;
   watching: boolean;
@@ -39,7 +38,7 @@ export function useLandingActions(options: {
     state,
     getState,
     updateState,
-    commitDesign,
+    clearDesignRedo,
     queueServerPush,
     isSyncedFromServer,
     watching,
@@ -47,54 +46,28 @@ export function useLandingActions(options: {
   } = options;
 
   const [landingOn, setLandingOn] = useState(false);
+  const landingOnRef = useRef(landingOn);
+  landingOnRef.current = landingOn;
   const [landingHtml, setLandingHtml] = useState("");
   const [landingLoaded, setLandingLoaded] = useState(false);
   const [selectedSection, setSelectedSection] = useState<string | null>(null);
   const [selectedElement, setSelectedElement] = useState<SelectedElement | null>(null);
-  const [landingFuture, setLandingFuture] = useState<Landing[]>([]);
 
-  const landingFutureRef = useRef(landingFuture);
-  landingFutureRef.current = landingFuture;
-  const lastLandingEditRef = useRef(0);
-  const landingTouchedRef = useRef(false);
+  const isLandingOn = useCallback(() => landingOnRef.current, []);
 
-  const markLandingTouched = useCallback(() => {
-    landingTouchedRef.current = true;
-  }, []);
+  const history = useLandingHistory({
+    state,
+    getState,
+    updateState,
+    clearDesignRedo,
+    queueServerPush,
+    isLandingOn,
+  });
 
-  const clearLandingRedo = useCallback(() => {
-    landingFutureRef.current = [];
-    setLandingFuture([]);
-  }, []);
+  const { commitLanding, commitLandingWithDesign, undoLanding, redoLanding, isLandingTouched } =
+    history;
 
   const getLanding = useCallback(() => getState().landing, [getState]);
-
-  const commitLanding = useCallback(
-    (nextLanding: Landing, continuous = false) => {
-      const prev = getState();
-      if (nextLanding === prev.landing) {
-        return;
-      }
-
-      const now = performance.now();
-      const pushSnap =
-        !continuous || !lastLandingEditRef.current || now - lastLandingEditRef.current > 700;
-      lastLandingEditRef.current = continuous ? now : 0;
-      landingTouchedRef.current = true;
-      clearLandingRedo();
-
-      updateState({
-        ...prev,
-        landing: nextLanding,
-        history: pushSnap
-          ? { ...prev.history, landing: pushHistory(prev.history.landing, prev.landing) }
-          : prev.history,
-        revision: prev.revision + 1,
-      });
-      queueServerPush({ landing: nextLanding }, !continuous);
-    },
-    [getState, updateState, queueServerPush, clearLandingRedo],
-  );
 
   const changeLanding = useCallback(
     (patch: LandingPatch) => {
@@ -142,6 +115,15 @@ export function useLandingActions(options: {
 
         if (operation.op === "compose" || operation.op === "apply-variant") {
           setSelectedElement(null);
+        } else if (operation.op === "element") {
+          const root = getEditableRoot(next, operation.id);
+          const info =
+            operation.change.kind === "remove"
+              ? null
+              : inspectEditableElement(next, root.id, operation.node);
+          setSelectedElement(
+            info ? { id: root.id, node: operation.node, revision: root.revision, info } : null,
+          );
         }
 
         if (operation.op === "add" || operation.op === "duplicate") {
@@ -167,8 +149,9 @@ export function useLandingActions(options: {
       }
 
       try {
-        const root = getEditableRoot(getState().landing, selectedElement.id);
-        if (root.revision !== selectedElement.revision) {
+        const current = getState().landing;
+        const info = inspectEditableElement(current, selectedElement.id, selectedElement.node);
+        if (!info) {
           throw new Error("That selection changed. Select the element again before editing.");
         }
 
@@ -196,50 +179,6 @@ export function useLandingActions(options: {
     [getState, commitLanding, notify],
   );
 
-  const undoLanding = useCallback(() => {
-    const prev = getState();
-    const restored = prev.history.landing.at(-1);
-    if (!restored) {
-      return;
-    }
-
-    const nextFuture = [...landingFutureRef.current.slice(-49), prev.landing];
-    landingFutureRef.current = nextFuture;
-    setLandingFuture(nextFuture);
-    lastLandingEditRef.current = 0;
-    landingTouchedRef.current = true;
-
-    updateState({
-      ...prev,
-      landing: restored,
-      history: { ...prev.history, landing: prev.history.landing.slice(0, -1) },
-      revision: prev.revision + 1,
-    });
-    queueServerPush({ landing: restored }, true);
-  }, [getState, updateState, queueServerPush]);
-
-  const redoLanding = useCallback(() => {
-    const restored = landingFutureRef.current.at(-1);
-    if (!restored) {
-      return;
-    }
-
-    const prev = getState();
-    const nextFuture = landingFutureRef.current.slice(0, -1);
-    landingFutureRef.current = nextFuture;
-    setLandingFuture(nextFuture);
-    lastLandingEditRef.current = 0;
-    landingTouchedRef.current = true;
-
-    updateState({
-      ...prev,
-      landing: restored,
-      history: { ...prev.history, landing: pushHistory(prev.history.landing, prev.landing) },
-      revision: prev.revision + 1,
-    });
-    queueServerPush({ landing: restored }, true);
-  }, [getState, updateState, queueServerPush]);
-
   const shuffleLanding = useCallback(
     (seed = Math.floor(Math.random() * 2 ** 31)) => {
       const current = getState();
@@ -258,10 +197,9 @@ export function useLandingActions(options: {
         mode: "background",
         background: bgPreset ? applyPreset(bgPreset) : current.design.background,
       };
-      commitDesign(nextDesign);
-      commitLanding(nextLanding);
+      commitLandingWithDesign(nextDesign, nextLanding);
     },
-    [getState, commitDesign, commitLanding],
+    [getState, commitLandingWithDesign],
   );
 
   const applyLandingPresetItem = useCallback(
@@ -270,10 +208,12 @@ export function useLandingActions(options: {
       const bgPreset = PRESETS.find((entry) => entry.id === preset.background);
       const background = bgPreset ? applyPreset(bgPreset) : current.design.background;
       const nextDesign: Design = { ...current.design, mode: "background", background };
-      commitDesign(nextDesign);
-      commitLanding(applyLandingPreset(current.landing, preset, background.palette));
+      commitLandingWithDesign(
+        nextDesign,
+        applyLandingPreset(current.landing, preset, background.palette),
+      );
     },
-    [getState, commitDesign, commitLanding],
+    [getState, commitLandingWithDesign],
   );
 
   const landingTokensFromPalette = useCallback(() => {
@@ -291,6 +231,8 @@ export function useLandingActions(options: {
     onCommitLanding: commitLanding,
     onSelectSection: setSelectedSection,
     onSelectElement: setSelectedElement,
+    onUndo: undoLanding,
+    onRedo: redoLanding,
     onError: notify,
   });
 
@@ -300,7 +242,7 @@ export function useLandingActions(options: {
       .then((raw) => {
         if (
           live &&
-          !landingTouchedRef.current &&
+          !isLandingTouched() &&
           !isSyncedFromServer() &&
           raw &&
           typeof raw === "object"
@@ -321,7 +263,7 @@ export function useLandingActions(options: {
     return () => {
       live = false;
     };
-  }, [getState, updateState, isSyncedFromServer]);
+  }, [getState, updateState, isSyncedFromServer, isLandingTouched]);
 
   useEffect(() => {
     if (!landingLoaded) {
@@ -389,15 +331,20 @@ export function useLandingActions(options: {
 
   return {
     landingOn,
+    isLandingOn,
     setLandingOn,
     landingHtml,
     selectedSection,
     setSelectedSection,
     selectedElement,
     clearSelectedElement: () => setSelectedElement(null),
-    landingFutureCount: landingFuture.length,
-    markLandingTouched,
-    clearLandingRedo,
+    landingHistoryCount: history.landingHistoryCount,
+    landingFutureCount: history.landingFutureCount,
+    markLandingTouched: history.markLandingTouched,
+    resetLastLandingEdit: history.resetLastLandingEdit,
+    clearLandingRedo: history.clearLandingRedo,
+    recordLandingDesignEdit: history.recordLandingDesignEdit,
+    recordSyncedSnapshot: history.recordSyncedSnapshot,
     getLanding,
     commitLanding,
     changeLanding,

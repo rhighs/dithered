@@ -13,11 +13,11 @@ import { applyPreset } from "../../core/presets.ts";
 import type { SelectedElement } from "../components/element-inspector.tsx";
 import type { VideoOptions } from "../export.ts";
 import type { LoadedImage } from "../image.ts";
-import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export-panel.tsx";
-import { LandingPanel } from "./landing-panel.tsx";
-import { ImagePanel, LogoPanel } from "./media-panel.tsx";
-import { ParamsPanel, type SetParam } from "./params-panel.tsx";
-import { FormatPanel, PresetsPanel } from "./presets-panel.tsx";
+import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export.tsx";
+import { LandingPanel } from "./landing.tsx";
+import { ImagePanel, LogoPanel } from "./media.tsx";
+import { ParamsPanel, type SetParam } from "./params.tsx";
+import { FormatPanel, PresetsPanel } from "./presets.tsx";
 
 export function InspectorSidebar({
   landingOn,

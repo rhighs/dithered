@@ -67,6 +67,7 @@ export const INSERT_KINDS = [
 ] as const;
 
 export type InsertKind = (typeof INSERT_KINDS)[number]["id"];
+
 export type InsertPlacement = "before" | "after" | "start" | "end";
 
 export function escapeMarkup(value: string): string {
