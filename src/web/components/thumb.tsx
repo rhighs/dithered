@@ -4,9 +4,49 @@ import { Renderer } from "../renderer.ts";
 
 let sharedRenderer: Renderer | null = null;
 
+const pendingThumbJobs = new Map<HTMLCanvasElement, () => void>();
+
+let thumbFrameId = 0;
+
+const THUMBS_PER_FRAME = 4;
+
 function thumbRenderer(): Renderer {
   sharedRenderer ??= new Renderer(document.createElement("canvas"));
   return sharedRenderer;
+}
+
+function flushThumbQueue(): void {
+  thumbFrameId = 0;
+  let rendered = 0;
+
+  for (const [canvas, paint] of pendingThumbJobs) {
+    pendingThumbJobs.delete(canvas);
+    paint();
+    rendered++;
+
+    if (rendered >= THUMBS_PER_FRAME) {
+      break;
+    }
+  }
+
+  if (pendingThumbJobs.size > 0) {
+    thumbFrameId = window.requestAnimationFrame(flushThumbQueue);
+  }
+}
+
+function scheduleThumbPaint(canvas: HTMLCanvasElement, paint: () => void): () => void {
+  pendingThumbJobs.set(canvas, paint);
+  if (thumbFrameId === 0) {
+    thumbFrameId = window.requestAnimationFrame(flushThumbQueue);
+  }
+
+  return () => {
+    pendingThumbJobs.delete(canvas);
+    if (pendingThumbJobs.size === 0 && thumbFrameId !== 0) {
+      window.cancelAnimationFrame(thumbFrameId);
+      thumbFrameId = 0;
+    }
+  };
 }
 
 export function Thumb({
@@ -33,24 +73,30 @@ export function Thumb({
       return;
     }
 
-    const pixelWidth = Math.round(width * devicePixelRatio);
-    const pixelHeight = Math.round(height * devicePixelRatio);
-    let renderer: Renderer;
-    try {
-      renderer = thumbRenderer();
-    } catch (error) {
-      console.error(error);
-      return;
-    }
+    return scheduleThumbPaint(canvas, () => {
+      if (!canvas.isConnected) {
+        return;
+      }
 
-    const current = latestParams.current;
-    renderer.render(current, pixelWidth, pixelHeight, current.phase);
-    canvas.width = pixelWidth;
-    canvas.height = pixelHeight;
+      const pixelWidth = Math.round(width * devicePixelRatio);
+      const pixelHeight = Math.round(height * devicePixelRatio);
+      let renderer: Renderer;
+      try {
+        renderer = thumbRenderer();
+      } catch (error) {
+        console.error(error);
+        return;
+      }
 
-    const ctx = canvas.getContext("2d");
-    ctx?.clearRect(0, 0, pixelWidth, pixelHeight);
-    ctx?.drawImage(renderer.canvas, 0, 0);
+      const current = latestParams.current;
+      renderer.render(current, pixelWidth, pixelHeight, current.phase);
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
+
+      const ctx = canvas.getContext("2d");
+      ctx?.clearRect(0, 0, pixelWidth, pixelHeight);
+      ctx?.drawImage(renderer.canvas, 0, 0);
+    });
   }, [key, width, height, version]);
 
   return <canvas ref={ref} className="thumb" style={{ width, height }} />;

@@ -120,7 +120,7 @@ export function useBridge(
 
     let retryTimer = 0;
     let closed = false;
-    let everConnected = false;
+    let backendDetected = false;
     let retryDelay = INITIAL_RETRY_MS;
     let noticeId = -1;
     const probeAbort = new AbortController();
@@ -136,7 +136,7 @@ export function useBridge(
     };
 
     const scheduleReconnect = (): void => {
-      if (closed || !everConnected || retryTimer !== 0) {
+      if (closed || !backendDetected || retryTimer !== 0) {
         return;
       }
 
@@ -166,7 +166,7 @@ export function useBridge(
           return;
         }
 
-        everConnected = true;
+        backendDetected = true;
         retryDelay = INITIAL_RETRY_MS;
         setStatus("connected");
         ws.send(
@@ -282,7 +282,7 @@ export function useBridge(
         return;
       }
 
-      if (everConnected && document.hidden) {
+      if (backendDetected && document.hidden) {
         scheduleReconnect();
         return;
       }
@@ -293,14 +293,15 @@ export function useBridge(
       }
 
       if (available) {
+        backendDetected = true;
         openSocket();
-      } else if (everConnected) {
+      } else if (backendDetected) {
         scheduleReconnect();
       }
     };
 
     const onResume = (): void => {
-      if (!closed && everConnected && !socketRef.current && !document.hidden) {
+      if (!closed && backendDetected && !socketRef.current && !document.hidden) {
         window.clearTimeout(retryTimer);
         retryTimer = 0;
         retryDelay = INITIAL_RETRY_MS;
