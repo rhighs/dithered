@@ -19,7 +19,7 @@ import type {
   LandingRootResult,
   MediaKind,
 } from "./protocol.ts";
-import { defined } from "./safety.ts";
+import { defined, ValidationError } from "./safety.ts";
 import {
   type CreateStudioStateInput,
   createStudioState,
@@ -41,7 +41,15 @@ import {
   type StudioMedia,
   type StudioState,
   type UndoInput,
-} from "./studio-types.ts";
+} from "./studio-model.ts";
+import {
+  assertMode,
+  validateExportHtmlInput,
+  validateRandomizeDesignInput,
+  validateSetDesignInput,
+  validateSetLandingInput,
+  validateUndoInput,
+} from "./studio-validation.ts";
 
 export {
   type CreateStudioStateInput,
@@ -81,11 +89,13 @@ export function setDesign(
   input: SetDesignInput,
   context: Pick<OperationContext, "baseUrl"> = {},
 ): OperationOutput<DesignResult> {
+  validateSetDesignInput(input);
+
   const targetMode = input.mode ?? state.design.mode;
   const preset = input.preset ? PRESETS.find((entry) => entry.id === input.preset) : undefined;
 
   if (input.preset && !preset) {
-    throw new Error(
+    throw new ValidationError(
       `Unknown preset "${input.preset}". Known: ${PRESETS.map((entry) => entry.id).join(", ")}`,
     );
   }
@@ -130,6 +140,8 @@ export function randomizeDesign(
   input: RandomizeDesignInput = {},
   context: Pick<OperationContext, "baseUrl"> = {},
 ): OperationOutput<DesignResult> {
+  validateRandomizeDesignInput(input);
+
   const targetMode = input.mode ?? state.design.mode;
   const currentParams = state.design[targetMode];
   const keep: Partial<Params> = {};
@@ -167,6 +179,10 @@ export function setMedia(
   input: SetMediaInput,
   context: Pick<OperationContext, "baseUrl"> = {},
 ): OperationOutput<DesignResult> {
+  if (input.mode !== undefined) {
+    assertMode(input.mode);
+  }
+
   const asset = normalizeMediaAsset(input);
   const targetMode = input.mode ?? state.design.mode;
   const currentParams = state.design[targetMode];
@@ -220,6 +236,8 @@ export function clearMedia(
 }
 
 export function exportHtml(state: StudioState, input: ExportHtmlInput = {}): HtmlResult {
+  validateExportHtmlInput(input);
+
   const targetMode = input.mode ?? state.design.mode;
   const placement = input.placement ?? (targetMode === "avatar" ? "inline" : "page");
   const defaultWidth =
@@ -230,7 +248,7 @@ export function exportHtml(state: StudioState, input: ExportHtmlInput = {}): Htm
   const height = Math.round(input.height ?? defaultHeight);
 
   if (width < 8 || height < 8 || width > 4096 || height > 4096) {
-    throw new Error("width and height must be between 8 and 4096");
+    throw new ValidationError("width and height must be between 8 and 4096");
   }
 
   const params = state.design[targetMode];
@@ -296,6 +314,8 @@ export function setLanding(
   input: SetLandingInput,
   context: Pick<OperationContext, "editor"> = {},
 ): OperationOutput<LandingResult> {
+  validateSetLandingInput(input);
+
   const updated = applyLandingUpdate(state.landing, state.design.background, input);
   const designChanged =
     updated.background !== state.design.background || state.design.mode !== "background";
@@ -324,12 +344,14 @@ export function undo(
   input: UndoInput,
   context: OperationContext = {},
 ): OperationOutput<DesignResult | LandingResult> {
+  validateUndoInput(input);
+
   const steps = Math.max(1, Math.min(MAX_HISTORY, Math.round(input.steps ?? 1)));
 
   if (input.target === "landing") {
     const past = state.history.landing;
     if (past.length === 0) {
-      throw new Error("Nothing to undo in the landing page.");
+      throw new ValidationError("Nothing to undo in the landing page.");
     }
 
     const targetIndex = Math.max(0, past.length - steps);
@@ -349,7 +371,7 @@ export function undo(
 
   const past = state.history.design;
   if (past.length === 0) {
-    throw new Error("Nothing to undo in the design.");
+    throw new ValidationError("Nothing to undo in the design.");
   }
 
   const targetIndex = Math.max(0, past.length - steps);

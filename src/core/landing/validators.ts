@@ -1,4 +1,4 @@
-import { COMPONENTS, type ComponentId, REGION_IDS, type RegionId } from "./types.ts";
+import { COMPONENTS, type ComponentId, REGION_IDS, type RegionId } from "./schema.ts";
 
 export const HEX = /^#[0-9a-fA-F]{6}$/;
 

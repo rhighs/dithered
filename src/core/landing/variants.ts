@@ -19,8 +19,8 @@ import {
   setChildren,
   VOID_TAGS,
 } from "./markup-tree.ts";
+import type { Composition, SectionVariant } from "./schema.ts";
 import { assertCss, assertMarkup, namespaced, originalName } from "./scope-identity.ts";
-import type { Composition, SectionVariant } from "./types.ts";
 import {
   applyVariantOperation,
   cleanVariant,

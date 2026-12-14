@@ -6,7 +6,7 @@ import {
   type LayoutId,
   type Place,
   type Tokens,
-} from "./types.ts";
+} from "./schema.ts";
 import { fontStack, luminance } from "./typography.ts";
 import { HEX } from "./validators.ts";
 

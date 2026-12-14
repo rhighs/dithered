@@ -6,7 +6,7 @@ import {
   type Mode,
   PATTERNS,
   type Params,
-} from "./params-types.ts";
+} from "./params-schema.ts";
 import { defined } from "./safety.ts";
 
 export function rng(seed: number): () => number {

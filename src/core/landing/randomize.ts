@@ -11,7 +11,7 @@ import {
   type Place,
   type ShadeId,
   type WordmarkId,
-} from "./types.ts";
+} from "./schema.ts";
 import { PAIRINGS, tokensFromPalette } from "./typography.ts";
 
 const SLOTS: Record<string, Place> = {
@@ -68,14 +68,30 @@ export function randomLanding(
     chance(0.35) && layout !== "stack" ? pick(["scan", "dither", "pixel"] as const) : "none";
 
   const hidden: ComponentId[] = [];
-  if (chance(0.4)) hidden.push("eyebrow");
-  if (chance(0.3)) hidden.push("note");
-  if (chance(0.35)) hidden.push("nav");
-  if (chance(0.2)) hidden.push("socials");
-  if (chance(0.15)) hidden.push("sub");
-  if (chance(0.6)) hidden.push("corner1");
-  if (chance(0.7)) hidden.push("corner2");
-  if (wordmark !== "none" && chance(0.5)) hidden.push("footer");
+  if (chance(0.4)) {
+    hidden.push("eyebrow");
+  }
+  if (chance(0.3)) {
+    hidden.push("note");
+  }
+  if (chance(0.35)) {
+    hidden.push("nav");
+  }
+  if (chance(0.2)) {
+    hidden.push("socials");
+  }
+  if (chance(0.15)) {
+    hidden.push("sub");
+  }
+  if (chance(0.6)) {
+    hidden.push("corner1");
+  }
+  if (chance(0.7)) {
+    hidden.push("corner2");
+  }
+  if (wordmark !== "none" && chance(0.5)) {
+    hidden.push("footer");
+  }
 
   const place: Partial<Record<ComponentId, Place>> = {};
   const movable = (["note", "eyebrow", "socials"] as const).filter(

@@ -113,6 +113,8 @@ addEventListener("pointerup",function(){endDrag(false)});addEventListener("point
 addEventListener("dblclick",function(event){var target=element(event.target);if(!target||ui(target)||editing)return;event.preventDefault();beginEdit(target)});
 addEventListener("keydown",function(event){if(editing){if(event.key==="Escape"){event.preventDefault();event.stopPropagation();var el=editing.el;finishEdit(true);el.blur()}else if(event.key==="Enter"&&(event.metaKey||event.ctrlKey)){event.preventDefault();var el=editing.el;finishEdit(false);el.blur()}return}
 var target=element(event.target);if(target&&(ui(target)||target.closest("input,textarea,select,[contenteditable=true]")))return;
+var key=event.key.toLowerCase();
+if((event.metaKey||event.ctrlKey)&&(key==="z"||key==="y")){event.preventDefault();send({dither:"history",action:key==="z"&&!event.shiftKey?"undo":"redo"});return}
 if(event.key==="Delete"||event.key==="Backspace"){if(selected){event.preventDefault();action({kind:"remove"})}}else if(event.key==="Escape"){endDrag(true)}else if(event.key==="ArrowUp"&&event.altKey){event.preventDefault();selectParent()}},true);
 addEventListener("focusout",function(event){if(editing&&event.target===editing.el)finishEdit(false)});
 addEventListener("paste",function(event){if(!editing)return;event.preventDefault();var text=event.clipboardData&&event.clipboardData.getData("text/plain");if(typeof text==="string")document.execCommand("insertText",false,text)},true);

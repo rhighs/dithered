@@ -118,10 +118,6 @@ export function safeUrl(value: string, asset: boolean): boolean {
     return parsed.protocol === "mailto:" || parsed.protocol === "tel:";
   }
 
-  if (parsed.protocol === "file:") {
-    return true;
-  }
-
   if (parsed.protocol !== "data:") {
     return false;
   }

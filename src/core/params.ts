@@ -45,4 +45,4 @@ export {
   type PatternId,
   SHAPES,
   type ShapeId,
-} from "./params-types.ts";
+} from "./params-schema.ts";

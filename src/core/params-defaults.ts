@@ -15,7 +15,7 @@ import {
   type PalettePreset,
   type Params,
   SHAPES,
-} from "./params-types.ts";
+} from "./params-schema.ts";
 import { bestEffort } from "./safety.ts";
 
 export const PALETTES: PalettePreset[] = [

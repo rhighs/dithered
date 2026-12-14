@@ -2,8 +2,8 @@ import * as csstree from "css-tree";
 import { parseFragment, serialize } from "parse5";
 import { cssOutput, declarations, parseCss, validateValue } from "./css-values.ts";
 import { elements, SVG_NS } from "./markup-tree.ts";
+import type { AssetMapper } from "./schema.ts";
 import { assertCss, assertMarkup, SVG_STYLE_ATTRS, safeUrl } from "./scope-identity.ts";
-import type { AssetMapper } from "./types.ts";
 
 function localAsset(source: string): boolean {
   const value = source.trim().toLowerCase();

@@ -12,7 +12,7 @@ import {
   type Landing,
   type LandingSection,
   SOCIALS,
-} from "./types.ts";
+} from "./schema.ts";
 import { isComponent, regionFor, sectionImage } from "./validators.ts";
 
 export function esc(value: string): string {

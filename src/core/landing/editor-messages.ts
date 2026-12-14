@@ -8,7 +8,7 @@ import {
   type ElementInfo,
   type Landing,
   TEXT_FIELDS,
-} from "./types.ts";
+} from "./schema.ts";
 import { isComponent, isRootId, regionFor, SECTION_ID } from "./validators.ts";
 
 function isElementChange(value: unknown): value is ElementChange {
@@ -18,32 +18,32 @@ function isElementChange(value: unknown): value is ElementChange {
 
   const change = value as Record<string, unknown>;
 
-  if (change.kind === "remove") {
+  if (change["kind"] === "remove") {
     return true;
   }
 
-  if (change.kind === "text") {
-    return typeof change.value === "string" && change.value.length <= 16_000_000;
+  if (change["kind"] === "text") {
+    return typeof change["value"] === "string" && change["value"].length <= 16_000_000;
   }
 
-  if (change.kind === "html") {
-    return typeof change.html === "string" && change.html.length <= 16_000_000;
+  if (change["kind"] === "html") {
+    return typeof change["html"] === "string" && change["html"].length <= 16_000_000;
   }
 
-  if (change.kind === "insert") {
+  if (change["kind"] === "insert") {
     return (
-      typeof change.html === "string" &&
-      change.html.length <= 16_000_000 &&
-      ["before", "after", "start", "end"].includes(String(change.where))
+      typeof change["html"] === "string" &&
+      change["html"].length <= 16_000_000 &&
+      ["before", "after", "start", "end"].includes(String(change["where"]))
     );
   }
 
-  if (change.kind === "attributes" || change.kind === "style") {
+  if (change["kind"] === "attributes" || change["kind"] === "style") {
     return (
-      Boolean(change.values) &&
-      typeof change.values === "object" &&
-      !Array.isArray(change.values) &&
-      Object.values(change.values as Record<string, unknown>).every(
+      Boolean(change["values"]) &&
+      typeof change["values"] === "object" &&
+      !Array.isArray(change["values"]) &&
+      Object.values(change["values"] as Record<string, unknown>).every(
         (entry) => entry === null || typeof entry === "string",
       )
     );
@@ -59,7 +59,7 @@ function isElementInfo(value: unknown): value is ElementInfo {
 
   const info = value as Record<string, unknown>;
   const hasStrings = ["node", "tag", "text", "html"].every((key) => typeof info[key] === "string");
-  const hasRecords = [info.attributes, info.style].every(
+  const hasRecords = [info["attributes"], info["style"]].every(
     (record) =>
       Boolean(record) &&
       typeof record === "object" &&
@@ -67,8 +67,8 @@ function isElementInfo(value: unknown): value is ElementInfo {
       Object.values(record as Record<string, unknown>).every((entry) => typeof entry === "string"),
   );
   const hasAncestors =
-    Array.isArray(info.ancestors) &&
-    info.ancestors.every(
+    Array.isArray(info["ancestors"]) &&
+    info["ancestors"].every(
       (entry) =>
         Boolean(entry) &&
         typeof entry === "object" &&
@@ -87,76 +87,78 @@ export function isEditorMessage(value: unknown): value is EditorMessage {
 
   const message = value as Record<string, unknown>;
 
-  if (message.dither === "section-select") {
-    return message.id === null || isRootId(message.id);
+  if (message["dither"] === "section-select") {
+    return message["id"] === null || isRootId(message["id"]);
   }
 
-  if (message.dither === "section-html") {
+  if (message["dither"] === "section-html") {
     return (
-      isRootId(message.id) &&
-      typeof message.revision === "string" &&
-      typeof message.html === "string" &&
-      message.html.length <= 16_000_000 &&
-      (message.selectedNode === null || typeof message.selectedNode === "string")
+      isRootId(message["id"]) &&
+      typeof message["revision"] === "string" &&
+      typeof message["html"] === "string" &&
+      message["html"].length <= 16_000_000 &&
+      (message["selectedNode"] === null || typeof message["selectedNode"] === "string")
     );
   }
 
-  if (message.dither === "element-action" || message.dither === "element-select") {
+  if (message["dither"] === "element-action" || message["dither"] === "element-select") {
     if (
-      !isRootId(message.id) ||
-      typeof message.node !== "string" ||
-      typeof message.revision !== "string"
+      !isRootId(message["id"]) ||
+      typeof message["node"] !== "string" ||
+      typeof message["revision"] !== "string"
     ) {
       return false;
     }
 
-    return message.dither === "element-action"
-      ? isElementChange(message.change)
-      : isElementInfo(message.info) && message.info.node === message.node;
+    return message["dither"] === "element-action"
+      ? isElementChange(message["change"])
+      : isElementInfo(message["info"]) && message["info"].node === message["node"];
   }
 
-  if (message.dither === "section-text") {
+  if (message["dither"] === "section-text") {
     return (
-      typeof message.id === "string" &&
-      SECTION_ID.test(message.id) &&
-      (message.key === "headline" || message.key === "body") &&
-      typeof message.value === "string" &&
-      (message.item === undefined ||
-        (typeof message.item === "number" && Number.isInteger(message.item) && message.item >= 0))
+      typeof message["id"] === "string" &&
+      SECTION_ID.test(message["id"]) &&
+      (message["key"] === "headline" || message["key"] === "body") &&
+      typeof message["value"] === "string" &&
+      (message["item"] === undefined ||
+        (typeof message["item"] === "number" &&
+          Number.isInteger(message["item"]) &&
+          message["item"] >= 0))
     );
   }
 
-  if (message.dither === "move") {
-    if (!isComponent(message.id) || !message.place || typeof message.place !== "object") {
+  if (message["dither"] === "move") {
+    if (!isComponent(message["id"]) || !message["place"] || typeof message["place"] !== "object") {
       return false;
     }
 
-    const place = message.place as Record<string, unknown>;
+    const place = message["place"] as Record<string, unknown>;
     return (
       ["x", "y", "ax", "ay"].every(
         (key) => typeof place[key] === "number" && Number.isFinite(place[key]),
       ) &&
-      (place.w === undefined || (typeof place.w === "number" && Number.isFinite(place.w)))
+      (place["w"] === undefined || (typeof place["w"] === "number" && Number.isFinite(place["w"])))
     );
   }
 
-  if (message.dither === "text") {
+  if (message["dither"] === "text") {
     return (
-      typeof message.key === "string" &&
-      typeof message.value === "string" &&
-      ((TEXT_FIELDS as readonly string[]).includes(message.key) ||
-        message.key === "corner1" ||
-        message.key === "corner2" ||
-        /^(cta|nav):[0-9]+$/.test(message.key))
+      typeof message["key"] === "string" &&
+      typeof message["value"] === "string" &&
+      ((TEXT_FIELDS as readonly string[]).includes(message["key"]) ||
+        message["key"] === "corner1" ||
+        message["key"] === "corner2" ||
+        /^(cta|nav):[0-9]+$/.test(message["key"]))
     );
   }
 
-  if (message.dither === "remove") {
+  if (message["dither"] === "remove") {
     return (
-      isComponent(message.id) ||
-      (typeof message.id === "string" &&
-        (/^(cta|nav|social):[0-9]+$/.test(message.id) ||
-          (message.id.startsWith("section:") && isRootId(message.id.slice(8)))))
+      isComponent(message["id"]) ||
+      (typeof message["id"] === "string" &&
+        (/^(cta|nav|social):[0-9]+$/.test(message["id"]) ||
+          (message["id"].startsWith("section:") && isRootId(message["id"].slice(8)))))
     );
   }
 

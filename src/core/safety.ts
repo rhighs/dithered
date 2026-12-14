@@ -1,3 +1,21 @@
+const VALIDATION_ERROR_PATTERN =
+  /unknown|invalid|must be|unsupported|required|nothing to undo|out of range|not found|cannot/i;
+
+export class ValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ValidationError";
+  }
+}
+
+export function isValidationError(error: unknown): boolean {
+  if (error instanceof ValidationError) {
+    return true;
+  }
+
+  return error instanceof Error && VALIDATION_ERROR_PATTERN.test(error.message);
+}
+
 export function defined<T>(value: T | null | undefined, reason: string): T {
   if (value === null || value === undefined) {
     throw new Error(`Expected defined value: ${reason}`);

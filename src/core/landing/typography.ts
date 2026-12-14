@@ -1,4 +1,4 @@
-import type { Landing, Tokens } from "./types.ts";
+import type { Landing, Tokens } from "./schema.ts";
 import { HEX } from "./validators.ts";
 
 export type FontPairing = {
@@ -13,6 +13,8 @@ export type FontPairing = {
 };
 
 export const SYSTEM_FONT = "system";
+
+export const SAFE_FONT_FAMILY = /^[a-zA-Z0-9 -]{1,60}$/;
 
 export const FONTS: Record<string, string> = {
   "Space Grotesk": "wght@300..700",
@@ -208,19 +210,35 @@ export const PAIRINGS: FontPairing[] = [
   },
 ];
 
+export function cleanFontFamily(value: unknown, fallback: string): string {
+  if (typeof value !== "string") {
+    return fallback;
+  }
+
+  const trimmed = value.trim();
+  if (!trimmed || !SAFE_FONT_FAMILY.test(trimmed)) {
+    return fallback;
+  }
+
+  return trimmed;
+}
+
 export function fontStack(name: string, kind: "display" | "body" | "mono"): string {
   const generic =
     kind === "mono"
       ? 'ui-monospace, "SF Mono", Menlo, monospace'
       : 'ui-sans-serif, system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif';
+  const trimmed = typeof name === "string" ? name.trim() : "";
 
-  return name === SYSTEM_FONT || !name ? generic : `"${name.replace(/"/g, "")}", ${generic}`;
+  return !trimmed || trimmed === SYSTEM_FONT || !SAFE_FONT_FAMILY.test(trimmed)
+    ? generic
+    : `"${trimmed}", ${generic}`;
 }
 
 export function fontLink(fonts: Landing["fonts"]): string {
-  const families = [...new Set([fonts.display, fonts.body, fonts.mono])].filter(
-    (family) => family && family !== SYSTEM_FONT,
-  );
+  const families = [...new Set([fonts.display, fonts.body, fonts.mono])]
+    .map((family) => (typeof family === "string" ? family.trim() : ""))
+    .filter((family) => family && family !== SYSTEM_FONT && SAFE_FONT_FAMILY.test(family));
 
   if (families.length === 0) {
     return "";
@@ -228,7 +246,7 @@ export function fontLink(fonts: Landing["fonts"]): string {
 
   const query = families
     .map((family) => {
-      const axes = FONTS[family];
+      const axes = Object.hasOwn(FONTS, family) ? FONTS[family] : undefined;
       return `family=${encodeURIComponent(family).replace(/%20/g, "+")}${axes ? `:${axes}` : ""}`;
     })
     .join("&");

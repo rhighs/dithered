@@ -9,8 +9,8 @@ import {
 } from "./css-values.ts";
 import { cleanComposition, rewriteMarkupReferences } from "./markup-sanitize.ts";
 import { elements, getAttr, HTML_NS, setAttr } from "./markup-tree.ts";
+import type { Composition, Landing, SectionVariant, VariantOperation } from "./schema.ts";
 import { originalName } from "./scope-identity.ts";
-import type { Composition, Landing, SectionVariant, VariantOperation } from "./types.ts";
 import { SECTION_ID } from "./validators.ts";
 
 export function instantiateComposition(

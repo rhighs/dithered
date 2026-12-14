@@ -1,6 +1,6 @@
 import type { Params } from "../params.ts";
 import { applyPreset, PRESETS } from "../presets.ts";
-import { defined } from "../safety.ts";
+import { defined, ValidationError } from "../safety.ts";
 import { componentCss, editRootStyle } from "./css-scope.ts";
 import { cleanComposition, editMarkup } from "./markup.ts";
 import { patchLanding, patchSection, sectionId, starterSection } from "./patch.ts";
@@ -15,7 +15,7 @@ import {
   SECTION_LAYOUTS,
   type SectionOperation,
   type VariantOperation,
-} from "./types.ts";
+} from "./schema.ts";
 import { tokensFromPalette } from "./typography.ts";
 import { regionFor } from "./validators.ts";
 import {
@@ -171,6 +171,14 @@ export function applySectionOperation(landing: Landing, operation: SectionOperat
   switch (operation.op) {
     case "edit": {
       if (
+        !operation.patch ||
+        typeof operation.patch !== "object" ||
+        Array.isArray(operation.patch)
+      ) {
+        throw new ValidationError("Section edit operation requires a patch object.");
+      }
+
+      if (
         section.composition !== undefined &&
         ["layout", "headline", "body", "image", "alt", "items"].some((key) =>
           Object.hasOwn(operation.patch, key),
@@ -218,6 +226,9 @@ export function applySectionOperation(landing: Landing, operation: SectionOperat
       sections.splice(index, 1);
       sections.splice(operation.to, 0, section);
       break;
+
+    default:
+      throw new ValidationError("Unknown section operation.");
   }
 
   return { ...landing, sections };

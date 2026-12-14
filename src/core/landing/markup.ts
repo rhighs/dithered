@@ -18,8 +18,8 @@ import {
   URL_ATTRS,
   VOID_TAGS,
 } from "./markup-tree.ts";
+import type { ElementChange, ElementInfo } from "./schema.ts";
 import { safeUrl } from "./scope-identity.ts";
-import type { ElementChange, ElementInfo } from "./types.ts";
 
 export { cleanComposition, normalizeMarkup };
 

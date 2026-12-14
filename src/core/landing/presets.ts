@@ -1,5 +1,5 @@
 import { patchLanding } from "./patch.ts";
-import { LANDING_DEFAULTS, type Landing, type LandingPreset } from "./types.ts";
+import { LANDING_DEFAULTS, type Landing, type LandingPreset } from "./schema.ts";
 import { tokensFromPalette } from "./typography.ts";
 
 export const LANDING_PRESETS: LandingPreset[] = [

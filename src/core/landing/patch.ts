@@ -15,7 +15,8 @@ import {
   SHADES,
   SOCIALS,
   WORDMARKS,
-} from "./types.ts";
+} from "./schema.ts";
+import { cleanFontFamily } from "./typography.ts";
 import { clamp, hex, isComponent, oneOf, SECTION_ID, sectionImage, str } from "./validators.ts";
 import { cleanVariants } from "./variants.ts";
 
@@ -43,7 +44,7 @@ function cleanPlace(value: unknown): Place | undefined {
     ay: num("ay", 0, 1, 0),
   };
 
-  if (typeof record.w === "number") {
+  if (typeof record["w"] === "number") {
     place.w = num("w", 0.05, 1, 0.5);
   }
 
@@ -141,7 +142,8 @@ function cleanSections(value: unknown, fallback: LandingSection[]): LandingSecti
     )
     .slice(0, 64)
     .map((entry) => {
-      let id = typeof entry.id === "string" && SECTION_ID.test(entry.id) ? entry.id : sectionId();
+      let id =
+        typeof entry["id"] === "string" && SECTION_ID.test(entry["id"]) ? entry["id"] : sectionId();
       while (ids.has(id)) {
         id = sectionId();
       }
@@ -218,9 +220,9 @@ export function patchLanding(base: Landing, patch: LandingPatch): Landing {
       ? [str(patch.corners[0], "", 80), str(patch.corners[1], "", 80)]
       : base.corners,
     fonts: {
-      display: str(fonts.display, "Instrument Sans", 60),
-      body: str(fonts.body, "Inter", 60),
-      mono: str(fonts.mono, "Geist Mono", 60),
+      display: cleanFontFamily(fonts.display, base.fonts.display || "Instrument Sans"),
+      body: cleanFontFamily(fonts.body, base.fonts.body || "Inter"),
+      mono: cleanFontFamily(fonts.mono, base.fonts.mono || "Geist Mono"),
     },
     sections: cleanSections(patch.sections, base.sections ?? []),
     sectionVariants: cleanVariants(patch.sectionVariants, base.sectionVariants ?? []),

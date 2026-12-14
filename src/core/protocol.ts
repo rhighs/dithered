@@ -18,8 +18,6 @@ export const VIDEO_DEFAULTS: VideoOptions = {
   cycles: 1,
 };
 
-export type StudioTab = Mode | "landing";
-
 export type MediaKind = "image" | "logo";
 
 export type UndoTarget = "design" | "landing";

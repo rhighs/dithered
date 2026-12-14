@@ -1,9 +1,10 @@
 import { defined } from "../safety.ts";
 import { scopeCss } from "./css-scope.ts";
 import { EDITOR_CSS, editorScript } from "./editor-runtime.ts";
+import { normalizeMarkup } from "./markup.ts";
 import { buildLandingStyles } from "./render-styles.ts";
 import { esc, generatedMarkup, generatedSource, getEditableRoot, ownedMarkup } from "./roots.ts";
-import { type ComponentId, type EditableRoot, type Landing, REGION_IDS } from "./types.ts";
+import { type ComponentId, type EditableRoot, type Landing, REGION_IDS } from "./schema.ts";
 import { fontLink, luminance } from "./typography.ts";
 import { HEX } from "./validators.ts";
 
@@ -19,7 +20,7 @@ var fs=parseFloat(getComputedStyle(sp).fontSize);if(wm.hasAttribute("data-wordma
 if(C.mark!=="dither"&&C.mark!=="pixel"){M=null;return}
 var r=sp.getBoundingClientRect(),box=wm.getBoundingClientRect(),cs=getComputedStyle(sp),ox=Math.floor(r.left/P),mw=Math.ceil(r.width/P)+2,mh=Math.ceil(fs/P);
 var oc=document.createElement("canvas");oc.width=mw;oc.height=mh;var o=oc.getContext("2d");o.font=cs.fontWeight+" "+(fs/P)+"px "+cs.fontFamily;
-try{o.letterSpacing=(parseFloat(cs.letterSpacing)||0)/P+"px"}catch(e){}
+if("letterSpacing" in o){o.letterSpacing=(parseFloat(cs.letterSpacing)||0)/P+"px"}
 o.fillStyle="#fff";o.textBaseline="alphabetic";o.fillText(sp.textContent,0,fs*.76/P);
 var a=o.getImageData(0,0,mw,mh).data,m=new Uint8Array(mw*mh);for(var i=0;i<mw*mh;i++)m[i]=a[i*4+3]>110?1:0;
 M={x:ox,y:Math.round((box.top+(C.scrolls?scrollY:0))/P),w:mw,h:mh,m:m,img:g.createImageData(mw,mh)};
@@ -72,7 +73,7 @@ function fxScript(landing: Landing, palette: string[]): string {
     muted: landing.tokens.muted,
   };
 
-  return FX_RUNTIME.replace("__CFG__", () => JSON.stringify(cfg));
+  return FX_RUNTIME.replace("__CFG__", () => JSON.stringify(cfg).replace(/</g, "\\u003c"));
 }
 
 function contentHtml(landing: Landing, roots: Record<string, EditableRoot>): string {
@@ -160,8 +161,10 @@ export function buildLanding(
       );
 
   const content = landing.html.trim()
-    ? `<div class="page">${landing.html}</div>`
+    ? `<div class="page">${normalizeMarkup(landing.html, "page:custom")}</div>`
     : contentHtml(landing, roots);
+  const baseCss = buildLandingStyles(landing, palette).replace(/</g, "\\3c ");
+  const pageCss = landing.css.replace(/</g, "\\3c ");
   const localCss = Object.values(roots)
     .filter((root) => !root.generated)
     .map((root) => scopeCss(root.css, root.id))
@@ -177,8 +180,8 @@ export function buildLanding(
 ${landing.description ? `<meta name="description" content="${esc(landing.description)}">\n` : ""}<meta name="theme-color" content="${landing.tokens.ink}">
 ${fontLink(landing.fonts)}
 <style>
-${buildLandingStyles(landing, palette)}
-${landing.css}
+${baseCss}
+${pageCss}
 ${localCss}
 </style>
 </head>

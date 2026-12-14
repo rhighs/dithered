@@ -27,6 +27,7 @@ import {
   setChildren,
   URL_ATTRS,
 } from "./markup-tree.ts";
+import type { Composition } from "./schema.ts";
 import {
   assertCss,
   assertMarkup,
@@ -37,7 +38,6 @@ import {
   safeUrl,
   validateScope,
 } from "./scope-identity.ts";
-import type { Composition } from "./types.ts";
 
 function cleanAttributes(element: ElementNode, scopeId: string): void {
   element.attrs = element.attrs.filter((attr) => {
