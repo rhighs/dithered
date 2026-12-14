@@ -6,9 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import {
   ALLOWED_BUILT_DEPENDENCIES,
+  checkPowershellComments,
   checkTomlComments,
   checkWorkspaceSupplyChain,
   collectInstallScripts,
+  findPowershellCommentLines,
   findTomlCommentLines,
   type GuardResult,
   LIFECYCLE_SCRIPTS,
@@ -18,9 +20,11 @@ import {
 
 export {
   ALLOWED_BUILT_DEPENDENCIES,
+  checkPowershellComments,
   checkTomlComments,
   checkWorkspaceSupplyChain,
   collectInstallScripts,
+  findPowershellCommentLines,
   findTomlCommentLines,
   type GuardResult,
   LIFECYCLE_SCRIPTS,
@@ -362,6 +366,7 @@ function walkTree(rootDir: string, currentDir: string, out: string[]): void {
 export function runRepoGuards(rootDir: string): GuardResult {
   const paths: string[] = [];
   const tomlPaths: string[] = [];
+  const ps1Paths: string[] = [];
 
   for (const dir of SCAN_DIRECTORIES) {
     const target = join(rootDir, dir);
@@ -384,10 +389,15 @@ export function runRepoGuards(rootDir: string): GuardResult {
     if (ext === ".toml") {
       tomlPaths.push(entry);
     }
+
+    if (ext === ".ps1") {
+      ps1Paths.push(entry);
+    }
   }
 
   paths.sort();
   tomlPaths.sort();
+  ps1Paths.sort();
 
   const files: SourceFile[] = paths.map((path) => ({
     path,
@@ -400,6 +410,10 @@ export function runRepoGuards(rootDir: string): GuardResult {
       content: readFileSync(join(rootDir, path), "utf8"),
     })),
   ];
+  const ps1Files: SourceFile[] = ps1Paths.map((path) => ({
+    path,
+    content: readFileSync(join(rootDir, path), "utf8"),
+  }));
 
   const pkg = readPackageJson(join(rootDir, "package.json"));
   const dependencies = pkg.dependencies ?? {};
@@ -421,6 +435,7 @@ export function runRepoGuards(rootDir: string): GuardResult {
     checkFilenames(paths),
     checkGateCompleteness(pkg.scripts ?? {}),
     checkTomlComments(tomlFiles),
+    checkPowershellComments(ps1Files),
     workspaceResult,
   ];
 

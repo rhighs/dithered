@@ -145,6 +145,112 @@ export function checkTomlComments(files: readonly SourceFile[]): GuardResult {
   return { ok: errors.length === 0, errors };
 }
 
+export function findPowershellCommentLines(content: string): number[] {
+  const lines: number[] = [];
+  let line = 1;
+  let quote: "single" | "double" | null = null;
+  let index = 0;
+
+  while (index < content.length) {
+    const char = content[index] ?? "";
+
+    if (char === "\n") {
+      line++;
+      index++;
+      continue;
+    }
+
+    if (quote === "single") {
+      if (char === "'") {
+        if (content[index + 1] === "'") {
+          index += 2;
+          continue;
+        }
+
+        quote = null;
+      }
+
+      index++;
+      continue;
+    }
+
+    if (quote === "double") {
+      if (char === "`") {
+        index += 2;
+        continue;
+      }
+
+      if (char === '"') {
+        quote = null;
+      }
+
+      index++;
+      continue;
+    }
+
+    if (char === "'") {
+      quote = "single";
+      index++;
+      continue;
+    }
+
+    if (char === '"') {
+      quote = "double";
+      index++;
+      continue;
+    }
+
+    if (char === "#") {
+      lines.push(line);
+      while (index < content.length && content[index] !== "\n") {
+        index++;
+      }
+
+      continue;
+    }
+
+    if (char === "<" && content[index + 1] === "#") {
+      lines.push(line);
+      index += 2;
+      while (index < content.length) {
+        if (content[index] === "\n") {
+          line++;
+        }
+
+        if (content[index] === "#" && content[index + 1] === ">") {
+          index += 2;
+          break;
+        }
+
+        index++;
+      }
+
+      continue;
+    }
+
+    index++;
+  }
+
+  return lines;
+}
+
+export function checkPowershellComments(files: readonly SourceFile[]): GuardResult {
+  const errors: string[] = [];
+
+  for (const file of files) {
+    if (extname(file.path).toLowerCase() !== ".ps1") {
+      continue;
+    }
+
+    const lines = findPowershellCommentLines(file.content);
+    if (lines.length > 0) {
+      errors.push(`${file.path}: PowerShell comments are banned (line(s) ${lines.join(", ")})`);
+    }
+  }
+
+  return { ok: errors.length === 0, errors };
+}
+
 export function collectInstallScripts(
   rootDir: string,
   dependencies: Readonly<Record<string, string>>,

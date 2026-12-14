@@ -6,23 +6,41 @@ embeds, standalone landing pages, or looping MP4 and WebM clips.
 
 ## Install
 
-Requires Node.js 22.12 or later and [pnpm](https://pnpm.io).
+Requires Node.js 22.12 or later, Git, and [pnpm](https://pnpm.io).
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/rhighs/dithered/main/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/rhighs/dithered/main/install.ps1 | iex
+```
+
+The installer clones the repository into `~/.local/share/dithered` (`%LOCALAPPDATA%\dithered\app` on
+Windows), builds the web app and CLI, and installs the `dithered` command into `~/.local/bin`
+(`%LOCALAPPDATA%\Programs\dithered` on Windows, added to your user `PATH`). Re-run the same command
+to update.
+
+Installer environment overrides:
+
+| Variable | Effect |
+| --- | --- |
+| `DITHERED_INSTALL_DIR` | Directory for the `dithered` command |
+| `DITHERED_HOME` | Directory for the built checkout |
+| `DITHERED_REF` | Git branch or tag to install (default `main`) |
+| `DITHERED_NO_MODIFY_PATH=1` | Windows only: leave the user `PATH` unchanged |
+
+From a local checkout instead:
 
 ```sh
 git clone https://github.com/rhighs/dithered
 cd dithered
-pnpm install
+pnpm install --frozen-lockfile
 pnpm run build
-```
-
-Link the `dithered` command onto your `PATH`:
-
-```sh
 pnpm link --global
 ```
-
-Without a global link, run `node dist-node/cli/index.js` from the checkout (or `pnpm run start` to
-launch the local studio server).
 
 ## Quickstart
 
@@ -128,6 +146,18 @@ the studio without a login.
 - Exported landing pages are single HTML files, except selected Google Fonts load over the network
   when opened.
 - State is single-user local JSON; there is no authentication or multi-user conflict resolution.
+
+## Uninstall
+
+Remove the installed launcher, checkout, and local state:
+
+```sh
+rm -rf ~/.local/bin/dithered ~/.local/share/dithered ~/.local/state/dithered
+```
+
+On Windows, delete `%LOCALAPPDATA%\Programs\dithered`, `%LOCALAPPDATA%\dithered`, and
+`%USERPROFILE%\.local\state\dithered` (and remove `%LOCALAPPDATA%\Programs\dithered` from your user
+`PATH`).
 
 ## Development
 

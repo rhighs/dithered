@@ -8,10 +8,12 @@ import {
   checkFilenames,
   checkGateCompleteness,
   checkModuleSize,
+  checkPowershellComments,
   checkTomlComments,
   checkUnsafePatterns,
   checkWorkspaceSupplyChain,
   countNonBlankLines,
+  findPowershellCommentLines,
   findTomlCommentLines,
   findUnsafePatterns,
   isKebabCaseFilename,
@@ -286,6 +288,26 @@ describe("gate completeness guard", () => {
     const gutResult = checkGateCompleteness(guttedComments);
     expect(gutResult.ok).toBe(false);
     expect(gutResult.errors.some((error) => error.includes("lint:comments"))).toBe(true);
+  });
+});
+
+describe("PowerShell comment guard", () => {
+  test("ignores # and <# inside quoted PowerShell strings", () => {
+    const clean = "$a = 'it''s # fine'\n$b = \"`\"#<#\"\nWrite-Host $a\n";
+    expect(findPowershellCommentLines(clean)).toEqual([]);
+    expect(checkPowershellComments([{ path: "install.ps1", content: clean }]).ok).toBe(true);
+  });
+
+  test("rejects full-line, trailing, and block comments in PowerShell files", () => {
+    expect(findPowershellCommentLines("# header\n$x = 1\n")).toEqual([1]);
+    expect(findPowershellCommentLines("$x = 'a#b' # trailing\n")).toEqual([1]);
+    expect(findPowershellCommentLines("$x = 1\n<# block\ncomment #>\n$y = 2\n")).toEqual([2]);
+
+    const failed = checkPowershellComments([
+      { path: "install.ps1", content: "$x = 1 # trailing\n" },
+    ]);
+    expect(failed.ok).toBe(false);
+    expect(failed.errors[0]).toContain("install.ps1");
   });
 });
 

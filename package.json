@@ -8,6 +8,12 @@
   "bin": {
     "dithered": "./dist-node/cli/index.js"
   },
+  "files": [
+    "dist",
+    "dist-node",
+    "LICENSE",
+    "README.md"
+  ],
   "engines": {
     "node": ">=22.12"
   },
