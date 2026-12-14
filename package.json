@@ -6,7 +6,7 @@
   "repository": "https://github.com/rhighs/dithered",
   "description": "Browser-based dithered art and landing studio with a CLI and MCP server",
   "bin": {
-    "dithered": "scripts/serve.ts"
+    "dithered": "./dist-node/cli/index.js"
   },
   "engines": {
     "node": ">=22.12"
@@ -15,10 +15,10 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5199",
     "build:web": "vite build",
-    "build:node": "tsc -p tsconfig.node.json",
+    "build:node": "tsc -p tsconfig.node.json && chmod +x dist-node/cli/index.js",
     "build": "pnpm run build:web && pnpm run build:node",
-    "start": "node scripts/serve.ts",
-    "mcp": "node dist-node/mcp/stdio.js",
+    "start": "node dist-node/cli/index.js serve",
+    "mcp": "node dist-node/cli/index.js mcp",
     "lint:comments": "ast-grep scan --config .ast-grep/sgconfig.yml src scripts tests index.html vite.config.ts vitest.config.ts",
     "lint:biome": "biome check .",
     "lint:md": "rumdl check .",
