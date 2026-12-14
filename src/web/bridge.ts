@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type {
+  Reply,
+  Request,
+  Result,
+  ServerToTabMessage,
+  StatePushMessage,
+  StateSyncMessage,
+} from "../core/protocol.ts";
+
+export type BridgeStatus = "offline" | "connected" | "busy";
+
+export type Activity = {
+  id: number;
+  title: string;
+  note?: string | undefined;
+  detail?: string | undefined;
+  state: "running" | "ok" | "error";
+  progress?: number | undefined;
+  started: number;
+  ms?: number | undefined;
+};
+
+export type Job = {
+  progress: (done: number) => void;
+  detail: (text: string) => void;
+};
+
+export type BridgeOptions = {
+  onStateSync?: (message: StateSyncMessage) => void;
+};
+
+const INITIAL_RETRY_MS = 2000;
+const MAX_RETRY_MS = 15_000;
+const KEEP_ACTIVITIES = 40;
+
+export function bridgeWebSocketUrl(loc: { protocol: string; host: string }): string | null {
+  if (loc.protocol !== "http:" && loc.protocol !== "https:") {
+    return null;
+  }
+
+  if (!loc.host) {
+    return null;
+  }
+
+  const wsProtocol = loc.protocol === "https:" ? "wss:" : "ws:";
+  return `${wsProtocol}//${loc.host}/ws`;
+}
+
+export function isDitheredHealthPayload(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return false;
+  }
+
+  const record = value as Record<string, unknown>;
+  return record.app === "dithered" && record.ok === true;
+}
+
+export async function probeSameOriginBridge(
+  fetchImpl?: typeof fetch,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  try {
+    const init: RequestInit = {
+      cache: "no-store",
+      headers: { accept: "application/json" },
+      ...(signal ? { signal } : {}),
+    };
+    const response = fetchImpl
+      ? await fetchImpl("/__health", init)
+      : await globalThis.fetch("/__health", init);
+
+    if (!response.ok) {
+      return false;
+    }
+
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      return false;
+    }
+
+    return isDitheredHealthPayload(await response.json());
+  } catch {
+    return false;
+  }
+}
+
+export function useBridge(
+  handle: (request: Request, job: Job) => Promise<Result>,
+  describe: (request: Request) => string,
+  options: BridgeOptions = {},
+): {
+  status: BridgeStatus;
+  log: Activity[];
+  pushState: (payload: Omit<StatePushMessage, "type">) => void;
+} {
+  const [status, setStatus] = useState<BridgeStatus>("offline");
+  const [log, setLog] = useState<Activity[]>([]);
+  const socketRef = useRef<WebSocket | null>(null);
+  const latest = useRef({ handle, describe, onStateSync: options.onStateSync });
+  latest.current = { handle, describe, onStateSync: options.onStateSync };
+
+  const pushState = useCallback((payload: Omit<StatePushMessage, "type">) => {
+    const socket = socketRef.current;
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    const message: StatePushMessage = { type: "state_push", ...payload };
+    socket.send(JSON.stringify(message));
+  }, []);
+
+  useEffect(() => {
+    const wsUrl = bridgeWebSocketUrl(window.location);
+    if (!wsUrl) {
+      return;
+    }
+
+    let socket: WebSocket | null = null;
+    let retryTimer = 0;
+    let closed = false;
+    let everConnected = false;
+    let retryDelay = INITIAL_RETRY_MS;
+    let running = 0;
+    let noticeId = -1;
+    const probeAbort = new AbortController();
+
+    const pushActivity = (entry: Activity): void => {
+      setLog((entries) => [...entries.slice(1 - KEEP_ACTIVITIES), entry]);
+    };
+
+    const patchActivity = (id: number, change: Partial<Activity>): void => {
+      setLog((entries) =>
+        entries.map((entry) => (entry.id === id ? { ...entry, ...change } : entry)),
+      );
+    };
+
+    const scheduleReconnect = (): void => {
+      if (closed || !everConnected || retryTimer !== 0) {
+        return;
+      }
+
+      const wait = retryDelay;
+      retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);
+      retryTimer = window.setTimeout(() => {
+        retryTimer = 0;
+        void attemptConnect();
+      }, wait);
+    };
+
+    const openSocket = (): void => {
+      if (closed) {
+        return;
+      }
+
+      socket = new WebSocket(wsUrl);
+      socketRef.current = socket;
+
+      socket.onopen = () => {
+        everConnected = true;
+        retryDelay = INITIAL_RETRY_MS;
+        setStatus("connected");
+        socket?.send(
+          JSON.stringify({
+            hello: "dither",
+            url: window.location.origin + window.location.pathname,
+          }),
+        );
+      };
+
+      socket.onclose = () => {
+        if (socketRef.current === socket) {
+          socketRef.current = null;
+        }
+
+        if (closed) {
+          return;
+        }
+
+        setStatus("offline");
+        scheduleReconnect();
+      };
+
+      socket.onerror = () => {
+        socket?.close();
+      };
+
+      socket.onmessage = async (event) => {
+        let msg: ServerToTabMessage;
+        try {
+          msg = JSON.parse(String(event.data)) as ServerToTabMessage;
+        } catch {
+          return;
+        }
+
+        if ("notice" in msg) {
+          pushActivity({
+            id: noticeId--,
+            title: msg.notice,
+            state: msg.level,
+            started: Date.now(),
+            ms: 0,
+          });
+          return;
+        }
+
+        if ("type" in msg) {
+          latest.current.onStateSync?.(msg);
+          if (msg.note) {
+            pushActivity({
+              id: noticeId--,
+              title: msg.note,
+              state: "ok",
+              started: Date.now(),
+              ms: 0,
+            });
+          }
+          return;
+        }
+
+        const { id, request, note } = msg;
+        const started = Date.now();
+        pushActivity({
+          id,
+          title: latest.current.describe(request),
+          note,
+          state: "running",
+          started,
+        });
+        running++;
+        setStatus("busy");
+
+        const job: Job = {
+          progress: (done) => patchActivity(id, { progress: done }),
+          detail: (text) => patchActivity(id, { detail: text }),
+        };
+
+        let reply: Reply;
+        try {
+          reply = { id, ok: true, result: await latest.current.handle(request, job) };
+          patchActivity(id, { state: "ok", ms: Date.now() - started, progress: undefined });
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          reply = { id, ok: false, error: message };
+          patchActivity(id, {
+            state: "error",
+            detail: message,
+            ms: Date.now() - started,
+            progress: undefined,
+          });
+        }
+
+        socket?.send(JSON.stringify(reply));
+        if (--running === 0) {
+          setStatus("connected");
+        }
+      };
+    };
+
+    const attemptConnect = async (): Promise<void> => {
+      if (closed || socketRef.current) {
+        return;
+      }
+
+      if (everConnected && document.hidden) {
+        scheduleReconnect();
+        return;
+      }
+
+      const available = await probeSameOriginBridge(undefined, probeAbort.signal);
+      if (closed) {
+        return;
+      }
+
+      if (available) {
+        openSocket();
+      } else if (everConnected) {
+        scheduleReconnect();
+      }
+    };
+
+    const onResume = (): void => {
+      if (!closed && everConnected && !socketRef.current && !document.hidden) {
+        window.clearTimeout(retryTimer);
+        retryTimer = 0;
+        retryDelay = INITIAL_RETRY_MS;
+        void attemptConnect();
+      }
+    };
+
+    void attemptConnect();
+    window.addEventListener("online", onResume);
+    document.addEventListener("visibilitychange", onResume);
+
+    return () => {
+      closed = true;
+      probeAbort.abort();
+      window.clearTimeout(retryTimer);
+      window.removeEventListener("online", onResume);
+      document.removeEventListener("visibilitychange", onResume);
+      socket?.close();
+      socketRef.current = null;
+    };
+  }, []);
+
+  return { status, log, pushState };
+}
+
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}

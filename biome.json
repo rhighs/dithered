@@ -69,7 +69,7 @@
       }
     },
     {
-      "includes": ["src/shader.ts"],
+      "includes": ["src/web/renderer.ts"],
       "linter": {
         "rules": {
           "correctness": {

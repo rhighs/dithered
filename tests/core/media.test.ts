@@ -6,7 +6,7 @@ import {
   isPrivateOrReservedHost,
   validateImageUrl,
 } from "../../src/core/media.ts";
-import { imageSourceFromFile, imageSourceFromUrl } from "../../src/image.ts";
+import { imageSourceFromFile, imageSourceFromUrl } from "../../src/web/image.ts";
 
 const pixel = Uint8Array.from(
   atob(

@@ -1,0 +1,275 @@
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import type { Params } from "../../core/params.ts";
+import type { Activity, BridgeStatus } from "../bridge.ts";
+import { phaseAt, Renderer } from "../renderer.ts";
+import { LandingFrame } from "../stage/landing-preview.tsx";
+import { fitBox } from "./thumb.tsx";
+
+const MARGIN = 48;
+const CAPTION = 56;
+const LINGER_MS = 6000;
+const FEED_ROWS = 6;
+
+function useFreshActivity(log: Activity[]): boolean {
+  const [now, setNow] = useState(() => Date.now());
+  const last = log.at(-1);
+  const running = log.some((entry) => entry.state === "running");
+  const endsAt = last ? last.started + (last.ms ?? 0) + LINGER_MS : 0;
+
+  useEffect(() => {
+    const wait = endsAt - Date.now();
+    if (running || wait <= 0) {
+      return;
+    }
+
+    const id = window.setTimeout(() => setNow(Date.now()), wait + 50);
+    return () => window.clearTimeout(id);
+  }, [endsAt, running]);
+
+  return running || endsAt > now;
+}
+
+export function AgentBadge({
+  status,
+  log,
+  onWatch,
+}: {
+  status: BridgeStatus;
+  log: Activity[];
+  onWatch: () => void;
+}): ReactElement | null {
+  if (status === "offline") {
+    return null;
+  }
+
+  const current = [...log].reverse().find((entry) => entry.state === "running");
+  const failed = log.at(-1)?.state === "error";
+
+  return (
+    <button
+      type="button"
+      className={`agent ${status}${failed ? " failed" : ""}`}
+      data-tip="Watch the agent's canvas"
+      onClick={onWatch}
+    >
+      <i />
+      <span className="l">{current ? current.title : "Agent"}</span>
+      {log.length > 0 ? <span className="n mono">{log.length}</span> : null}
+    </button>
+  );
+}
+
+export function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null {
+  const fresh = useFreshActivity(log);
+  if (log.length === 0 || !fresh) {
+    return null;
+  }
+
+  return (
+    <ol className="feed" aria-live="polite" aria-label="Agent activity">
+      {log.slice(-FEED_ROWS).map((entry) => (
+        <li key={entry.id} className={entry.state}>
+          <i aria-hidden="true" />
+          <div>
+            <div className="t">
+              <span>{entry.title}</span>
+              <span className="mono">
+                {entry.state === "running"
+                  ? entry.progress !== undefined
+                    ? `${Math.round(entry.progress * 100)}%`
+                    : "…"
+                  : entry.ms
+                    ? `${(entry.ms / 1000).toFixed(1)}s`
+                    : ""}
+              </span>
+            </div>
+            {entry.note ? <div className="why">{entry.note}</div> : null}
+            {entry.detail ? <div className="d mono">{entry.detail}</div> : null}
+            {entry.state === "running" && entry.progress !== undefined ? (
+              <div className="bar">
+                <b style={{ width: `${entry.progress * 100}%` }} />
+              </div>
+            ) : null}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function AgentView({
+  params,
+  width,
+  height,
+  label,
+  status,
+  log,
+  version,
+  html,
+  onClose,
+}: {
+  params: Params;
+  width: number;
+  height: number;
+  label: string;
+  status: BridgeStatus;
+  log: Activity[];
+  version: number;
+  html?: string;
+  onClose: () => void;
+}): ReactElement {
+  const holder = useRef<HTMLDivElement>(null);
+  const renderer = useRef<Renderer | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const started = useRef(performance.now());
+  const [box, setBox] = useState(() => ({ width: innerWidth, height: innerHeight }));
+
+  useEffect(() => {
+    const onResize = (): void => setBox({ width: innerWidth, height: innerHeight });
+    addEventListener("resize", onResize);
+    return () => removeEventListener("resize", onResize);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent): void => {
+      event.stopImmediatePropagation();
+      if (event.key === "Escape") {
+        onClose();
+      }
+    };
+
+    const swallow = (event: Event): void => {
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    };
+
+    addEventListener("keydown", onKey, true);
+    for (const type of ["dragover", "drop", "paste"]) {
+      addEventListener(type, swallow, true);
+    }
+
+    return () => {
+      removeEventListener("keydown", onKey, true);
+      for (const type of ["dragover", "drop", "paste"]) {
+        removeEventListener(type, swallow, true);
+      }
+    };
+  }, [onClose]);
+
+  useEffect(() => {
+    const host = holder.current;
+    if (!host) {
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    let instance: Renderer;
+    try {
+      instance = new Renderer(canvas);
+    } catch (error) {
+      setFailed(error instanceof Error ? error.message : String(error));
+      return;
+    }
+
+    host.append(canvas);
+    renderer.current = instance;
+
+    return () => {
+      renderer.current = null;
+      instance.dispose();
+      canvas.remove();
+    };
+  }, []);
+
+  const view = fitBox(
+    width,
+    height,
+    Math.max(64, box.width - 2 * MARGIN),
+    Math.max(64, box.height - 2 * MARGIN - CAPTION),
+  );
+
+  useEffect(() => {
+    void version;
+    const instance = renderer.current;
+    if (!instance) {
+      return;
+    }
+
+    instance.canvas.style.width = `${view.width}px`;
+    instance.canvas.style.height = `${view.height}px`;
+    const dpr = Math.min(devicePixelRatio, 2);
+    const pixelWidth = Math.round(view.width * dpr);
+    const pixelHeight = Math.round(view.height * dpr);
+    const clocked = params.animate && params.drive === "time";
+    let frame = 0;
+
+    const tick = (now: number): void => {
+      instance.render(
+        params,
+        pixelWidth,
+        pixelHeight,
+        phaseAt(params, (now - started.current) / 1000),
+      );
+      if (clocked) {
+        frame = requestAnimationFrame(tick);
+      }
+    };
+
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [params, view.width, view.height, version]);
+
+  const current = [...log].reverse().find((entry) => entry.state === "running");
+  const last = log.at(-1);
+  const step = current ?? last;
+
+  return (
+    <div
+      className="watch"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Agent canvas, read-only"
+      tabIndex={-1}
+      onClick={onClose}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          onClose();
+        }
+      }}
+    >
+      {html !== undefined ? (
+        <LandingFrame
+          html={html}
+          device="desktop"
+          boxWidth={box.width - 2 * MARGIN}
+          boxHeight={box.height - 2 * MARGIN - CAPTION}
+        />
+      ) : (
+        <div ref={holder} className="screen" style={{ width: view.width, height: view.height }}>
+          {failed ? <span className="mono dim">{failed}</span> : null}
+        </div>
+      )}
+      <div
+        className={`cap-line ${current ? "running" : (last?.state ?? "idle")}`}
+        aria-live="polite"
+      >
+        <i aria-hidden="true" />
+        <span className="what">
+          {step
+            ? step.title
+            : status === "offline"
+              ? "Agent not connected"
+              : "Waiting for the agent"}
+          {step?.note ? <em>, {step.note}</em> : null}
+          {current?.progress !== undefined ? (
+            <span className="mono"> {Math.round(current.progress * 100)}%</span>
+          ) : null}
+        </span>
+        <span className="mono dim">
+          {html !== undefined ? "landing page, 1440×900" : `${label}, ${width}×${height}`},
+          read-only. Esc closes
+        </span>
+      </div>
+    </div>
+  );
+}

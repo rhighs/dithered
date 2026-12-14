@@ -25,7 +25,15 @@ import {
   Video01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type CSSProperties, type KeyboardEvent, type ReactElement, type ReactNode, useId, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactElement,
+  type ReactNode,
+  useId,
+  useState,
+} from "react";
+import type { ThemePreference } from "../theme.ts";
 
 const ICONS = {
   shuffle: ShuffleIcon,
@@ -73,10 +81,16 @@ export function Section({
 }): ReactElement {
   const id = useId();
   const [open, setOpen] = useState(defaultOpen);
+
   return (
     <section className="sec">
       <h5>
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={() => setOpen(!open)}
+        >
           <span>{title}</span>
           {count ? <span className="c">{count}</span> : null}
         </button>
@@ -88,7 +102,12 @@ export function Section({
   );
 }
 
-const STEP: Record<string, number> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+const STEP_BY_KEY: Record<string, number> = {
+  ArrowRight: 1,
+  ArrowDown: 1,
+  ArrowLeft: -1,
+  ArrowUp: -1,
+};
 
 export function Segmented<T extends string>({
   label,
@@ -101,32 +120,38 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (next: T) => void;
 }): ReactElement {
-  const onKey = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const step = STEP[e.key];
-    if (step === undefined) return;
-    const idx = options.findIndex((o) => o.value === value);
-    const next = options[(idx + step + options.length) % options.length];
-    if (!next) return;
-    e.preventDefault();
+  const onKeyDown = (event: KeyboardEvent<HTMLFieldSetElement>): void => {
+    const step = STEP_BY_KEY[event.key];
+    if (step === undefined) {
+      return;
+    }
+
+    const index = options.findIndex((option) => option.value === value);
+    const next = options[(index + step + options.length) % options.length];
+    if (!next) {
+      return;
+    }
+
+    event.preventDefault();
     onChange(next.value);
   };
+
   return (
-    <div className="seg" role="radiogroup" aria-label={label} onKeyDown={onKey}>
-      {options.map((o) => (
+    <fieldset className="seg" aria-label={label} onKeyDown={onKeyDown}>
+      {options.map((option) => (
         <button
-          key={o.value}
+          key={option.value}
           type="button"
-          role="radio"
-          aria-checked={o.value === value}
-          aria-label={o.tip}
-          tabIndex={o.value === value ? 0 : -1}
-          data-tip={o.tip}
-          onClick={() => onChange(o.value)}
+          aria-pressed={option.value === value}
+          aria-label={option.tip}
+          tabIndex={option.value === value ? 0 : -1}
+          data-tip={option.tip}
+          onClick={() => onChange(option.value)}
         >
-          {o.label}
+          {option.label}
         </button>
       ))}
-    </div>
+    </fieldset>
   );
 }
 
@@ -140,7 +165,13 @@ export function Switch({
   onChange: (next: boolean) => void;
 }): ReactElement {
   return (
-    <button type="button" role="switch" className="sw" aria-checked={checked} onClick={() => onChange(!checked)}>
+    <button
+      type="button"
+      role="switch"
+      className="sw"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+    >
       <i />
       <span>{label}</span>
     </button>
@@ -163,12 +194,13 @@ export function Slider({
   max: number;
   step: number;
   reset: number;
-  format?: (v: number) => string;
+  format?: (value: number) => string;
   onChange: (next: number) => void;
 }): ReactElement {
   const id = useId();
   const pct = ((value - min) / (max - min)) * 100;
   const shown = format ? format(value) : step >= 1 ? String(Math.round(value)) : value.toFixed(2);
+
   return (
     <div className="rng">
       <label htmlFor={id} onDoubleClick={() => onChange(reset)} title="Double-click to reset">
@@ -183,7 +215,7 @@ export function Slider({
         step={step}
         value={value}
         style={{ "--pct": `${pct}%` } as CSSProperties}
-        onChange={(e) => onChange(Number(e.target.value))}
+        onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
   );
@@ -201,13 +233,14 @@ export function Select<T extends string>({
   onChange: (next: T) => void;
 }): ReactElement {
   const id = useId();
+
   return (
     <div className="fld">
       <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(e) => onChange(e.target.value as T)}>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
+      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)}>
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
           </option>
         ))}
       </select>
@@ -217,4 +250,66 @@ export function Select<T extends string>({
 
 export function Row({ children }: { children: ReactNode }): ReactElement {
   return <div className="row">{children}</div>;
+}
+
+export function QuickToggle({
+  on,
+  icon,
+  label,
+  keyHint,
+  onClick,
+}: {
+  on: boolean;
+  icon: IconName;
+  label: string;
+  keyHint: string;
+  onClick: () => void;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      className="qt"
+      aria-pressed={on}
+      aria-label={label}
+      data-tip={`${label} (${keyHint})`}
+      onClick={onClick}
+    >
+      <Ic name={icon} size={15} />
+    </button>
+  );
+}
+
+const THEME_CHOICES: readonly {
+  value: ThemePreference;
+  label: string;
+  icon: "sun" | "system" | "moon";
+}[] = [
+  { value: "light", label: "Light", icon: "sun" },
+  { value: "system", label: "Match system", icon: "system" },
+  { value: "dark", label: "Dark", icon: "moon" },
+];
+
+export function ThemeToggle({
+  value,
+  onChange,
+}: {
+  value: ThemePreference;
+  onChange: (next: ThemePreference) => void;
+}): ReactElement {
+  return (
+    <fieldset className="ca-theme" aria-label="Theme">
+      {THEME_CHOICES.map((choice) => (
+        <button
+          key={choice.value}
+          type="button"
+          aria-pressed={value === choice.value}
+          aria-label={choice.label}
+          data-tip={choice.label}
+          onClick={() => onChange(choice.value)}
+        >
+          <Ic name={choice.icon} size={13} />
+        </button>
+      ))}
+    </fieldset>
+  );
 }

@@ -1,0 +1,70 @@
+import { useCallback, useEffect, useState } from "react";
+import { bestEffort } from "../core/safety.ts";
+
+export type ThemePreference = "system" | "light" | "dark";
+export type ResolvedTheme = "light" | "dark";
+
+const THEME_KEY = "dithered:theme";
+const LEGACY_THEME_KEY = "dither-avatar:theme";
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function readStoredPreference(): ThemePreference {
+  const stored = bestEffort("theme storage may be blocked", () => {
+    return localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
+  });
+
+  if (stored === "light" || stored === "dark" || stored === "system") {
+    return stored;
+  }
+
+  return "system";
+}
+
+function resolveTheme(preference: ThemePreference): ResolvedTheme {
+  if (preference !== "system") {
+    return preference;
+  }
+
+  return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
+}
+
+export function useTheme(): {
+  preference: ThemePreference;
+  resolved: ResolvedTheme;
+  setPreference: (next: ThemePreference) => void;
+} {
+  const [preference, setPreferenceState] = useState<ThemePreference>(readStoredPreference);
+  const [resolved, setResolved] = useState<ResolvedTheme>(() =>
+    resolveTheme(readStoredPreference()),
+  );
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (preference === "system") {
+      delete root.dataset.theme;
+    } else {
+      root.dataset.theme = preference;
+    }
+
+    setResolved(resolveTheme(preference));
+
+    if (preference !== "system") {
+      return;
+    }
+
+    const media = window.matchMedia(DARK_QUERY);
+    const onChange = (): void => setResolved(resolveTheme("system"));
+    media.addEventListener("change", onChange);
+
+    return () => media.removeEventListener("change", onChange);
+  }, [preference]);
+
+  const setPreference = useCallback((next: ThemePreference) => {
+    setPreferenceState(next);
+    bestEffort("theme storage may be blocked", () => {
+      localStorage.setItem(THEME_KEY, next);
+    });
+  }, []);
+
+  return { preference, resolved, setPreference };
+}
