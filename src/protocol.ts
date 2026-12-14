@@ -1,6 +1,6 @@
 import type { Placement } from "./core/embed.ts";
 import type { VideoFormat } from "./export.ts";
-import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./landing.ts";
+import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./core/landing/index.ts";
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./core/params.ts";
 
 export const BRIDGE_PORT = 5200;

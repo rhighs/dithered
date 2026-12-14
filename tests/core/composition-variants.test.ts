@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import * as landing from "../src/landing.ts";
+import * as landing from "../../src/core/landing/index.ts";
 import {
   attr,
   composeWork,

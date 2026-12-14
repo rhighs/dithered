@@ -1,6 +1,12 @@
 import { describe, expect, test } from "vitest";
-import * as landing from "../src/landing.ts";
-import { applyEdit, LANDING_DEFAULTS, patchLanding } from "../src/landing.ts";
+import * as landing from "../../src/core/landing/index.ts";
+import {
+  applyEdit,
+  applyLandingUpdate,
+  LANDING_DEFAULTS,
+  patchLanding,
+} from "../../src/core/landing/index.ts";
+import { BACKGROUND_DEFAULTS } from "../../src/core/params.ts";
 
 function defined<T>(value: T | null | undefined, label: string): T {
   if (value === null || value === undefined) throw new Error(`missing: ${label}`);
@@ -111,5 +117,39 @@ describe("landing section edits", () => {
     });
     expect(defined(after.sections[0], "edited section").headline).toBe("Edited on the canvas");
     expect(after.headline).toBe("Keep the hero");
+  });
+
+  test("applyLandingUpdate applies preset, patch, variants, and sections atomically", () => {
+    const start = page();
+    const updated = applyLandingUpdate(start, BACKGROUND_DEFAULTS, {
+      preset: "editorial",
+      patch: { brand: "Orbit" },
+      variants: [
+        {
+          op: "save",
+          variant: {
+            id: "grid-two",
+            name: "Two column",
+            css: ":scope { display: grid; gap: 2rem }",
+          },
+        },
+      ],
+      sections: [{ op: "apply-variant", id: "workflow", variant: "grid-two" }],
+    });
+
+    expect(updated.landing.brand).toBe("Orbit");
+    expect(updated.landing.sectionVariants.map((entry) => entry.id)).toEqual(["grid-two"]);
+    expect(defined(updated.landing.sections[0], "updated workflow section").variant).toBe(
+      "grid-two",
+    );
+    expect(updated.background.pattern).toBe("folds");
+
+    expect(() =>
+      applyLandingUpdate(start, BACKGROUND_DEFAULTS, {
+        patch: { brand: "ShouldNotStick" },
+        sections: [{ op: "remove", id: "nonexistent" }],
+      }),
+    ).toThrow(/Unknown section/);
+    expect(start.brand).toBe("Studio");
   });
 });

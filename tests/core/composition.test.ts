@@ -1,7 +1,7 @@
 import { type DefaultTreeAdapterTypes, parse, serialize } from "parse5";
 import { describe, expect, test } from "vitest";
-import { mapMarkupAssets } from "../src/composition.ts";
-import * as landing from "../src/landing.ts";
+import * as landing from "../../src/core/landing/index.ts";
+import { mapMarkupAssets } from "../../src/core/landing/index.ts";
 import {
   attr,
   composeWork,

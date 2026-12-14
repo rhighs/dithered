@@ -12,8 +12,8 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import { generate, parse, walk } from "css-tree";
 import { PLACEMENTS } from "../src/core/embed.ts";
-import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, PAIRINGS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/landing.ts";
-import { mapCssAssets, mapMarkupAssets, type Composition, type ElementChange, type SectionVariant } from "../src/composition.ts";
+import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, PAIRINGS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/core/landing/index.ts";
+import { mapCssAssets, mapMarkupAssets, type Composition, type ElementChange, type SectionVariant } from "../src/core/landing/index.ts";
 import { screenshot } from "./capture.ts";
 import {
   CELL_STYLES,

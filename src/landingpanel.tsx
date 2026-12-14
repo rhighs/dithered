@@ -2,7 +2,7 @@ import { type ReactElement, useEffect, useId, useState } from "react";
 import { PRESETS, applyPreset } from "./core/presets.ts";
 import { Thumb } from "./thumb.tsx";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "./controls.tsx";
-import type { ElementChange } from "./composition.ts";
+import type { ElementChange } from "./core/landing/index.ts";
 import { DraftField, ElementInspector, type SelectedElement, VOID_ELEMENTS } from "./elementinspector.tsx";
 import { ImageSourceField } from "./mediafield.tsx";
 import {
@@ -32,7 +32,7 @@ import {
   SYSTEM_FONT,
   type SocialId,
   type Tokens,
-} from "./landing.ts";
+} from "./core/landing/index.ts";
 
 type Props = {
   landing: Landing;

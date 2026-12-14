@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import * as landing from "../src/landing.ts";
+import * as landing from "../../src/core/landing/index.ts";
 import { attr, composeWork, nodes, text, workHtml } from "./landing-dom-helpers.ts";
 
 describe("composition identity and reference scoping", () => {

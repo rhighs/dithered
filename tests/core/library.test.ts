@@ -7,7 +7,7 @@ import {
   getEditableRoot,
   LANDING_DEFAULTS,
   patchLanding,
-} from "../src/landing.ts";
+} from "../../src/core/landing/index.ts";
 
 function defined<T>(value: T | null | undefined, label: string): T {
   if (value === null || value === undefined) throw new Error(`missing: ${label}`);

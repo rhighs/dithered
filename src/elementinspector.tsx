@@ -1,5 +1,5 @@
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
-import type { ElementChange, ElementInfo } from "./composition.ts";
+import type { ElementChange, ElementInfo } from "./core/landing/index.ts";
 import { Ic, Row, Select } from "./controls.tsx";
 import { imageSourceFromFile, imageSourceFromUrl } from "./image.ts";
 import { UrlImport } from "./mediafield.tsx";
@@ -13,7 +13,6 @@ type Props = {
   onSelect: (node: string) => void;
 };
 
-/** Drafts commit explicitly, so a paragraph, source replacement, or URL is one undo step. */
 export function DraftField({ label, value, onCommit, area, placeholder, action = "Apply" }: {
   label: string; value: string; onCommit: (value: string) => void; area?: number; placeholder?: string; action?: string;
 }): ReactElement {

@@ -1,5 +1,5 @@
 import { parseFragment } from "parse5";
-import * as landing from "../src/landing.ts";
+import * as landing from "../../src/core/landing/index.ts";
 
 export type HtmlNode = {
   nodeName: string;

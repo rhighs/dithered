@@ -1,4 +1,3 @@
-/* App-owned preview controls. Authored markup never supplies executable code. */
 export const EDITOR_CSS = `
 [data-c]{cursor:grab}
 [data-section-id]{cursor:pointer}
@@ -16,11 +15,22 @@ export const EDITOR_CSS = `
 .dither-editor-bar span{padding:5px 7px;color:#aaa;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 `;
 
-export function editorScript(roots: Record<string, { revision: string; html: string; generated?: boolean }>): string {
-  // Keep only revision/ownership metadata in the frame, not large authored HTML.
-  const snapshots = JSON.stringify(Object.fromEntries(Object.entries(roots).map(([id, root]) => [id, { revision: root.revision, generated: root.generated }])))
-    .replace(/</g, "\\u003c").replace(/\u2028/g, "\\u2028").replace(/\u2029/g, "\\u2029");
-  return String.raw`(function(){
+export function editorScript(
+  roots: Record<string, { revision: string; html: string; generated?: boolean }>,
+): string {
+  const snapshots = JSON.stringify(
+    Object.fromEntries(
+      Object.entries(roots).map(([id, root]) => [
+        id,
+        { revision: root.revision, generated: root.generated },
+      ]),
+    ),
+  )
+    .replace(/</g, "\\u003c")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+
+  return `(function(){
 "use strict";
 var roots=${snapshots},page=document.querySelector("[data-hero]"),bar=document.createElement("div");
 var selected=null,hover=null,drag=null,editing=null,restored=false,scrollPending=false,suppressClick=false;
@@ -72,7 +82,6 @@ var nativeSelection=getSelection(),nativeRange=nativeSelection&&nativeSelection.
 if(editing)finishEdit(false);if(root)selectElement(host,true);
 editing={el:host,root:root,id:id,node:root?nodeId(host,root):null,revision:snapshot&&snapshot.revision,beforeInner:host.innerHTML,beforeHTML:root?cleanClone(root).innerHTML:host.innerHTML,contentEditable:host.getAttribute("contenteditable"),spellcheck:host.getAttribute("spellcheck")};
 host.setAttribute("data-dither-editor-editing","");host.setAttribute("contenteditable","true");host.setAttribute("spellcheck","true");host.focus({preventScroll:true});
-// Native editing retains paragraph/list/link/emphasis nodes and existing identities.
 document.execCommand("defaultParagraphSeparator",false,"p");var selection=getSelection(),range=nativeRange||document.createRange();if(!nativeRange){range.selectNodeContents(host);range.collapse(false)}selection.removeAllRanges();selection.addRange(range);showBar()}
 function placementBox(el){var root=el.closest(".document-bottom")||page,r=root.getBoundingClientRect(),cs=getComputedStyle(root),px=parseFloat(cs.paddingLeft)||0,py=parseFloat(cs.paddingTop)||0;return{l:r.left+px,t:r.top+py,w:Math.max(1,r.width-2*px),h:Math.max(1,r.height-2*py)}}
 addEventListener("message",function(event){if(event.source!==parent||!event.data||typeof event.data!=="object")return;var message=event.data;
@@ -88,7 +97,6 @@ bar.addEventListener("click",function(event){var button=element(event.target).cl
 addEventListener("pointerover",function(event){var target=element(event.target);if(!target||ui(target)||editing||drag)return;var root=rootOf(target);if(hover&&hover!==target)hover.removeAttribute("data-dither-editor-hover");hover=root?target:null;if(hover)hover.setAttribute("data-dither-editor-hover","")});
 addEventListener("pointerout",function(event){if(hover&&!event.relatedTarget){hover.removeAttribute("data-dither-editor-hover");hover=null}});
 addEventListener("click",function(event){var target=element(event.target);if(!target)return;
-// Even rich-editing links must not navigate this opaque preview.
 if(target.closest("a,area"))event.preventDefault();if(ui(target)||editing)return;if(suppressClick){suppressClick=false;event.preventDefault();return}
 if(rootOf(target))selectElement(target,true);else if(target.closest("[data-hero]")){selectSection(null,false);send({dither:"section-select",id:null})}},true);
 addEventListener("submit",function(event){event.preventDefault()},true);
@@ -107,7 +115,6 @@ addEventListener("keydown",function(event){if(editing){if(event.key==="Escape"){
 var target=element(event.target);if(target&&(ui(target)||target.closest("input,textarea,select,[contenteditable=true]")))return;
 if(event.key==="Delete"||event.key==="Backspace"){if(selected){event.preventDefault();action({kind:"remove"})}}else if(event.key==="Escape"){endDrag(true)}else if(event.key==="ArrowUp"&&event.altKey){event.preventDefault();selectParent()}},true);
 addEventListener("focusout",function(event){if(editing&&event.target===editing.el)finishEdit(false)});
-// Paste text rather than letting unsanitized clipboard HTML execute inside the frame.
 addEventListener("paste",function(event){if(!editing)return;event.preventDefault();var text=event.clipboardData&&event.clipboardData.getData("text/plain");if(typeof text==="string")document.execCommand("insertText",false,text)},true);
 addEventListener("drop",function(event){event.preventDefault()},true);
 var layoutObserver=new ResizeObserver(showBar);

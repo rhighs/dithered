@@ -40,7 +40,7 @@ import {
   sanitize,
 } from "./core/params.ts";
 import type { DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
-import type { ElementChange, ElementInfo } from "./composition.ts";
+import type { ElementChange, ElementInfo } from "./core/landing/index.ts";
 import { type Placement, buildEmbed, buildPage } from "./core/embed.ts";
 import {
   LANDING_DEFAULTS,
@@ -56,12 +56,13 @@ import {
   inspectEditableElement,
   applyEdit,
   applyLandingPreset,
+  applyLandingUpdate,
   buildLanding,
   isEditorMessage,
   randomLanding,
   patchLanding,
   tokensFromPalette,
-} from "./landing.ts";
+} from "./core/landing/index.ts";
 import { LandingPanel } from "./landingpanel.tsx";
 import { ContextMenu, type MenuAt, type MenuItem } from "./contextmenu.tsx";
 import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
@@ -887,26 +888,9 @@ export function App(): ReactElement {
         }
         case "set_landing": {
           const before = latestLanding.current;
-          let next = req.reset ? LANDING_DEFAULTS : before;
-          let background = d.background;
-          if (req.preset) {
-            const preset = LANDING_PRESETS.find((x) => x.id === req.preset);
-            if (!preset) throw new Error(`Unknown landing preset "${req.preset}". Known: ${LANDING_PRESETS.map((x) => x.id).join(", ")}`);
-            const bg = PRESETS.find((x) => x.id === preset.background);
-            if (bg) background = applyPreset(bg);
-            next = applyLandingPreset(next, preset, background.palette);
-          }
-          if (req.randomize !== undefined) {
-            const backgrounds = PRESETS.map((p) => ({ id: p.id, palette: applyPreset(p).palette }));
-            const randomized = randomLanding(next, req.randomize, backgrounds);
-            next = randomized.landing;
-            const bg = PRESETS.find((x) => x.id === randomized.background);
-            if (bg) background = applyPreset(bg);
-          }
-          if (req.tokensFromPalette) next = patchLanding(next, { tokens: tokensFromPalette(background.palette) });
-          if (req.patch) next = patchLanding(next, req.patch);
-          for (const operation of req.variants ?? []) next = applyVariantOperation(next, operation);
-          for (const operation of req.sections ?? []) next = applySectionOperation(next, operation);
+          const updated = applyLandingUpdate(before, d.background, req);
+          const next = updated.landing;
+          const background = updated.background;
           const base: Design = { ...d, mode: "background", background };
           if (background !== d.background || d.mode !== "background") commit(base);
           commitLanding(next);
