@@ -39,7 +39,7 @@ import {
   rng,
   sanitize,
 } from "./core/params.ts";
-import type { DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./protocol.ts";
+import type { DesignResult, HtmlResult, LandingResult, LandingRootResult, Request, Result } from "./core/protocol.ts";
 import type { ElementChange, ElementInfo } from "./core/landing/index.ts";
 import { type Placement, buildEmbed, buildPage } from "./core/embed.ts";
 import {

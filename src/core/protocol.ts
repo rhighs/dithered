@@ -1,9 +1,30 @@
-import type { Placement } from "./core/embed.ts";
-import type { VideoFormat } from "./export.ts";
-import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./core/landing/index.ts";
-import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./core/params.ts";
+import type { Placement } from "./embed.ts";
+import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./landing/index.ts";
+import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 
 export const BRIDGE_PORT = 5200;
+
+export type VideoFormat = "mp4" | "webm";
+
+export type VideoOptions = {
+  format: VideoFormat;
+  seconds: number;
+  fps: number;
+  cycles: number;
+};
+
+export const VIDEO_DEFAULTS: VideoOptions = {
+  format: "mp4",
+  seconds: 6,
+  fps: 30,
+  cycles: 1,
+};
+
+export type StudioTab = Mode | "landing";
+
+export type MediaKind = "image" | "logo";
+
+export type UndoTarget = "design" | "landing";
 
 export type Request =
   | { type: "get_design" }
@@ -35,8 +56,8 @@ export type Request =
       patch?: Partial<Params>;
     }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
-  | { type: "undo"; target: "design" | "landing"; steps?: number }
-  | { type: "clear_media"; what: "image" | "logo" }
+  | { type: "undo"; target: UndoTarget; steps?: number }
+  | { type: "clear_media"; what: MediaKind }
   | { type: "get_landing"; section?: string }
   | {
       type: "set_landing";
@@ -61,11 +82,25 @@ export type Request =
       cycles: number;
     };
 
-export type DesignResult = { design: Design; url: string };
+export type DesignResult = {
+  design: Design;
+  url: string;
+};
 
-export type FileResult = { mime: string; data: string; width: number; height: number; bytes: number };
+export type FileResult = {
+  mime: string;
+  data: string;
+  width: number;
+  height: number;
+  bytes: number;
+};
 
-export type HtmlResult = { html: string; placement: Placement; width: number; height: number };
+export type HtmlResult = {
+  html: string;
+  placement: Placement;
+  width: number;
+  height: number;
+};
 
 export type LandingResult = {
   landing: Landing;
@@ -79,10 +114,22 @@ export type LandingRootResult = {
 
 export type Result = DesignResult | FileResult | HtmlResult | LandingResult | LandingRootResult;
 
-export type Envelope = { id: number; request: Request; note?: string };
+export type Envelope = {
+  id: number;
+  request: Request;
+  note?: string;
+};
 
-export type Notice = { notice: string; level: "ok" | "error" };
+export type Notice = {
+  notice: string;
+  level: "ok" | "error";
+};
 
-export type Reply = { id: number; ok: true; result: Result } | { id: number; ok: false; error: string };
+export type Reply =
+  | { id: number; ok: true; result: Result }
+  | { id: number; ok: false; error: string };
 
-export type Hello = { hello: "dither"; url: string };
+export type Hello = {
+  hello: "dither";
+  url: string;
+};

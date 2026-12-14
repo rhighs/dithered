@@ -12,7 +12,7 @@ import { type WebSocket, WebSocketServer } from "ws";
 import { z } from "zod";
 import { generate, parse, walk } from "css-tree";
 import { PLACEMENTS } from "../src/core/embed.ts";
-import { ACCENTS, BUTTON_STYLES, COMPONENTS, FONTS, LANDING_PRESETS, LAYOUTS, PAIRINGS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/core/landing/index.ts";
+import { ACCENTS, BUTTON_STYLES, COMPONENTS, LANDING_PRESETS, LAYOUTS, SECTION_LAYOUTS, SHADES, SOCIALS, WORDMARKS, type LandingPatch, type SectionOperation, type VariantOperation } from "../src/core/landing/index.ts";
 import { mapCssAssets, mapMarkupAssets, type Composition, type ElementChange, type SectionVariant } from "../src/core/landing/index.ts";
 import { screenshot } from "./capture.ts";
 import {
@@ -25,14 +25,14 @@ import {
   FORMATS,
   INTERACTIONS,
   MIRRORS,
-  PALETTES,
   PATTERNS,
   type Params,
   SHAPES,
 } from "../src/core/params.ts";
 import { PRESETS } from "../src/core/presets.ts";
 import { fetchImageSource } from "../src/core/media.ts";
-import { BRIDGE_PORT, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type LandingRootResult, type Notice, type Reply, type Request, type Result } from "../src/protocol.ts";
+import { BRIDGE_PORT, type DesignResult, type FileResult, type HtmlResult, type LandingResult, type LandingRootResult, type Notice, type Reply, type Request, type Result } from "../src/core/protocol.ts";
+import { describeOptions } from "../src/core/studio-state.ts";
 
 const PORT = Number(process.env.DITHER_BRIDGE_PORT ?? BRIDGE_PORT);
 const APP_URL = process.env.DITHER_APP_URL ?? "http://127.0.0.1:5199";
@@ -329,63 +329,7 @@ server.registerTool(
     description: "Discover art recipes, patterns, dithers, formats, fonts and hero/section layouts, with component/export guidance and parameter descriptions. Works without the app.",
     annotations: { readOnlyHint: true },
   },
-  async () =>
-    json({
-      patterns: PATTERNS,
-      dithers: DITHERS,
-      shapes: SHAPES,
-      fits: FITS,
-      presets: PRESETS.map((p) => ({ id: p.id, name: p.name, params: p.params })),
-      interactions: INTERACTIONS,
-      drives: DRIVES,
-      ditherMotions: DITHER_MOTIONS,
-      mirrors: MIRRORS,
-      cellStyles: CELL_STYLES,
-      placements: PLACEMENTS,
-      componentWorkflow: {
-        source: "Prefer supplied images/logos or abstract primitives (checker, rings, linear, folds); choose a semantic scene only when requested.",
-        dimensions: "Use set_design mode:'background', format:{id:'custom',width,height} for component dimensions; render_image/render_video also accept explicit dimensions.",
-        grid: "cells counts the shorter side. ASCII needs roughly 8 output pixels per cell; at 128×128 use cells:16 or fewer.",
-        transparency: "transparent:true clears mask exterior, pixel gaps and empty ASCII glyph pixels, not every dark palette colour.",
-        embed: "export_html placement:'inline' preserves aspect; placement:'fill' needs a position:relative host with explicit nonzero dimensions.",
-        accessibility: "Host supplies an accessible label for meaningful art or aria-hidden for decoration. Loading status/state and reduced-motion alternatives belong to the host, not a dedicated loader API.",
-        assets: "load_image/load_logo path accepts local files or explicit HTTP(S) URLs. Server URL imports validate MIME/size and embed bytes; browser UI URL imports require CORS. A failed import preserves the accepted asset.",
-        examples: [
-          { tool: "set_design", arguments: { mode: "background", reset: true, preset: "badge-grid", format: { id: "custom", width: 96, height: 96 }, params: { transparent: true, cells: 12 }, note: "compact neutral badge art" } },
-          { tool: "set_design", arguments: { mode: "background", reset: true, preset: "loading-loop", format: { id: "custom", width: 128, height: 128 }, params: { transparent: true, cells: 16 }, note: "abstract loading-loop artwork" } },
-          { tool: "export_html", arguments: { mode: "background", placement: "inline", page: false } },
-          { tool: "render_video", arguments: { mode: "background", width: 128, height: 128, seconds: 2, cycles: 1, format: "webm" } },
-        ],
-      },
-      landing: {
-        layouts: LAYOUTS,
-        sectionLayouts: SECTION_LAYOUTS,
-        editableRoots: ["page:header", "page:hero", "page:footer", "page:wordmark", "page:corner1", "page:corner2"],
-        authoring: {
-          operations: ["add", "edit", "duplicate", "remove", "move", "compose", "element", "apply-variant", "insert-variant"],
-          elementChanges: ["text", "html", "attributes", "style", "remove", "insert"],
-          discovery: "get_landing section:<ordinary section ID or virtual root ID> returns canonical html/css/revision with data-node-id on every element; node:'root' targets wrapper children.",
-          styling: "Custom HTML is inert; CSS is local to one root, supports :scope/media/grid/flex, and inherits shared typography/tokens. Global rules and selectors escaping a root are rejected.",
-          variants: "Save named reusable CSS-only layouts or HTML/CSS component templates via variants operations. Library updates do not rewrite existing instances. Full layout application preserves data-content-key content/media slots or fails rather than discarding copy; insertion adds a new component.",
-          assets: "Composition/variant HTML and CSS, inserted HTML, image src attributes and local style url() values can reference local image files; MCP embeds them before the atomic page update.",
-        },
-        buttonStyles: BUTTON_STYLES,
-        shades: SHADES,
-        accents: ACCENTS,
-        wordmarks: WORDMARKS,
-        presets: LANDING_PRESETS.map((p) => ({ id: p.id, name: p.name, background: p.background, layout: p.style.layout, fonts: p.style.fonts })),
-        socials: SOCIALS.map((x) => ({ id: x.id, label: x.label })),
-        fonts: Object.keys(FONTS),
-        fontPairings: PAIRINGS,
-        note: "Listed Google Fonts families use their supported axes/weights; arbitrary family names load regular weight. 'system' uses the platform font. Ambient geometric marks are opt-in (tokens.ambient). All modes use the art recipe's Params.interact as the single pointer control; 'none' disables it.",
-      },
-      colorMaps: COLOR_MAPS,
-      palettes: PALETTES,
-      formats: FORMATS,
-      params: Object.fromEntries(Object.entries(params.shape).map(([k, v]) => [k, v.description ?? ""])),
-      appConnected: current() !== null,
-      appUrl: APP_URL,
-    }),
+  async () => json(describeOptions({ appConnected: current() !== null, appUrl: APP_URL })),
 );
 
 server.registerTool(

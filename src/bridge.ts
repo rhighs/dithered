@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { BRIDGE_PORT, type Envelope, type Notice, type Reply, type Request, type Result } from "./protocol.ts";
+import { BRIDGE_PORT, type Envelope, type Notice, type Reply, type Request, type Result } from "./core/protocol.ts";
 
 export type BridgeStatus = "offline" | "connected" | "busy";
 

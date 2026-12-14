@@ -1,16 +1,8 @@
 import type { Params } from "./core/params.ts";
+import { VIDEO_DEFAULTS, type VideoFormat, type VideoOptions } from "./core/protocol.ts";
 import type { Renderer } from "./shader.ts";
 
-export type VideoFormat = "mp4" | "webm";
-
-export type VideoOptions = {
-  format: VideoFormat;
-  seconds: number;
-  fps: number;
-  cycles: number;
-};
-
-export const VIDEO_DEFAULTS: VideoOptions = { format: "mp4", seconds: 6, fps: 30, cycles: 1 };
+export { VIDEO_DEFAULTS, type VideoFormat, type VideoOptions };
 
 export async function renderPng(r: Renderer, params: Params, width: number, height: number, phase: number): Promise<Blob> {
   r.render(params, width, height, phase);
