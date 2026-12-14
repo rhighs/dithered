@@ -79,9 +79,25 @@ export function killChromeTree(proc: Pick<ChildProcess, "pid">, signal: NodeJS.S
       process.kill(proc.pid, signal);
     }
   } catch (error) {
-    if (errnoCode(error) !== "ESRCH") {
-      throw error;
+    const code = errnoCode(error);
+    if (code === "ESRCH") {
+      return;
     }
+
+    if (process.platform !== "win32" && code === "EPERM") {
+      try {
+        process.kill(proc.pid, signal);
+      } catch (fallbackError) {
+        const fallbackCode = errnoCode(fallbackError);
+        if (fallbackCode !== "ESRCH" && fallbackCode !== "EPERM") {
+          throw fallbackError;
+        }
+      }
+
+      return;
+    }
+
+    throw error;
   }
 }
 
