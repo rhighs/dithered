@@ -1,29 +1,27 @@
-import {
-  ArrowDataTransferHorizontalIcon,
-  Cancel01Icon,
-  CodeIcon,
-  ComputerIcon,
-  ContrastIcon,
-  Cursor01Icon,
-  CursorDisabledIcon,
-  DiceIcon,
-  Download04Icon,
-  FullScreenIcon,
-  GridViewIcon,
-  Image01Icon,
-  ImageUploadIcon,
-  Link01Icon,
-  MinusSignIcon,
-  Moon02Icon,
-  PauseIcon,
-  PlayIcon,
-  PlusSignIcon,
-  ShuffleIcon,
-  SparklesIcon,
-  Sun03Icon,
-  Undo02Icon,
-  Video01Icon,
-} from "@hugeicons/core-free-icons";
+import ArrowDataTransferHorizontalIcon from "@hugeicons/core-free-icons/ArrowDataTransferHorizontalIcon";
+import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
+import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
+import ComputerIcon from "@hugeicons/core-free-icons/ComputerIcon";
+import ContrastIcon from "@hugeicons/core-free-icons/ContrastIcon";
+import Cursor01Icon from "@hugeicons/core-free-icons/Cursor01Icon";
+import CursorDisabledIcon from "@hugeicons/core-free-icons/CursorDisabled01Icon";
+import DiceIcon from "@hugeicons/core-free-icons/DiceIcon";
+import Download04Icon from "@hugeicons/core-free-icons/Download04Icon";
+import FullScreenIcon from "@hugeicons/core-free-icons/FullScreenIcon";
+import GridViewIcon from "@hugeicons/core-free-icons/GridViewIcon";
+import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
+import ImageUploadIcon from "@hugeicons/core-free-icons/ImageUploadIcon";
+import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
+import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
+import Moon02Icon from "@hugeicons/core-free-icons/Moon02Icon";
+import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
+import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
+import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
+import ShuffleIcon from "@hugeicons/core-free-icons/ShuffleIcon";
+import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
+import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
+import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
+import Video01Icon from "@hugeicons/core-free-icons/Video01Icon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import {
   type CSSProperties,

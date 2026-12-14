@@ -1,13 +1,11 @@
-import {
-  DiscordIcon,
-  GithubIcon,
-  InstagramIcon,
-  Linkedin01Icon,
-  Mail01Icon,
-  NewTwitterIcon,
-  TelegramIcon,
-  YoutubeIcon,
-} from "@hugeicons/core-free-icons";
+import DiscordIcon from "@hugeicons/core-free-icons/DiscordIcon";
+import GithubIcon from "@hugeicons/core-free-icons/GithubIcon";
+import InstagramIcon from "@hugeicons/core-free-icons/InstagramIcon";
+import Linkedin01Icon from "@hugeicons/core-free-icons/Linkedin01Icon";
+import Mail01Icon from "@hugeicons/core-free-icons/Mail01Icon";
+import NewTwitterIcon from "@hugeicons/core-free-icons/NewTwitterIcon";
+import TelegramIcon from "@hugeicons/core-free-icons/TelegramIcon";
+import YoutubeIcon from "@hugeicons/core-free-icons/YoutubeIcon";
 
 export type Composition = {
   html: string;
