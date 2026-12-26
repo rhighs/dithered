@@ -238,11 +238,13 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
       );
     await settled();
 
+    await browser.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
     await studio.click('[aria-label="Focus"]');
     await studio.frames(2);
     expect((await probe.box("main")).width).toBe(1440);
     expect(await panes()).toEqual(Array(2).fill({ inert: true, hidden: false }));
     expect((await probe.box("#patterns")).width).toBe(252);
+    await browser.send("Animation.setPlaybackRate", { playbackRate: 1 });
     await settled();
     expect(await panes()).toEqual(Array(2).fill({ inert: true, hidden: true }));
     expect((await probe.box("#patterns")).right).toBe(0);
