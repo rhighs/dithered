@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import { DEFAULT_DESIGN } from "../../src/core/params.ts";
 import { setDesign, setMedia, undo } from "../../src/core/studio-state.ts";
 import { resolveStateFilePath, StudioStateStore } from "../../src/server/state-store.ts";
 
@@ -143,12 +144,45 @@ describe("StudioStateStore", () => {
     },
   );
 
+  test("keeps the valid parts of a state file with malformed values", async () => {
+    const dir = await makeTempDir();
+    const stateFile = join(dir, "state.json");
+    const logo = { data: PNG_1X1_BASE64, mime: "image/png", name: 7 };
+    await writeFile(
+      stateFile,
+      JSON.stringify({
+        design: { mode: "background", avatar: { cells: "64", seed: 9 }, format: { id: "nope" } },
+        media: { image: { dataUrl: "data:text/html;base64,AAAA" }, logo },
+        history: { design: [3, { mode: "background" }] },
+        revision: -1,
+      }),
+    );
+
+    const state = (await StudioStateStore.open(stateFile)).getState();
+    expect(state.design).toEqual({
+      ...DEFAULT_DESIGN,
+      mode: "background",
+      avatar: { ...DEFAULT_DESIGN.avatar, seed: 9 },
+    });
+    expect(state.media).toMatchObject({ image: null, logo: { name: "image", mime: "image/png" } });
+    expect(state.history.design).toEqual([
+      DEFAULT_DESIGN,
+      { ...DEFAULT_DESIGN, mode: "background" },
+    ]);
+    expect(state.revision).toBe(0);
+  });
+
   test("throws a clear error on corrupt JSON state files", async () => {
     const dir = await makeTempDir();
     const stateFile = join(dir, "corrupt.json");
     await writeFile(stateFile, "{ not valid json", "utf8");
 
     await expect(StudioStateStore.open(stateFile)).rejects.toThrow("Could not parse");
+
+    await writeFile(stateFile, "[]", "utf8");
+    await expect(StudioStateStore.open(stateFile)).rejects.toMatchObject({
+      code: "invalid-state-file",
+    });
   });
 
   test("resolves explicit state paths cleanly", () => {
