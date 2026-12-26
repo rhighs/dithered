@@ -46,7 +46,7 @@ export function Tooltip(): ReactElement {
 
       window.clearTimeout(timer);
       wanted = next;
-      if (next === shown) {
+      if (next === shown && el.matches(":popover-open")) {
         return;
       }
 
