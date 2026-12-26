@@ -1,6 +1,7 @@
 import type { ReactElement, RefObject } from "react";
 import { type Mode, PATTERNS, type Params, type PatternId } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
+import { HISTORY_KEYS } from "../shortcuts.ts";
 import type { ThemePreference } from "../theme.ts";
 import type { Toast } from "../use-studio-state.ts";
 import { AgentBadge, AgentView } from "./agent-view.tsx";
@@ -139,7 +140,7 @@ export function StudioToolbar({
         className="go ghost icon"
         onClick={onUndo}
         disabled={!canUndo}
-        data-tip="Undo (⌘Z)"
+        data-tip={`Undo (${HISTORY_KEYS.undo})`}
         aria-label="Undo"
       >
         <Ic name="undo" />
@@ -149,7 +150,7 @@ export function StudioToolbar({
         className="go ghost icon redo"
         onClick={onRedo}
         disabled={!canRedo}
-        data-tip="Redo (⇧⌘Z)"
+        data-tip={`Redo (${HISTORY_KEYS.redo})`}
         aria-label="Redo"
       >
         <Ic name="undo" />

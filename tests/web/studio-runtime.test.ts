@@ -9,6 +9,7 @@ import {
 } from "../../src/web/bridge.ts";
 import { describeDesignChanges, describeRequest } from "../../src/web/bridge-describe.ts";
 import { handleBridgeRequest } from "../../src/web/bridge-request.ts";
+import { historyKeyLabels } from "../../src/web/shortcuts.ts";
 import {
   buildPatternTiles,
   buildVariations,
@@ -135,6 +136,18 @@ describe("studio persistence and art derivation helpers", () => {
     ).rejects.toThrow("media-barrier-reached");
 
     expect(mediaReadyAwaited).toBe(true);
+  });
+
+  test("names the undo and redo keys after the platform", () => {
+    for (const platform of ["MacIntel", "iPhone", "iPad"]) {
+      expect(historyKeyLabels(platform), platform).toEqual({ undo: "⌘Z", redo: "⇧⌘Z" });
+    }
+    for (const platform of ["Win32", "Linux x86_64", ""]) {
+      expect(historyKeyLabels(platform), platform).toEqual({
+        undo: "Ctrl+Z",
+        redo: "Ctrl+Shift+Z",
+      });
+    }
   });
 
   test("compares designs structurally independent of key order", () => {
