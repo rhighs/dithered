@@ -89,6 +89,28 @@ describe("studio persistence and art derivation helpers", () => {
     expect(variations.some(({ params }) => params.pattern === "image")).toBe(true);
   });
 
+  test("variations roll both colour maps for the image pattern and keep a blend whole", () => {
+    const blend = {
+      imageMix: 0.4,
+      imageBlend: "screen",
+      fit: "contain",
+      colorMap: "ramp",
+    } as const;
+    const rolls = (pattern: "image" | "ridges") =>
+      [1, 2, 3]
+        .flatMap((seed) => buildVariations({ ...DEFAULTS, ...blend, pattern }, "avatar", seed))
+        .map(({ params }) => params);
+
+    const images = rolls("image").filter(({ pattern }) => pattern === "image");
+    expect(new Set(images.map(({ colorMap }) => colorMap))).toEqual(new Set(["nearest", "ramp"]));
+    expect(new Set(images.map(({ fit }) => fit))).toEqual(new Set(["contain"]));
+
+    for (const params of rolls("ridges")) {
+      expect(params).toMatchObject(blend);
+      expect(params.pattern).not.toBe("image");
+    }
+  });
+
   test("keeps variation ids per slot and builds them from still fields only", () => {
     const first = buildVariations(DEFAULTS, "avatar", 1);
     const rerolled = buildVariations(DEFAULTS, "avatar", 2);

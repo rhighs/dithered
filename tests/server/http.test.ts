@@ -131,7 +131,13 @@ describe("unified HTTP server and WebSocket hub", () => {
       extractPalette: 3,
     });
     expect(loadedImage.name).toBe("sample.png");
-    expect(loadedImage.design.background.pattern).toBe("image");
+    expect(loadedImage.design.background).toMatchObject({
+      pattern: undone.design.background.pattern,
+      warp: undone.design.background.warp,
+      imageMix: 0.65,
+      fit: "contain",
+      colorMap: "ramp",
+    });
 
     const loadedLogo = await client.loadLogo({ path: imagePath, mode: "background", size: 0.4 });
     expect(loadedLogo.name).toBe("sample.png");

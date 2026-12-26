@@ -121,10 +121,15 @@ describe("media lifecycle and HTML export", () => {
     expect(withImage.state.media.image?.dataUrl).toBe(
       `data:image/png;base64,${ONE_PIXEL_PNG_BASE64}`,
     );
-    expect(withImage.state.design.avatar.pattern).toBe("image");
-    expect(withImage.state.design.avatar.fit).toBe("contain");
-    expect(withImage.state.design.avatar.colorMap).toBe("ramp");
-    expect(withImage.state.design.avatar.palette).toEqual(["#101010", "#f0f0f0"]);
+    expect(withImage.state.design.avatar).toEqual({
+      ...initial.design.avatar,
+      imageMix: 0.65,
+      fit: "contain",
+      colorMap: "ramp",
+      palette: ["#101010", "#f0f0f0"],
+    });
+    expect(withImage.state.design.background).toEqual(initial.design.background);
+    expect(undo(withImage.state).state.design).toEqual(initial.design);
 
     const withLogo = setMedia(withImage.state, {
       kind: "logo",
@@ -151,6 +156,9 @@ describe("media lifecycle and HTML export", () => {
       page: true,
     });
     expect(demoPage.html).toContain("<!doctype html>");
+
+    const patternOnly = setDesign(withLogo.state, { params: { imageMix: 0, logo: false } });
+    expect(exportHtml(patternOnly.state).html).not.toContain(ONE_PIXEL_PNG_BASE64);
 
     const clearedImage = clearMedia(withLogo.state, "image");
     expect(clearedImage.state.media.image).toBeNull();

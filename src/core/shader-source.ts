@@ -38,6 +38,8 @@ uniform int uHasImg;
 uniform vec2 uImgSize;
 uniform int uFit;
 uniform int uColorMap;
+uniform float uImageMix;
+uniform int uImageBlend;
 uniform vec2 uCenter;
 uniform float uStretch;
 uniform int uMirror;
@@ -65,7 +67,7 @@ const float TAU = 6.28318530718;
 `;
 
 const FRAG_PIPELINE = `
-vec4 sampleImage(vec2 q) {
+vec4 sampleImage(vec2 q, float zoom) {
   if (uHasImg == 0) {
     return vec4(vec3(clamp(0.5 + (q.x - q.y) * 0.3, 0.0, 1.0)), 1.0);
   }
@@ -76,10 +78,28 @@ vec4 sampleImage(vec2 q) {
   bool matchHeight = (uFit == 0) == (ia > ca);
   vec2 ext = matchHeight ? vec2(frameExt.y * ia, frameExt.y) : vec2(frameExt.x, frameExt.x / ia);
   vec2 uv = vec2(0.5 + q.x / (2.0 * ext.x), 0.5 - q.y / (2.0 * ext.y));
+  if (uPattern != 20 && uFit == 0) uv = clamp(uv, 0.0, 1.0);
   if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec4(0.0);
-  float texels = uImgSize.x * uScale / (uCells * ext.x);
+  float texels = uImgSize.x * zoom / (uCells * ext.x);
   vec4 c = textureLod(uImg, uv, log2(max(texels, 1.0)));
-  return c.a < 0.5 ? vec4(0.0) : vec4(c.rgb / c.a, 1.0);
+  return c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0);
+}
+
+vec3 blendImage(vec3 base, vec3 img) {
+  vec3 b = clamp(base, 0.0, 1.0);
+  vec3 darker = b * img;
+  vec3 lighter = 1.0 - (1.0 - b) * (1.0 - img);
+  if (uImageBlend == 1) return mix(2.0 * darker, 2.0 * lighter - 1.0, step(0.5, b));
+  if (uImageBlend == 2) return darker;
+  if (uImageBlend == 3) return lighter;
+  return img;
+}
+
+vec3 rampColor(float v) {
+  int last = max(uCount, 1) - 1;
+  float at = clamp(v, 0.0, 1.0) * float(last);
+  int i = int(at);
+  return mix(uPal[i], uPal[min(i + 1, last)], fract(at));
 }
 
 float markAlpha(vec2 uv, float mipLevel) {
@@ -250,15 +270,23 @@ void main() {
   }
 
   vec3 rgb;
+  bool nearest = uColorMap == 0;
   if (uPattern == 20) {
-    vec4 img = sampleImage(q);
+    vec4 img = sampleImage(q, uScale);
     if (img.a < 0.5) {
       outColor = uTransparent == 1 ? vec4(0.0) : vec4(uBg, 1.0);
       return;
     }
     rgb = img.rgb;
   } else {
-    rgb = vec3(pattern(q, pp));
+    float field = pattern(q, pp);
+    vec2 at = markPoint;
+    if (uImageBlend == 4) at += vec2(cos(field * TAU), sin(field * TAU)) * 0.1;
+    vec4 img = uHasImg == 1 && uImageMix > 0.0 ? sampleImage(at, 1.0) : vec4(0.0);
+    float weight = uImageMix * img.a;
+    nearest = nearest && weight > 0.0;
+    rgb = nearest ? rampColor(field) : vec3(field);
+    if (weight > 0.0) rgb = rgb * (1.0 - weight) + blendImage(rgb, img.rgb) * weight;
   }
   rgb = (rgb - 0.5) * uContrast + 0.5 + uBias;
   rgb = clamp(rgb, 0.0, 1.0);
@@ -286,7 +314,7 @@ void main() {
     return;
   }
   float idx;
-  if (uPattern == 20 && uColorMap == 0) {
+  if (nearest) {
     vec3 c = rgb + t * uDither * 0.35;
     float best = 1e9;
     idx = 0.0;

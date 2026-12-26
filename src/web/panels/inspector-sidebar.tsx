@@ -23,6 +23,7 @@ export function InspectorSidebar({
   focus,
   onResetDesign,
   onSetParam,
+  onCommitParams,
   onSelectPattern,
   onSetFormat,
   onPickImage,
@@ -47,6 +48,7 @@ export function InspectorSidebar({
   focus: boolean;
   onResetDesign: () => void;
   onSetParam: SetParam;
+  onCommitParams: (next: Params) => void;
   onSelectPattern: (pattern: PatternId) => void;
   onSetFormat: (format: Format) => void;
   onPickImage: () => void;
@@ -78,8 +80,10 @@ export function InspectorSidebar({
     >
       <ImagePanel
         image={image}
+        mode={mode}
         params={params}
         set={onSetParam}
+        onCommit={onCommitParams}
         onPick={onPickImage}
         onClear={onClearImage}
         onImport={onImportImage}

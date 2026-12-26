@@ -78,10 +78,18 @@ export const paramsSchema = Schema.Struct({
   animate: Schema.Boolean.annotate({ description: "Animate the live preview" }),
   speed: bounded("speed").annotate({ description: "Preview animation speed" }),
   fit: fields.fit.annotate({
-    description: "Image pattern: cover crops to fill, contain letterboxes",
+    description: "Loaded image: cover crops to fill the frame, contain shows all of it",
   }),
   colorMap: fields.colorMap.annotate({
-    description: "Image pattern: nearest = photo in palette colours, ramp = luminance gradient map",
+    description:
+      "Loaded image: nearest = image in the closest palette colours, ramp = brightness along the palette",
+  }),
+  imageMix: bounded("imageMix").annotate({
+    description:
+      "Weight of the loaded image over a procedural pattern: 0 pattern only, 1 full strength; with imageBlend mix, 1 shows the image alone",
+  }),
+  imageBlend: fields.imageBlend.annotate({
+    description: "How the loaded image combines with a procedural pattern",
   }),
   centerX: bounded("centerX").annotate({ description: "Pattern centre offset, frame units" }),
   centerY: bounded("centerY"),

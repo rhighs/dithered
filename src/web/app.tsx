@@ -1,4 +1,5 @@
 import { type ReactElement, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type LoadedImageSettings, paramsWithImage } from "../core/image-blend.ts";
 import {
   DITHERS,
   type DitherId,
@@ -6,6 +7,7 @@ import {
   type InteractionId,
   type Mode,
   PATTERNS,
+  type Params,
   type PatternId,
 } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
@@ -32,6 +34,7 @@ export function App(): ReactElement {
   const [menu, setMenu] = useState<MenuAt | null>(null);
 
   const pickerRef = useRef<HTMLInputElement>(null);
+  const pickedSettingsRef = useRef<LoadedImageSettings>({});
   const logoPickerRef = useRef<HTMLInputElement>(null);
   const logoZoneRef = useRef<HTMLDivElement>(null);
   const lastInteractRef = useRef<Record<Mode, InteractionId>>({
@@ -51,7 +54,11 @@ export function App(): ReactElement {
     }
   }, [mode, params.interact]);
 
-  const pickImage = useCallback(() => pickerRef.current?.click(), []);
+  const openPicker = useCallback((settings: LoadedImageSettings) => {
+    pickedSettingsRef.current = settings;
+    pickerRef.current?.click();
+  }, []);
+  const pickImage = useCallback(() => openPicker({}), [openPicker]);
   const pickLogo = useCallback(() => logoPickerRef.current?.click(), []);
   const closeMenu = useCallback(() => setMenu(null), []);
   const stopWatching = useCallback(() => studio.setWatching(false), [studio]);
@@ -83,16 +90,28 @@ export function App(): ReactElement {
     }
   }, [studio]);
 
+  const commitParams = useCallback(
+    (next: Params) => studio.commitDesign({ ...design, [mode]: next }),
+    [studio, design, mode],
+  );
+
   const selectPattern = useCallback(
     (pattern: PatternId) => {
-      if (pattern === "image" && !studio.media.image) {
-        pickImage();
+      if (pattern !== "image") {
+        studio.setParam("pattern", pattern);
         return;
       }
 
-      studio.setParam("pattern", pattern);
+      if (!studio.media.image) {
+        openPicker({ pattern });
+        return;
+      }
+
+      if (params.pattern !== pattern) {
+        commitParams(paramsWithImage(params, { pattern }));
+      }
     },
-    [studio, pickImage],
+    [studio, params, openPicker, commitParams],
   );
 
   const stepPattern = useCallback(
@@ -254,7 +273,7 @@ export function App(): ReactElement {
           thumbSize={vthumb}
           imageVersion={studio.media.imageVersion}
           onReroll={studio.rerollVariations}
-          onSelect={(variation) => studio.commitDesign({ ...design, [mode]: variation })}
+          onSelect={commitParams}
         />
 
         <ExportBar
@@ -284,6 +303,7 @@ export function App(): ReactElement {
         focus={studio.focus}
         onResetDesign={studio.resetDesign}
         onSetParam={studio.setParam}
+        onCommitParams={commitParams}
         onSelectPattern={selectPattern}
         onSetFormat={studio.setFormat}
         onPickImage={pickImage}
@@ -317,7 +337,7 @@ export function App(): ReactElement {
         accept="image/*,.svg"
         hidden
         onChange={(event) => {
-          studio.onImageFile(firstImage(event.target.files));
+          studio.onImageFile(firstImage(event.target.files), pickedSettingsRef.current);
           event.target.value = "";
         }}
       />

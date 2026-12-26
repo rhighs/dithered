@@ -1,5 +1,6 @@
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
+import type { Params } from "../../src/core/params.ts";
 import { HttpBackend, probeServerHealth } from "../../src/server/backend.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
 import { startDitheredServer } from "../../src/server/http.ts";
@@ -351,17 +352,18 @@ describe.runIf(findChromeBinary() !== null)(
       })()`);
       expect(dropZones).toEqual(["Drop to dither", "Drop as logo"]);
 
-      const imageNamed = async (name: string): Promise<string> =>
+      const { pattern } = (await api.getDesign()).design.background;
+      const imageNamed = async (name: string): Promise<Params> =>
         await waitFor(async () => {
           const current = await api.getState();
-          return current.media.image?.name === name ? current.design.background.pattern : null;
+          return current.media.image?.name === name ? current.design.background : null;
         });
-      expect(await imageNamed("dropped.png")).toBe("image");
+      expect(await imageNamed("dropped.png")).toMatchObject({ pattern, imageMix: 0.65 });
 
       await browser.evaluate<void>(`document.body.dispatchEvent(new ClipboardEvent("paste", {
         bubbles: true, cancelable: true, clipboardData: window.transferOf("pasted.png"),
       }))`);
-      expect(await imageNamed("pasted.png")).toBe("image");
+      expect(await imageNamed("pasted.png")).toMatchObject({ pattern, imageMix: 0.65 });
 
       const { consoleErrors, pageErrors } = browser.errors();
       expect(consoleErrors).toEqual([]);

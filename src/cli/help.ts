@@ -27,7 +27,10 @@ Design:
 Media:
   dithered media load-image <path-or-url> [--mode avatar|background]
                             [--extract-palette N] [--fit cover|contain]
-                            [--color-map nearest|ramp] [--note <text>]
+                            [--color-map nearest|ramp] [--image-mix 0..1]
+                            [--image-blend mix|overlay|multiply|screen|displace] [--note <text>]
+                            Keeps the active pattern and blends the image into it.
+                            --image-mix 1 with --image-blend mix shows the image alone.
   dithered media load-logo <path-or-url> [--mode avatar|background]
                            [--size N] [--tone N] [--note <text>]
   dithered media clear <image|logo> [--note <text>]

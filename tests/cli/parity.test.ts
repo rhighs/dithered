@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -13,6 +13,9 @@ import { type RunningDitheredServer, startDitheredServer } from "../../src/serve
 const tempDirs: string[] = [];
 
 const runningServers: RunningDitheredServer[] = [];
+
+const PNG_1X1_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 async function makeTempDir(): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), "dithered-parity-test-"));
@@ -98,6 +101,71 @@ describe("CLI, REST, and MCP surface parity", () => {
       expect(mcpHtml).toBe(restHtml.html);
 
       await transport.terminateSession();
+    } finally {
+      await mcp.close();
+    }
+  });
+
+  test("blends the same image into the active pattern from the CLI, REST, and MCP", async () => {
+    const dir = await makeTempDir();
+    const path = join(dir, "photo.png");
+    await writeFile(path, Buffer.from(PNG_1X1_BASE64, "base64"));
+    const server = await startDitheredServer({ port: 0, stateFile: join(dir, "state.json") });
+    runningServers.push(server);
+
+    const rest = new HttpBackend(server.url);
+    const mcp = new Client({ name: "parity-test", version: "1.0.0" });
+    await mcp.connect(new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`)));
+
+    const cliLoad = (...flags: readonly string[]) =>
+      runCli(["media", "load-image", path, "--url", server.url, ...flags], { isTTY: false });
+    const mcpCall = (name: string, args: Record<string, unknown>) =>
+      mcp.callTool({ name, arguments: args });
+
+    try {
+      const pattern = { pattern: "ridges", warp: 0.7, scale: 2 } as const;
+      const loads = {
+        cli: () => cliLoad("--image-mix", "0.4", "--image-blend", "screen", "--fit", "contain"),
+        rest: () => rest.loadImage({ path, imageMix: 0.4, imageBlend: "screen", fit: "contain" }),
+        mcp: () =>
+          mcpCall("load_image", { path, image_mix: 0.4, image_blend: "screen", fit: "contain" }),
+      };
+
+      for (const [surface, load] of Object.entries(loads)) {
+        const before = await rest.setDesign({ mode: "avatar", reset: true, params: pattern });
+        await load();
+        const { design, media } = await rest.getState();
+        expect(media.image?.data, surface).toBe(PNG_1X1_BASE64);
+        expect(design.avatar, surface).toEqual({
+          ...before.design.avatar,
+          imageMix: 0.4,
+          imageBlend: "screen",
+          fit: "contain",
+          colorMap: "ramp",
+        });
+        await rest.clearMedia("image");
+      }
+
+      const { design } = await rest.getDesign();
+      const outside = await cliLoad("--image-mix", "1.2");
+      expect([outside.exitCode, outside.stderr]).toEqual([
+        2,
+        expect.stringContaining("invalid-image-mix"),
+      ]);
+      expect((await cliLoad("--image-blend", "dodge")).exitCode).toBe(2);
+
+      for (const args of [
+        { path, image_mix: 1.2 },
+        { path, image_blend: "dodge" },
+      ]) {
+        expect((await mcpCall("load_image", args)).isError).toBe(true);
+      }
+      expect((await mcpCall("set_design", { params: { imageMix: -0.1 } })).isError).toBe(true);
+      expect((await rest.getDesign()).design).toEqual(design);
+
+      const params = { imageMix: 1, imageBlend: "mix" };
+      expect((await mcpCall("set_design", { params })).isError).not.toBe(true);
+      expect((await rest.getDesign()).design.avatar).toMatchObject({ ...params, ...pattern });
     } finally {
       await mcp.close();
     }

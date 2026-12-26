@@ -1,5 +1,13 @@
 import { decodeInput } from "../core/decode.ts";
-import { COLOR_MAPS, FITS, FORMATS, type FormatId, type Mode } from "../core/params.ts";
+import {
+  COLOR_MAPS,
+  FITS,
+  FORMATS,
+  type FormatId,
+  IMAGE_BLENDS,
+  type Mode,
+  PARAM_BOUNDS,
+} from "../core/params.ts";
 import type { DesignResult } from "../core/protocol.ts";
 import { RandomizeSchema, type SetDesignInput, SetDesignSchema } from "../core/studio-inputs.ts";
 import type { DitheredBackend } from "../server/backend.ts";
@@ -23,6 +31,8 @@ const FORMAT_IDS = FORMATS.map((entry) => entry.id);
 const FIT_IDS = FITS.map((entry) => entry.id);
 
 const COLOR_MAP_IDS = COLOR_MAPS.map((entry) => entry.id);
+
+const IMAGE_BLEND_IDS = IMAGE_BLENDS.map((entry) => entry.id);
 
 const DESIGN_ENVELOPE_KEYS = new Set(["mode", "params", "reset", "format", "note"]);
 
@@ -165,6 +175,8 @@ export async function handleMediaCommand(
     const extractPalette = parseIntFlag(flags, "extract-palette", { min: 2, max: 8 });
     const fit = parseEnumFlag(flags, "fit", FIT_IDS);
     const colorMap = parseEnumFlag(flags, "color-map", COLOR_MAP_IDS);
+    const imageMix = parseNumberFlag(flags, "image-mix", PARAM_BOUNDS.imageMix);
+    const imageBlend = parseEnumFlag(flags, "image-blend", IMAGE_BLEND_IDS);
     const note = stringFlag(flags, "note");
 
     const result = await backend.loadImage({
@@ -173,6 +185,8 @@ export async function handleMediaCommand(
       ...(extractPalette !== undefined ? { extractPalette } : {}),
       ...(fit !== undefined ? { fit } : {}),
       ...(colorMap !== undefined ? { colorMap } : {}),
+      ...(imageMix !== undefined ? { imageMix } : {}),
+      ...(imageBlend !== undefined ? { imageBlend } : {}),
       ...(note !== undefined ? { note } : {}),
     });
 

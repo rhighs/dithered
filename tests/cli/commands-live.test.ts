@@ -236,7 +236,7 @@ describe("dithered CLI live server, MCP parity, and validation", () => {
       const client = new HttpBackend(server.url);
       const updated = await client.loadImage({ path: "./local-asset.png", mode: "background" });
       expect(updated.name).toBe("local-asset.png");
-      expect(updated.design.background.pattern).toBe("image");
+      expect(updated.design.background.imageMix).toBe(0.65);
       expect(server.engine.getState().media.image?.data).toBe(PNG_1X1_BASE64);
     } finally {
       process.chdir(previousCwd);

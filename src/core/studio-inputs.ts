@@ -51,6 +51,8 @@ export const LoadImageSchema = Schema.Struct({
   extractPalette: number,
   fit: Schema.optionalKey(ParamsSchema.fields.fit),
   colorMap: Schema.optionalKey(ParamsSchema.fields.colorMap),
+  imageMix: number,
+  imageBlend: Schema.optionalKey(ParamsSchema.fields.imageBlend),
   note: text,
 });
 

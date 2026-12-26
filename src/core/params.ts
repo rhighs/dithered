@@ -37,6 +37,8 @@ export {
   type Format,
   type FormatId,
   FormatSchema,
+  IMAGE_BLENDS,
+  IMAGE_KEYS,
   INTERACTIONS,
   type InteractionId,
   MIRRORS,
@@ -51,4 +53,5 @@ export {
   ParamsSchema,
   type PatternId,
   SHAPES,
+  usesImage,
 } from "./params-schema.ts";

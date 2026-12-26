@@ -1,11 +1,14 @@
 import type { ReactElement } from "react";
-import { COLOR_MAPS, FITS, type Params } from "../../core/params.ts";
+import { blendWithPattern, FIRST_MIX, imageOnly, isImageAlone } from "../../core/image-blend.ts";
+import { COLOR_MAPS, FITS, IMAGE_BLENDS, type Mode, type Params } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
-import { Ic, Section, Segmented, Slider, Switch } from "../components/controls.tsx";
+import { Ic, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
 import { Hint } from "../components/field.tsx";
 import { UrlImport } from "../components/media-field.tsx";
 import type { LoadedImage } from "../image.ts";
 import type { SetParam } from "./params.tsx";
+
+const formatPercent = (value: number): string => `${Math.round(value * 100)}%`;
 
 function LoadedMedia({
   kind,
@@ -42,15 +45,19 @@ function LoadedMedia({
 
 export function ImagePanel({
   image,
+  mode,
   params,
   set,
+  onCommit,
   onPick,
   onClear,
   onImport,
 }: {
   image: LoadedImage | null;
+  mode: Mode;
   params: Params;
   set: SetParam;
+  onCommit: (next: Params) => void;
   onPick: () => void;
   onClear: () => void;
   onImport: (source: string) => Promise<void>;
@@ -65,8 +72,39 @@ export function ImagePanel({
         </Button>
       )}
       <UrlImport label="Image URL" onImport={onImport} />
-      {params.pattern === "image" ? (
+      {image ? (
         <>
+          <Segmented<"blend" | "image">
+            label="Image use"
+            value={isImageAlone(params) ? "image" : "blend"}
+            onChange={(use) =>
+              onCommit(use === "image" ? imageOnly(params) : blendWithPattern(params, mode))
+            }
+            options={[
+              { value: "blend", label: "Blend with pattern" },
+              { value: "image", label: "Image only" },
+            ]}
+          />
+          {params.pattern === "image" ? null : (
+            <>
+              <Slider
+                label="Mix"
+                value={params.imageMix}
+                min={0}
+                max={1}
+                step={0.01}
+                reset={FIRST_MIX}
+                format={formatPercent}
+                onChange={(value) => set("imageMix", value)}
+              />
+              <Select
+                label="Blend mode"
+                value={params.imageBlend}
+                options={IMAGE_BLENDS}
+                onChange={(value) => set("imageBlend", value)}
+              />
+            </>
+          )}
           <Segmented
             label="Colour mapping"
             value={params.colorMap}
@@ -107,8 +145,6 @@ export function LogoPanel({
   onClear: () => void;
   onImport: (source: string) => Promise<void>;
 }): ReactElement {
-  const formatPercent = (value: number): string => `${Math.round(value * 100)}%`;
-
   return (
     <Section title="Logo" count={logo ? (params.logo ? "On" : "Hidden") : "None"}>
       {logo ? (

@@ -1,12 +1,12 @@
 import { buildEmbed, buildPage } from "./embed.ts";
 import { InvalidInput } from "./errors.ts";
+import { paramsWithImage } from "./image-blend.ts";
 import { type DescribeOptionsContext, describeOptions, type StudioOptions } from "./options.ts";
 import {
   BACKGROUND_DEFAULTS,
   DEFAULTS,
   type Design,
   formatOf,
-  IMAGE_NEUTRAL,
   type Params,
   randomize,
   sanitize,
@@ -147,15 +147,7 @@ export function setMedia(
 
   const nextParams =
     input.kind === "image"
-      ? sanitize(
-          {
-            ...IMAGE_NEUTRAL,
-            ...(input.palette && input.palette.length >= 2 ? { palette: input.palette } : {}),
-            ...(input.fit !== undefined ? { fit: input.fit } : {}),
-            ...(input.colorMap !== undefined ? { colorMap: input.colorMap } : {}),
-          },
-          currentParams,
-        )
+      ? paramsWithImage(currentParams, input)
       : sanitize({ ...currentParams, logo: true, ...input.patch }, currentParams);
 
   const nextDesign: Design = {
@@ -221,7 +213,7 @@ export function exportHtml(state: StudioState, input: ExportHtmlInput = {}): Htm
     placement,
     width,
     height,
-    image: params.pattern === "image" ? (state.media.image?.dataUrl ?? null) : null,
+    image: state.media.image?.dataUrl ?? null,
     logo: params.logo ? (state.media.logo?.dataUrl ?? null) : null,
   });
 
