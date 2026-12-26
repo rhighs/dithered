@@ -11,7 +11,8 @@ import {
   randomize,
   rng,
 } from "../core/params.ts";
-import { bestEffort } from "../core/safety.ts";
+import { bestEffort, isPlainRecord } from "../core/safety.ts";
+import { type MediaAsset, normalizeMediaAsset } from "../core/studio-model.ts";
 
 export const DESIGN_KEY = "dither.design";
 
@@ -49,20 +50,18 @@ export function persistDesign(design: Design): void {
   });
 }
 
-export function readStoredLogo(): { name: string; url: string } | null {
-  const raw = bestEffort("logo storage may be blocked", () => {
-    const text = localStorage.getItem(LOGO_KEY);
-    return text ? (JSON.parse(text) as { name?: unknown; url?: unknown }) : null;
+export function readStoredLogo(): MediaAsset | null {
+  const asset = bestEffort("a stored logo may be blocked, malformed, or not an image", () => {
+    const stored: unknown = JSON.parse(localStorage.getItem(LOGO_KEY) ?? "null");
+    if (!isPlainRecord(stored) || typeof stored["url"] !== "string") {
+      return null;
+    }
+
+    const name = typeof stored["name"] === "string" ? stored["name"] : "logo";
+    return normalizeMediaAsset({ dataUrl: stored["url"], name });
   });
 
-  if (!raw || typeof raw.url !== "string") {
-    return null;
-  }
-
-  return {
-    name: typeof raw.name === "string" ? raw.name : "logo",
-    url: raw.url,
-  };
+  return asset ?? null;
 }
 
 export function saveStoredLogo(name: string, url: string): void {
