@@ -84,7 +84,7 @@ const RANDOM_DITHERS = [
 
 export function randomize(seed: number, keep: Partial<Params> = {}, mode: Mode = "avatar"): Params {
   const nextRandom = rng(seed);
-  const usePreset = nextRandom() < 0.6;
+  const useNamed = nextRandom() < 0.6;
   const base = mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS;
   const cells =
     mode === "avatar"
@@ -108,7 +108,7 @@ export function randomize(seed: number, keep: Partial<Params> = {}, mode: Mode =
     vignette: roundTo(nextRandom() * 0.5, 0.05),
     ditherMode: pick(nextRandom, RANDOM_DITHERS),
     ditherAmount: roundTo(0.6 + nextRandom() * 0.8, 0.05),
-    palette: usePreset ? pick(nextRandom, PALETTES).colors : randomPalette(nextRandom),
+    palette: useNamed ? pick(nextRandom, PALETTES).colors : randomPalette(nextRandom),
     shift: 0,
     invert: nextRandom() < 0.15,
     shape: "square",

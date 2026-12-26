@@ -28,7 +28,6 @@ export const SetDesignSchema = Schema.Struct({
   mode,
   params: Schema.optionalKey(ParamsPatchSchema),
   reset: flag,
-  preset: text,
   format: Schema.optionalKey(
     Schema.Struct({ id: FormatSchema.fields.id, width: formatSide, height: formatSide }),
   ),

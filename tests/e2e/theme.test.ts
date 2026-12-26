@@ -62,7 +62,7 @@ type Measured = { what: string; min: number; ratio: number };
 
 const VARIATION = "[data-variation]";
 
-const PALETTE_PRESET = "section button[aria-label][aria-pressed]:has(> i)";
+const NAMED_PALETTE = "section button[aria-label][aria-pressed]:has(> i)";
 
 const RUNNING = {
   badge: "[data-agent] i",
@@ -255,7 +255,7 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
       await browser.press("Escape");
 
       const moved: string[] = [];
-      for (const selector of [VARIATION, PALETTE_PRESET]) {
+      for (const selector of [VARIATION, NAMED_PALETTE]) {
         await browser.hoverAt(selector);
         await waitFor(() =>
           studio.onElement<boolean>(selector, null, `return el.matches(":hover");`),
@@ -338,8 +338,8 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
       string[]
     >(`[...new Set(Array.from(document.querySelectorAll("*"))
       .filter((el) => getComputedStyle(el).forcedColorAdjust === "none")
-      .map((el) => el.dataset.mode ? "art" : el.matches("label:has(> input[type=color]), label > input[type=color]") ? "swatch" : el.matches(${JSON.stringify(`${PALETTE_PRESET} > i`)}) ? "preset" : el.outerHTML))]`);
-    expect(kept.sort()).toEqual(["art", "preset", "swatch"]);
+      .map((el) => el.dataset.mode ? "art" : el.matches("label:has(> input[type=color]), label > input[type=color]") ? "swatch" : el.matches(${JSON.stringify(`${NAMED_PALETTE} > i`)}) ? "palette" : el.outerHTML))]`);
+    expect(kept.sort()).toEqual(["art", "palette", "swatch"]);
 
     expect(
       await browser.evaluate<string[]>(`Array.from(document.querySelectorAll("button:enabled"))

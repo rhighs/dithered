@@ -29,7 +29,7 @@ export const MCP_INSTRUCTIONS = [
   "Dithered creates portable dithered and ASCII art for icons, badges, component textures, loading-loop artwork, illustrations, avatars, and backgrounds, with PNG, live HTML, and looping MP4/WebM exports.",
   "Design edits, HTML exports, and PNG rendering run headlessly against the local studio engine and sync live to any browser tab connected to `dithered serve`. Looping video encoding (`render_video`) runs in a connected browser tab.",
   "Workflow: call describe_options once, choose supplied imagery or abstract primitives, call set_design, inspect with render_image, iterate, and export.",
-  "set_design patches the current recipe unless reset is true. Presets are art recipes. Palettes are ordered ramps from dark to light.",
+  "set_design patches the current recipe unless reset is true. Palettes are ordered ramps from dark to light.",
   "For component art: choose mode:'background' with format:{id:'custom',width,height}, tune cells to the shorter side, and set transparent:true when transparent gaps are needed. ASCII requires roughly 8 output pixels per cell.",
   "For embeds: export_html placement:'inline' preserves aspect; placement:'fill' covers a position:relative host with explicit nonzero dimensions; placement:'page' is for full-page backgrounds.",
   "Pass a concise `note` on mutating calls to display live activity context in connected browser tabs.",

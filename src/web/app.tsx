@@ -279,12 +279,10 @@ export function App(): ReactElement {
         params={params}
         image={studio.media.image}
         logo={studio.media.logo}
-        imageVersion={studio.media.imageVersion}
         placement={studio.placement[mode]}
         video={studio.video}
         focus={studio.focus}
         onResetDesign={studio.resetDesign}
-        onCommitDesign={studio.commitDesign}
         onSetParam={studio.setParam}
         onSelectPattern={selectPattern}
         onSetFormat={studio.setFormat}

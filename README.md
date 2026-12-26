@@ -59,7 +59,7 @@ Drive the studio from a shell (live against a running server, or headlessly agai
 file when no server is running):
 
 ```sh
-dithered design set --mode background --preset paper-folds --params '{"cells":96}'
+dithered design set --mode background --params '{"pattern":"folds","cells":96}'
 dithered render image --width 512 --height 512 --out ./art.png
 dithered export html --mode background --placement inline --out ./embed.html
 ```

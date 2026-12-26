@@ -369,7 +369,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
     await open(background("desktop-hd"));
     const columns = (): Promise<number> =>
       studio.onElement(
-        "section button:has(canvas)",
+        "section button[aria-label][aria-pressed]:has(> i)",
         null,
         `return getComputedStyle(el.parentElement).gridTemplateColumns.split(" ").length;`,
       );
@@ -378,10 +378,10 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
         `["main", "#patterns > div", "#controls > div"].map((selector) => getComputedStyle(document.querySelector(selector)).containerType)`,
       ),
     ).toEqual(["inline-size", "inline-size", "inline-size"]);
-    expect(await columns()).toBe(2);
+    expect(await columns()).toBe(4);
 
     await resize(620, 900);
     await studio.click('[popovertarget="controls"]');
-    expect(await columns()).toBe(4);
+    expect(await columns()).toBe(6);
   }, 60_000);
 });

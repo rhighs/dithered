@@ -83,8 +83,7 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
         name: "set_design",
         arguments: {
           mode: "background",
-          preset: "terminal",
-          params: { cells: 64, logoX: 3.5 },
+          params: { pattern: "ridges", cells: 64, logoX: 3.5 },
           note: "headless stdio edit",
         },
       });

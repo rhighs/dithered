@@ -44,7 +44,7 @@ export {
   ModeSchema,
   PARAM_BOUNDS,
   PATTERNS,
-  type PalettePreset,
+  type Palette,
   ParamKeySchema,
   type Params,
   ParamsPatchSchema,

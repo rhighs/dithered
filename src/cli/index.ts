@@ -50,7 +50,6 @@ const FLAG_OPTIONS = {
   port: { type: "string" },
   "no-open": { type: "boolean" },
   mode: { type: "string" },
-  preset: { type: "string" },
   reset: { type: "boolean" },
   params: { type: "string" },
   file: { type: "string", short: "f" },

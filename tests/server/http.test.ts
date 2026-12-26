@@ -108,9 +108,8 @@ describe("unified HTTP server and WebSocket hub", () => {
 
     const updated = await client.setDesign({
       mode: "background",
-      preset: "badge-grid",
       format: { id: "custom", width: 128, height: 128 },
-      params: { cells: 16, transparent: true },
+      params: { pattern: "checker", cells: 16, transparent: true },
       note: "badge setup",
     });
     expect(updated.design.mode).toBe("background");
@@ -362,9 +361,8 @@ describe("unified HTTP server and WebSocket hub", () => {
       const client = new HttpBackend(server.url);
       await client.setDesign({
         mode: "background",
-        preset: "badge-grid",
         format: { id: "custom", width: 96, height: 96 },
-        params: { transparent: true, cells: 12 },
+        params: { pattern: "checker", transparent: true, cells: 12 },
       });
 
       for (const mode of ["avatar", "background"] as const) {

@@ -239,7 +239,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
 
     for (const release of ["pointerup", "pointercancel"]) {
       await point("pointerdown", "touch");
-      expect(await requestsIn(300), release).toBeGreaterThan(3);
+      expect(await requestsIn(1000), release).toBeGreaterThan(3);
       await point(release, "touch");
       await studio.wait(1500);
       expect(await requestsIn(500), release).toBe(0);

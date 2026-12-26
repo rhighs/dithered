@@ -4,8 +4,6 @@ import { pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { buildEmbed, buildPage } from "../../src/core/embed.ts";
 import { BACKGROUND_DEFAULTS, DEFAULTS, DITHERS, type Params } from "../../src/core/params.ts";
-import { applyPreset, PRESETS } from "../../src/core/presets.ts";
-import { defined } from "../../src/core/safety.ts";
 import { type DesignUniforms, designUniforms } from "../../src/core/shader-uniforms.ts";
 import { HttpBackend } from "../../src/server/backend.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
@@ -141,21 +139,22 @@ describe.runIf(findChromeBinary() !== null)("shader rendering (headless Chromium
     }
   });
 
-  test("changes about as many pixels at the loop boundary as in the next step for flowing presets", async () => {
-    for (const id of ["paper-folds", "spiral-galaxy", "soft-horizon"]) {
-      const preset = applyPreset(
-        defined(
-          PRESETS.find((entry) => entry.id === id),
-          id,
-        ),
-      );
+  test("changes about as many pixels at the loop boundary as in the next step for flowing patterns", async () => {
+    const smooth = { ...BACKGROUND_DEFAULTS, ditherMode: "ign", scale: 1, warp: 0 } as const;
+    const flowing = [
+      { ...smooth, pattern: "folds", detail: 5, bias: -0.18, gamma: 1.9, speed: 0.05 },
+      { ...smooth, pattern: "galaxy", detail: 6, contrast: 1.1, speed: 0.08 },
+      { ...smooth, pattern: "horizon", detail: 5, speed: 0.06 },
+    ] as const;
+
+    for (const params of flowing) {
       const [inside, boundary] = await lab.evaluate<[number, number]>(`(() => {
-        const frame = (step) => draw(${JSON.stringify(designUniforms(preset))}, 320, 180, (Math.PI * 2 * (step + 0.5)) / 48);
+        const frame = (step) => draw(${JSON.stringify(designUniforms(params))}, 320, 180, (Math.PI * 2 * (step + 0.5)) / 48);
         return [changed(frame(0), frame(1)), changed(frame(47), frame(0))];
       })()`);
-      expect(preset.ditherMotion).toBe("flow");
+      expect(params.ditherMotion).toBe("flow");
       expect(inside).toBeGreaterThan(0);
-      expect(boundary, id).toBeLessThanOrEqual(inside * 1.25);
+      expect(boundary, params.pattern).toBeLessThanOrEqual(inside * 1.25);
     }
   });
 

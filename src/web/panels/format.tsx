@@ -1,17 +1,10 @@
 import { type ReactElement, useState } from "react";
-import { FORMATS, type Format, formatOf, type Params } from "../../core/params.ts";
-import { applyPreset, PRESETS, type Preset } from "../../core/presets.ts";
+import { FORMATS, type Format, formatOf } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
 import { Ic, Section } from "../components/controls.tsx";
 import { Caption } from "../components/field.tsx";
-import { fitBox, Thumb } from "../components/thumb.tsx";
 
 const FORMAT_GROUPS = [...new Set(FORMATS.map((entry) => entry.group))];
-
-const PRESET_CARDS = PRESETS.map((preset) => {
-  const params = applyPreset(preset);
-  return { preset, preview: { ...params, cells: Math.min(params.cells, 64) } };
-});
 
 export function AspectGlyph({ width, height }: { width: number; height: number }): ReactElement {
   const scale = 14 / Math.max(width, height);
@@ -22,46 +15,6 @@ export function AspectGlyph({ width, height }: { width: number; height: number }
         style={{ width: Math.max(3, width * scale), height: Math.max(3, height * scale) }}
       />
     </span>
-  );
-}
-
-export function PresetsPanel({
-  format,
-  current,
-  version,
-  onApply,
-}: {
-  format: Format;
-  current: Params;
-  version: number;
-  onApply: (preset: Preset) => void;
-}): ReactElement {
-  const size = fitBox(format.width, format.height, 132, 76);
-  const active = PRESETS.find((preset) =>
-    Object.entries(preset.params).every(
-      ([key, value]) => JSON.stringify(current[key as keyof Params]) === JSON.stringify(value),
-    ),
-  );
-
-  return (
-    <Section title="Presets" count={active?.name}>
-      <div className="grid grid-cols-2 gap-2 @md/pane:grid-cols-4">
-        {PRESET_CARDS.map(({ preset, preview }) => (
-          <button
-            key={preset.id}
-            type="button"
-            className="flex min-w-0 flex-col gap-1 rounded-md border border-transparent p-1 text-left font-medium text-fg-2 text-xs hover:bg-hover aria-pressed:border-border-strong aria-pressed:bg-surface aria-pressed:text-fg"
-            aria-pressed={active?.id === preset.id}
-            onClick={() => onApply(preset)}
-          >
-            <span className="grid h-19 place-items-center overflow-hidden rounded-sm bg-sunken">
-              <Thumb params={preview} width={size.width} height={size.height} version={version} />
-            </span>
-            <span>{preset.name}</span>
-          </button>
-        ))}
-      </div>
-    </Section>
   );
 }
 

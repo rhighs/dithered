@@ -21,7 +21,6 @@ describe("studio options discovery", () => {
     const options = describeOptions({ appConnected: true, appUrl: "http://127.0.0.1:5199" });
 
     expect(options.patterns.length).toBeGreaterThanOrEqual(24);
-    expect(options.presets.some((preset) => preset.id === "paper-folds")).toBe(true);
     expect(options.params.cells).toContain("shorter output side");
     expect(options.appConnected).toBe(true);
     expect(options.appUrl).toBe("http://127.0.0.1:5199");
@@ -38,13 +37,12 @@ describe("design operations and undo history", () => {
     expect(decode(result.url.split("#")[1] ?? "")).toEqual(DEFAULT_DESIGN);
   });
 
-  test("setDesign patches params, applies presets, resets cleanly, and preserves immutability", () => {
+  test("setDesign patches params, resets cleanly, and preserves immutability", () => {
     const initial = createStudioState();
     const patched = setDesign(initial, {
       mode: "background",
-      preset: "badge-grid",
       format: { id: "custom", width: 128, height: 128 },
-      params: { transparent: true, cells: 16 },
+      params: { pattern: "checker", transparent: true, cells: 16 },
     });
 
     expect(patched.state.revision).toBe(1);
@@ -59,35 +57,6 @@ describe("design operations and undo history", () => {
 
     const reset = setDesign(patched.state, { mode: "background", reset: true });
     expect(reset.state.design.background).toEqual(BACKGROUND_DEFAULTS);
-
-    expect(() => setDesign(initial, { preset: "nonexistent" })).toThrow(/Unknown preset/);
-  });
-
-  test("setDesign keeps the logo settings of the target mode with a preset unless reset is set", () => {
-    const withLogo = setDesign(createStudioState(), {
-      mode: "background",
-      params: { logo: true, logoSize: 0.9, logoX: 0.5 },
-    }).state;
-
-    const kept = setDesign(withLogo, { mode: "background", preset: "badge-grid" }).state.design;
-    expect(kept.background).toMatchObject({
-      pattern: "checker",
-      logo: true,
-      logoSize: 0.9,
-      logoX: 0.5,
-    });
-
-    const cleared = setDesign(withLogo, {
-      mode: "background",
-      preset: "badge-grid",
-      reset: true,
-    }).state.design;
-    expect(cleared.background).toMatchObject({
-      pattern: "checker",
-      logo: false,
-      logoSize: DEFAULTS.logoSize,
-      logoX: 0,
-    });
   });
 
   test("randomizeDesign is deterministic for both explicit and implicit seeds and honors keep", () => {

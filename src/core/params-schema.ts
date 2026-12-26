@@ -127,7 +127,7 @@ export type InteractionId = (typeof INTERACTIONS)[number]["id"];
 
 export type FormatId = (typeof FORMATS)[number]["id"];
 
-export type PalettePreset = {
+export type Palette = {
   name: string;
   colors: string[];
 };

@@ -318,14 +318,12 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect(percents.every((pct) => pct >= 0 && pct <= 100)).toBe(true);
   }, 60_000);
 
-  test("presets, variations, and reset keep the logo, and reset can be undone from its toast", async () => {
+  test("variations and reset keep the logo, and reset can be undone from its toast", async () => {
     await openStudio(BACKGROUND_WITH_LOGO);
-    for (const target of ["section button:has(canvas)", "[data-variation]"]) {
-      await click(target);
-      const { background } = await settled();
-      expect(background, target).toMatchObject(LOGO);
-      expect(background.contrast, target).not.toBe(2);
-    }
+    await click("[data-variation]");
+    const { background } = await settled();
+    expect(background).toMatchObject(LOGO);
+    expect(background.contrast).not.toBe(2);
 
     await openStudio(IMAGE_WITH_LOGO);
     await click("[data-variation]");

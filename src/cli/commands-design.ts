@@ -24,7 +24,7 @@ const FIT_IDS = FITS.map((entry) => entry.id);
 
 const COLOR_MAP_IDS = COLOR_MAPS.map((entry) => entry.id);
 
-const DESIGN_ENVELOPE_KEYS = new Set(["mode", "params", "reset", "preset", "format", "note"]);
+const DESIGN_ENVELOPE_KEYS = new Set(["mode", "params", "reset", "format", "note"]);
 
 function formatDesignPlain(result: DesignResult): string {
   const active = result.design[result.design.mode];
@@ -47,7 +47,6 @@ function buildSetDesignInput(flags: CliFlags): SetDesignInput {
   }
 
   const mode = parseEnumFlag<Mode>(flags, "mode", MODES);
-  const preset = stringFlag(flags, "preset");
   const reset = flags["reset"] === true ? true : undefined;
   const note = stringFlag(flags, "note");
   const rawParams = stringFlag(flags, "params");
@@ -85,7 +84,6 @@ function buildSetDesignInput(flags: CliFlags): SetDesignInput {
   return {
     ...base,
     ...(mode !== undefined ? { mode } : {}),
-    ...(preset !== undefined ? { preset } : {}),
     ...(reset !== undefined ? { reset } : {}),
     ...(mergedParams !== undefined ? { params: mergedParams } : {}),
     ...(format !== undefined ? { format } : {}),
