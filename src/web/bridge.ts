@@ -32,9 +32,13 @@ export type BridgeOptions = {
 
 const INITIAL_RETRY_MS = 2000;
 
-const MAX_RETRY_MS = 15_000;
+const MAX_RETRY_MS = 30_000;
 
 const KEEP_ACTIVITIES = 40;
+
+export function nextRetryDelay(delay: number): number {
+  return Math.min(MAX_RETRY_MS, delay * 2);
+}
 
 export function bridgeWebSocketUrl(loc: { protocol: string; host: string }): string | null {
   if (loc.protocol !== "http:" && loc.protocol !== "https:") {
@@ -141,7 +145,7 @@ export function useBridge(
       }
 
       const wait = retryDelay;
-      retryDelay = Math.min(MAX_RETRY_MS, retryDelay * 2);
+      retryDelay = nextRetryDelay(retryDelay);
       retryTimer = window.setTimeout(() => {
         retryTimer = 0;
         void attemptConnect();
@@ -288,7 +292,7 @@ export function useBridge(
       }
 
       const available = await probeSameOriginBridge(undefined, probeAbort.signal);
-      if (closed) {
+      if (closed || socketRef.current) {
         return;
       }
 

@@ -4,6 +4,7 @@ import { createStudioState } from "../../src/core/studio-state.ts";
 import {
   bridgeWebSocketUrl,
   isDitheredHealthPayload,
+  nextRetryDelay,
   probeSameOriginBridge,
 } from "../../src/web/bridge.ts";
 import { describeDesignChanges, describeRequest } from "../../src/web/bridge-describe.ts";
@@ -49,6 +50,12 @@ describe("same-origin bridge probe and URL helpers", () => {
     expect(await probeSameOriginBridge(serverFetch)).toBe(true);
     expect(await probeSameOriginBridge(staticSpaFetch)).toBe(false);
     expect(await probeSameOriginBridge(missingFetch)).toBe(false);
+  });
+
+  test("doubles the reconnect delay up to a 30 second ceiling", () => {
+    expect([2000, 4000, 8000, 16_000, 30_000].map(nextRetryDelay)).toEqual([
+      4000, 8000, 16_000, 30_000, 30_000,
+    ]);
   });
 });
 
