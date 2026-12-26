@@ -1,16 +1,12 @@
 import { PLACEMENTS, type Placement } from "./embed.ts";
 import { DEFAULTS, FORMATS, type Mode } from "./params.ts";
-import { ValidationError } from "./safety.ts";
+import { isPlainRecord, ValidationError } from "./safety.ts";
 import type {
   ExportHtmlInput,
   RandomizeDesignInput,
   SetDesignInput,
   UndoInput,
 } from "./studio-model.ts";
-
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 export function assertMode(value: unknown, field = "mode"): asserts value is Mode {
   if (value !== "avatar" && value !== "background") {

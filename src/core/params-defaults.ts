@@ -16,7 +16,7 @@ import {
   type Params,
   SHAPES,
 } from "./params-schema.ts";
-import { bestEffort } from "./safety.ts";
+import { bestEffort, isPlainRecord } from "./safety.ts";
 
 export const PALETTES: PalettePreset[] = [
   { name: "Midnight", colors: ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"] },
@@ -136,12 +136,15 @@ function clampNumber(value: unknown, min: number, max: number, fallback: number)
   return fallback;
 }
 
-export function formatOf(id: FormatId, custom?: { width: number; height: number }): Format {
+export function formatOf(id: FormatId, custom?: { width?: number; height?: number }): Format {
   const preset = FORMATS.find((entry) => entry.id === id) ?? FORMATS[0];
-  const clampSide = (value: number): number => Math.round(Math.min(4096, Math.max(16, value)));
 
   if (id === "custom" && custom) {
-    return { id, width: clampSide(custom.width), height: clampSide(custom.height) };
+    return {
+      id,
+      width: Math.round(clampNumber(custom.width, 16, 4096, preset.width)),
+      height: Math.round(clampNumber(custom.height, 16, 4096, preset.height)),
+    };
   }
 
   return { id: preset.id, width: preset.width, height: preset.height };
@@ -149,11 +152,13 @@ export function formatOf(id: FormatId, custom?: { width: number; height: number 
 
 export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params {
   const merged = { ...base, ...raw };
-  const palette = Array.isArray(merged.palette)
+  const colors = Array.isArray(merged.palette)
     ? merged.palette
         .filter((color) => typeof color === "string" && HEX_COLOR.test(color))
         .slice(0, 8)
+        .map((color) => color.toLowerCase())
     : [];
+  const palette = colors.length >= 2 ? colors : base.palette;
 
   return {
     ...merged,
@@ -200,8 +205,8 @@ export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params 
     gamma: clampNumber(merged.gamma, 0.1, 5, base.gamma),
     vignette: clampNumber(merged.vignette, 0, 1, base.vignette),
     ditherAmount: clampNumber(merged.ditherAmount, 0, 4, base.ditherAmount),
-    palette: palette.length >= 2 ? palette : base.palette,
-    shift: Math.round(clampNumber(merged.shift, 0, 7, base.shift)),
+    palette,
+    shift: Math.round(clampNumber(merged.shift, 0, 7, base.shift)) % palette.length,
     speed: clampNumber(merged.speed, 0, 8, base.speed),
     invert: Boolean(merged.invert),
     transparent: Boolean(merged.transparent),
@@ -216,7 +221,7 @@ export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params 
     logoY: clampNumber(merged.logoY, -4, 4, base.logoY),
     background:
       typeof merged.background === "string" && HEX_COLOR.test(merged.background)
-        ? merged.background
+        ? merged.background.toLowerCase()
         : base.background,
   };
 }
@@ -229,18 +234,19 @@ export function encode(value: unknown): string {
     binary += String.fromCharCode(byte);
   }
 
-  return btoa(binary).replace(/=+$/, "");
+  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
 export function decode(hash: string): Design | null {
   const parsed = bestEffort("decode base64 JSON design hash", () => {
-    const binary = atob(hash.replace(/^#/, ""));
+    const binary = atob(hash.replace(/^#/, "").replaceAll("-", "+").replaceAll("_", "/"));
     const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
     const decoded = new TextDecoder().decode(bytes);
-    return JSON.parse(decoded) as Partial<Design> & Partial<Params>;
+    const value: unknown = JSON.parse(decoded);
+    return isPlainRecord(value) ? (value as Partial<Design> & Partial<Params>) : null;
   });
 
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed) {
     return null;
   }
 
@@ -256,8 +262,11 @@ export function decode(hash: string): Design | null {
 
   return {
     mode: parsed.mode === "background" ? "background" : "avatar",
-    avatar: sanitize(parsed.avatar ?? {}),
-    background: sanitize(parsed.background ?? {}, BACKGROUND_DEFAULTS),
+    avatar: sanitize(isPlainRecord(parsed.avatar) ? parsed.avatar : {}),
+    background: sanitize(
+      isPlainRecord(parsed.background) ? parsed.background : {},
+      BACKGROUND_DEFAULTS,
+    ),
     format,
   };
 }
