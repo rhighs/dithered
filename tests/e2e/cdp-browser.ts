@@ -16,10 +16,17 @@ export type CdpBrowserErrors = {
   readonly pageErrors: readonly string[];
 };
 
+export type KeyPressOptions = {
+  readonly ctrl?: boolean;
+  readonly shift?: boolean;
+  readonly times?: number;
+};
+
 export type CdpBrowserSession = {
   readonly navigate: (url: string) => Promise<void>;
   readonly evaluate: <T>(expression: string) => Promise<T>;
   readonly moveTo: (x: number, y: number) => Promise<void>;
+  readonly press: (key: string, options?: KeyPressOptions) => Promise<void>;
   readonly send: (
     method: string,
     params?: Record<string, unknown>,
@@ -27,6 +34,37 @@ export type CdpBrowserSession = {
   readonly errors: () => CdpBrowserErrors;
   readonly close: () => Promise<void>;
 };
+
+const NAMED_KEYS: Readonly<Record<string, { code: string; keyCode: number; text?: string }>> = {
+  Backspace: { code: "Backspace", keyCode: 8 },
+  Enter: { code: "Enter", keyCode: 13, text: "\r" },
+  Escape: { code: "Escape", keyCode: 27 },
+  " ": { code: "Space", keyCode: 32, text: " " },
+  ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
+  ArrowUp: { code: "ArrowUp", keyCode: 38 },
+  ArrowRight: { code: "ArrowRight", keyCode: 39 },
+  ArrowDown: { code: "ArrowDown", keyCode: 40 },
+  "[": { code: "BracketLeft", keyCode: 219, text: "[" },
+  "]": { code: "BracketRight", keyCode: 221, text: "]" },
+};
+
+function keyDefinition(key: string): { code: string; keyCode: number; text?: string } {
+  const named = NAMED_KEYS[key];
+  if (named) {
+    return named;
+  }
+
+  if (!/^[a-z0-9]$/i.test(key)) {
+    throw new Error(`No key definition for ${JSON.stringify(key)}.`);
+  }
+
+  const upper = key.toUpperCase();
+  return {
+    code: /\d/.test(key) ? `Digit${key}` : `Key${upper}`,
+    keyCode: upper.charCodeAt(0),
+    text: key,
+  };
+}
 
 function formatRemoteArg(arg: unknown): string {
   if (typeof arg !== "object" || arg === null || Array.isArray(arg)) {
@@ -297,10 +335,32 @@ export async function openCdpBrowser(
       await request("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     };
 
+    const press = async (key: string, options: KeyPressOptions = {}): Promise<void> => {
+      const { code, keyCode, text } = keyDefinition(key);
+      const event = {
+        key,
+        code,
+        windowsVirtualKeyCode: keyCode,
+        modifiers: (options.ctrl ? 2 : 0) + (options.shift ? 8 : 0),
+      };
+
+      for (let count = 0; count < (options.times ?? 1); count++) {
+        await request("Input.dispatchKeyEvent", {
+          ...event,
+          type: "keyDown",
+          autoRepeat: count > 0,
+          ...(text !== undefined && !options.ctrl ? { text } : {}),
+        });
+      }
+
+      await request("Input.dispatchKeyEvent", { ...event, type: "keyUp" });
+    };
+
     return {
       navigate,
       evaluate,
       moveTo,
+      press,
       send: request,
       errors: () => ({
         consoleErrors: [...consoleErrors],
