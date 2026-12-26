@@ -1,8 +1,8 @@
 # dithered
 
-A browser-based dithered art and landing page studio driven from the CLI, MCP, or browser. Design
-avatars, backgrounds, and landing pages over one WebGL2 shader, then export PNG images, live HTML
-embeds, standalone landing pages, or looping MP4 and WebM clips.
+A browser-based dithered art studio driven from the CLI, MCP, or browser. Design avatars and
+backgrounds over one WebGL2 shader, then export PNG images, live HTML embeds, or looping MP4 and
+WebM clips.
 
 ## Install
 
@@ -76,9 +76,8 @@ Run `dithered --help` for full flag syntax. Main command groups:
 | `dithered serve`, `open`, `status`, `options`, `mcp` | Serve the studio, inspect status/options, or run stdio MCP |
 | `dithered design get`, `set`, `randomize`, `undo` | Read, patch, randomize, and undo avatar or background recipes |
 | `dithered media load-image`, `load-logo`, `clear` | Load a local file or HTTP(S) image/logo into the studio |
-| `dithered landing get`, `set`, `undo` | Inspect, patch, author sections/variants, and undo landing pages |
-| `dithered render image`, `video`, `landing` | Render PNG snapshots or looping MP4/WebM clips |
-| `dithered export html`, `landing` | Export self-contained HTML art embeds or complete landing pages |
+| `dithered render image`, `video` | Render PNG snapshots or looping MP4/WebM clips |
+| `dithered export html` | Export self-contained HTML art embeds |
 
 Output switches to machine-readable JSON automatically when stdout is not a TTY or when `--json` is
 passed, and prints plain text on an interactive terminal.
@@ -100,9 +99,9 @@ Exit codes:
 
 ## MCP setup
 
-Dithered exposes 15 MCP tools matching the CLI surface: `describe_options`, `get_design`,
+Dithered exposes 11 MCP tools matching the CLI surface: `describe_options`, `get_design`,
 `set_design`, `randomize`, `load_image`, `load_logo`, `clear_media`, `render_image`, `render_video`,
-`export_html`, `get_landing`, `set_landing`, `render_landing`, `export_landing`, and `undo`.
+`export_html`, and `undo`.
 
 Connect over Streamable HTTP while `dithered serve` is running:
 
@@ -125,26 +124,23 @@ If `dithered` is not linked globally, replace `dithered mcp` with
 
 ## Static hosting
 
-`dist/` is a standalone static web app with three studio modes: Avatar, Background, and Landing.
-After `pnpm run build`, deploy `dist/` to Cloudflare Pages, Netlify, S3, or nginx.
+`dist/` is a standalone static web app with two studio modes: Avatar and Background. After
+`pnpm run build`, deploy `dist/` to Cloudflare Pages, Netlify, S3, or nginx.
 
-On a static host, designs, landing pages, and uploaded media stay in browser storage
-(`localStorage` and IndexedDB). The browser probes `/__health` once on load and remains offline
-quietly when no `dithered serve` backend is available. CLI live sync, the REST API, and MCP require
-running `dithered serve` or `dithered mcp` locally. `dithered serve` has no authentication and
-binds to `127.0.0.1` by default; do not bind it to a public interface unless you intend to expose
-the studio without a login.
+On a static host, the design and logo stay in browser storage (`localStorage`). The browser probes
+`/__health` once on load and remains offline quietly when no `dithered serve` backend is available.
+CLI live sync, the REST API, and MCP require running `dithered serve` or `dithered mcp` locally.
+`dithered serve` has no authentication and binds to `127.0.0.1` by default; do not bind it to a
+public interface unless you intend to expose the studio without a login.
 
 ## Limits
 
-- Headless PNG captures (`render image`, `render landing`, and palette extraction from imported
-  images) require Chrome or Chromium installed locally, or `DITHERED_CHROME` set to the binary path.
+- Headless PNG captures (`render image` and palette extraction from imported images) require Chrome
+  or Chromium installed locally, or `DITHERED_CHROME` set to the binary path.
 - Looping video export (`render video` and `render_video`) encodes via WebCodecs and requires a
   connected browser tab open to `dithered serve`.
 - Image URL imports inside the browser require the remote server to allow CORS; CLI and MCP imports
   fetch directly from Node.
-- Exported landing pages are single HTML files, except selected Google Fonts load over the network
-  when opened.
 - State is single-user local JSON; there is no authentication or multi-user conflict resolution.
 
 ## Uninstall
