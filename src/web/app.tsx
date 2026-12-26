@@ -244,7 +244,7 @@ export function App(): ReactElement {
       />
 
       <div
-        className="@container/main flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden group-has-[:is(nav,aside):popover-open]/app:pointer-events-none tall:scroll-pt-48"
+        className="@container/main flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden group-has-[:is(nav,aside):popover-open]/app:pointer-events-none scroll-py-2 tall:scroll-pt-48"
         data-region="column"
       >
         <StudioToolbar

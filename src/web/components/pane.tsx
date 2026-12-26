@@ -66,7 +66,7 @@ export function Pane({
       inert={isInline && focus}
       className={`flex min-h-0 min-w-0 flex-col border-border bg-pane text-fg ${isInline ? `${INLINE} ${inline}` : `${DRAWER} ${drawer}`}`}
     >
-      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-border border-b bg-surface px-3 py-0.5">
+      <header className="flex min-h-11 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-border border-b bg-surface px-3 py-1">
         {mark}
         <Title className="whitespace-nowrap font-semibold">{title}</Title>
         <span className={`flex-1 text-fg-3 text-sm ${mono ? "font-mono" : ""}`}>{subtitle}</span>
