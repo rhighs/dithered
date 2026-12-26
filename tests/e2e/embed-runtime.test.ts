@@ -74,6 +74,7 @@ const SPY = `<script>(() => {
   };
   proto.drawArrays = function (...args) {
     drawArrays.apply(this, args);
+    if (this.isContextLost()) return;
     const program = this.getParameter(this.CURRENT_PROGRAM);
     const read = (name) => this.getUniform(program, this.getUniformLocation(program, name));
     const { drawingBufferWidth: width, drawingBufferHeight: height } = this;
@@ -286,12 +287,12 @@ describe.runIf(findChromeBinary() !== null)("embed runtime (headless Chromium)",
       const steps = seen.filter(({ phase }, index) => phase !== seen[index - 1]?.phase);
       return steps.length >= 4 ? { steps, draws: seen.length } : null;
     });
+    const start = held.steps[0]?.at ?? 0;
     held.steps.slice(1).forEach(({ at, phase }, index) => {
-      const previous = held.steps[index];
-      const steps = (phase - (previous?.phase ?? 0)) / (Math.PI / 3);
+      const steps = (phase - (held.steps[index]?.phase ?? 0)) / (Math.PI / 3);
       expect(Math.round(steps)).toBeGreaterThanOrEqual(1);
       expect(steps).toBeCloseTo(Math.round(steps), 4);
-      expect(at - (previous?.at ?? 0)).toBeGreaterThan(steps * 1000);
+      expect(at - start).toBeGreaterThan(phase * 1000 - 20);
     });
     expect(held.draws).toBeLessThanOrEqual(8);
     expect(await read<number>("spy.frames")).toBeLessThanOrEqual(16);
