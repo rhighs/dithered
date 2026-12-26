@@ -154,8 +154,8 @@ export function Thumb({
   return (
     <canvas
       ref={ref}
-      className={`pixelated block rounded-sm bg-sunken ${className}`}
-      style={{ width, height, aspectRatio: width / height }}
+      className={`pixelated block max-w-full rounded-sm bg-sunken ${className}`}
+      style={{ width, aspectRatio: `${width} / ${height}` }}
     />
   );
 }

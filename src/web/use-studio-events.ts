@@ -2,7 +2,7 @@ import { type RefObject, useEffect } from "react";
 import type { Mode, Params } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { firstImage } from "./image.ts";
-import { controlUsesKey, isMenuOpen, isTypingTarget } from "./shortcuts.ts";
+import { controlUsesKey, isDrawerOpen, isMenuOpen, isTypingTarget } from "./shortcuts.ts";
 
 export function useDropAndPaste(options: {
   logoZoneRef: RefObject<HTMLDivElement | null>;
@@ -148,7 +148,9 @@ export function useStudioKeyboardShortcuts(options: {
       }
 
       if (key === "Escape") {
-        setFocus(false);
+        if (!isDrawerOpen()) {
+          setFocus(false);
+        }
         return;
       }
 

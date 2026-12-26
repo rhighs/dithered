@@ -15,7 +15,7 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
       title="Interaction"
       count={INTERACTIONS.find((entry) => entry.id === params.interact)?.label}
     >
-      <div className="grid grid-cols-3 gap-1">
+      <div className="grid grid-cols-3 gap-1 @md/pane:grid-cols-6">
         {INTERACTIONS.map((entry) => (
           <Chip
             key={entry.id}

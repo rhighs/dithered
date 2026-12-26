@@ -219,7 +219,7 @@ export function ParamsPanel({
       </Section>
 
       <Section title="Palette" count={presetName ?? "Custom"}>
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {palette.map((color, index) => (
             <ColorSwatch
               key={swatchKeys[index]}
@@ -231,25 +231,26 @@ export function ParamsPanel({
               aria-label={`Colour ${index + 1}`}
             />
           ))}
-          <span className="flex-1" />
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={palette.length <= 2}
-            onClick={() => setPalette(palette.slice(0, -1))}
-            aria-label="Remove colour"
-          >
-            <Ic name="minus" size={12} />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            disabled={palette.length >= 8}
-            onClick={() => setPalette([...palette, palette.at(-1) ?? "#ffffff"])}
-            aria-label="Add colour"
-          >
-            <Ic name="plus" size={12} />
-          </Button>
+          <div className="ml-auto flex gap-1">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={palette.length <= 2}
+              onClick={() => setPalette(palette.slice(0, -1))}
+              aria-label="Remove colour"
+            >
+              <Ic name="minus" size={12} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              disabled={palette.length >= 8}
+              onClick={() => setPalette([...palette, palette.at(-1) ?? "#ffffff"])}
+              aria-label="Add colour"
+            >
+              <Ic name="plus" size={12} />
+            </Button>
+          </div>
         </div>
         <Row>
           <Button variant="ghost" size="sm" onClick={() => setPalette([...palette].reverse())}>
@@ -275,12 +276,12 @@ export function ParamsPanel({
             </Button>
           ) : null}
         </Row>
-        <div className="grid grid-cols-4 gap-1.5">
+        <div className="grid grid-cols-4 gap-1.5 @md/pane:grid-cols-6">
           {PALETTES.map((entry) => (
             <button
               key={entry.name}
               type="button"
-              className="flex h-6 overflow-hidden rounded-xs ring ring-border transition-[scale] aria-pressed:ring-[1.5px] aria-pressed:ring-inverse aria-pressed:ring-offset-2 aria-pressed:ring-offset-pane motion-safe:hover:scale-106"
+              className="flex min-h-control-sm overflow-hidden rounded-xs ring ring-border aria-pressed:ring-[1.5px] aria-pressed:ring-inverse aria-pressed:ring-offset-2 aria-pressed:ring-offset-pane motion-safe:transition-[scale] motion-safe:ease-spring motion-safe:hover:scale-106"
               aria-pressed={entry.name === presetName}
               onClick={() => setPalette(entry.colors)}
               data-tip={entry.name}

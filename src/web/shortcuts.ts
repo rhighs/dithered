@@ -29,6 +29,10 @@ export function isMenuOpen(): boolean {
   return document.querySelector('[role="menu"]') !== null;
 }
 
+export function isDrawerOpen(): boolean {
+  return document.querySelector("aside:popover-open") !== null;
+}
+
 export function historyKeyLabels(platform: string): { undo: string; redo: string } {
   return APPLE_PLATFORM.test(platform)
     ? { undo: "⌘Z", redo: "⇧⌘Z" }

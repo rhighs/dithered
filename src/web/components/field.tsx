@@ -49,7 +49,7 @@ export function ColorSwatch({
 }): ReactElement {
   return (
     <label
-      className="relative block size-9 cursor-pointer rounded-xs inset-ring inset-ring-edge forced-color-adjust-none md:size-6"
+      className="relative block size-control-sm shrink-0 cursor-pointer rounded-xs inset-ring inset-ring-edge forced-color-adjust-none"
       style={{ background: color }}
       data-tip={tip}
     >

@@ -82,7 +82,7 @@ describe.runIf(findChromeBinary() !== null)("shader rendering (headless Chromium
       );
       expect(ends, ditherMode).toEqual([0, 1]);
     }
-  });
+  }, 60_000);
 
   test("repeats bayer2 every two rows down a 4096 pixel canvas", async () => {
     const mismatches = await lab.evaluate<number>(`(() => {

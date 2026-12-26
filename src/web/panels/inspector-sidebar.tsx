@@ -22,6 +22,7 @@ export function InspectorSidebar({
   imageVersion,
   placement,
   video,
+  focus,
   onResetDesign,
   onCommitDesign,
   onSetParam,
@@ -47,6 +48,7 @@ export function InspectorSidebar({
   imageVersion: number;
   placement: Placement;
   video: VideoOptions;
+  focus: boolean;
   onResetDesign: () => void;
   onCommitDesign: (next: Design) => void;
   onSetParam: SetParam;
@@ -66,7 +68,10 @@ export function InspectorSidebar({
 }): ReactElement {
   return (
     <Pane
+      id="controls"
       side="right"
+      label="Controls"
+      focus={focus}
       title={mode === "avatar" ? "Avatar" : "Background"}
       subtitle={params.pattern}
       mono

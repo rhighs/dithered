@@ -1,7 +1,7 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useId, useState } from "react";
 import type { Mode, Params } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
-import { Ic, Segmented } from "../components/controls.tsx";
+import { CHEVRON, Ic, Segmented } from "../components/controls.tsx";
 import { Thumb } from "../components/thumb.tsx";
 import type { VideoOptions } from "../export.ts";
 import { AspectGlyph } from "../panels/presets.tsx";
@@ -11,6 +11,7 @@ import {
   nativeAvatarSide,
   type Variation,
 } from "../studio-persistence.ts";
+import { useMediaQuery } from "../use-media-query.ts";
 
 export function VariationsStrip({
   variations,
@@ -25,34 +26,50 @@ export function VariationsStrip({
   onReroll: () => void;
   onSelect: (params: Params) => void;
 }): ReactElement {
+  const stripId = useId();
+  const isTall = useMediaQuery("(height > 720px)");
+  const [chosen, setChosen] = useState<boolean | null>(null);
+  const open = chosen ?? isTall;
+
   return (
-    <div className="w-full shrink-0 md:max-w-160 short:hidden">
-      <div className="mb-2 flex items-center justify-between">
-        <span className="font-semibold text-fg-2 text-xs uppercase tracking-caps">Variations</span>
-        <Button variant="ghost" size="sm" onClick={onReroll}>
-          <Ic name="shuffle" size={12} /> Reroll
-        </Button>
+    <div className="flex w-full max-w-160 shrink-0 flex-col gap-2 max-md:group-data-focus/app:hidden">
+      <div className="flex min-h-control-sm items-center justify-between">
+        <button
+          type="button"
+          className={`flex min-h-control-sm select-none items-center gap-1 font-semibold text-fg-2 text-xs uppercase tracking-caps hover:text-fg ${CHEVRON}`}
+          aria-expanded={open}
+          aria-controls={open ? stripId : undefined}
+          onClick={() => setChosen(!open)}
+        >
+          Variations
+        </button>
+        {open ? (
+          <Button variant="ghost" size="sm" onClick={onReroll}>
+            <Ic name="shuffle" size={12} /> Reroll
+          </Button>
+        ) : null}
       </div>
-      <div className="flex justify-center gap-2 max-md:justify-start max-md:overflow-x-auto max-md:pb-1 max-md:[scrollbar-width:thin]">
-        {variations.map(({ id, params }) => (
-          <button
-            key={id}
-            type="button"
-            className="min-w-0 rounded-sm border border-border bg-surface p-0.75 transition-[translate,box-shadow] hover:shadow-md motion-safe:hover:-translate-y-0.5 max-md:shrink-0 max-md:basis-14"
-            data-variation={id}
-            onClick={() => onSelect(params)}
-            aria-label={`Use ${params.pattern} variation`}
-          >
-            <Thumb
-              params={params}
-              width={thumbSize.width}
-              height={thumbSize.height}
-              version={imageVersion}
-              className="h-auto! max-w-full"
-            />
-          </button>
-        ))}
-      </div>
+      {open ? (
+        <div id={stripId} className="flex flex-wrap justify-center gap-1 @md/main:gap-2">
+          {variations.map(({ id, params }) => (
+            <button
+              key={id}
+              type="button"
+              className="grid min-h-control-sm min-w-10 max-w-max flex-[1_1_2.5rem] place-items-center rounded-sm border border-border bg-surface p-0.75 hover:shadow-md motion-safe:transition-[translate,box-shadow] motion-safe:ease-[var(--ease-spring),var(--ease-out)] motion-safe:hover:-translate-y-0.5"
+              data-variation={id}
+              onClick={() => onSelect(params)}
+              aria-label={`Use ${params.pattern} variation`}
+            >
+              <Thumb
+                params={params}
+                width={thumbSize.width}
+                height={thumbSize.height}
+                version={imageVersion}
+              />
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -85,11 +102,14 @@ export function ExportBar({
   onCopyLink: () => void;
 }): ReactElement {
   return (
-    <div className="flex shrink-0 items-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-sm max-md:flex-wrap max-md:justify-center max-md:rounded-md">
+    <div
+      className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-sm"
+      data-region="export"
+    >
       {mode === "avatar" ? (
         <Segmented
           label="Export size"
-          className="w-full md:w-65"
+          className="w-65 max-w-full"
           value={avatarSize}
           onChange={onAvatarSize}
           options={AVATAR_SIZES.map((size) => ({
@@ -126,8 +146,8 @@ export function ExportBar({
           data-tip="Cancel"
         >
           <i
-            className="absolute inset-y-0 left-0 bg-accent-soft transition-[width] ease-linear"
-            style={{ width: `${Math.round(progress * 100)}%` }}
+            className="absolute inset-0 origin-left bg-accent-soft motion-safe:transition-[scale] motion-safe:ease-linear"
+            style={{ scale: `${progress} 1` }}
           />
           <span className="relative font-mono text-sm">{Math.round(progress * 100)}%</span>
         </Button>
