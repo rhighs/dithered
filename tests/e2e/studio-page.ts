@@ -41,6 +41,7 @@ export type StudioPage = {
   readonly openMenu: (selector: string) => Promise<void>;
   readonly toast: () => Promise<string | null>;
   readonly resize: (width: number, height: number) => Promise<void>;
+  readonly textSize: (px: number) => Promise<void>;
   readonly touch: (enabled: boolean) => Promise<void>;
   readonly safeArea: (insets: { top?: number; bottom?: number }) => Promise<void>;
   readonly pointAt: (selector: string) => Promise<{ x: number; y: number }>;
@@ -140,6 +141,12 @@ export function studioPage(browser: CdpBrowserSession): StudioPage {
         mobile: false,
         screenWidth: width,
         screenHeight: height,
+      });
+    },
+
+    textSize: async (px) => {
+      await browser.send("Page.setFontSizes", {
+        fontSizes: { standard: px, fixed: (px * 13) / 16 },
       });
     },
 

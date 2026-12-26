@@ -21,6 +21,7 @@ export type ContextMenuDeps = {
   logo: LoadedImage | null;
   canUndo: boolean;
   canRedo: boolean;
+  isExportingPng: boolean;
   isExportingVideo: boolean;
   focus: boolean;
   setMode: (mode: Mode) => void;
@@ -119,8 +120,13 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
     { label: "Undo", hint: HISTORY_KEYS.undo, disabled: !deps.canUndo, run: deps.undo },
     { label: "Redo", hint: HISTORY_KEYS.redo, disabled: !deps.canRedo, run: deps.redo },
     "-",
-    { label: "Save PNG", hint: "S", run: () => void deps.savePng() },
-    { label: "Copy PNG", run: () => void deps.copyPng() },
+    {
+      label: "Save PNG",
+      hint: "S",
+      disabled: deps.isExportingPng,
+      run: () => void deps.savePng(),
+    },
+    { label: "Copy PNG", disabled: deps.isExportingPng, run: () => void deps.copyPng() },
     {
       label: "Save video",
       hint: "V",

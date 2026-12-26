@@ -30,7 +30,7 @@ export function isMenuOpen(): boolean {
 }
 
 export function isDrawerOpen(): boolean {
-  return document.querySelector("aside:popover-open") !== null;
+  return document.querySelector(":is(nav, aside):popover-open") !== null;
 }
 
 export function historyKeyLabels(platform: string): { undo: string; redo: string } {

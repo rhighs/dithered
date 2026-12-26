@@ -2,3 +2,5 @@
 @import "./tokens.css";
 @import "./base.css";
 @import "./primitives.css";
+
+@custom-variant tall (@media (height >= 30em));

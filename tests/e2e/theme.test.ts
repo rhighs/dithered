@@ -2,61 +2,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest";
 import { DEFAULT_DESIGN, type Design } from "../../src/core/params.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
 import { type CdpBrowserSession, openCdpBrowser } from "./cdp-browser.ts";
+import { COLORS } from "./color-probe.ts";
 import { type StaticSpaServer, startStaticSpaServer, waitFor } from "./harness.ts";
 import { AGENT, type StudioPage, studioPage } from "./studio-page.ts";
-
-const COLORS = `(() => {
-  const probe = document.createElement("canvas");
-  probe.width = probe.height = 1;
-  const ctx = probe.getContext("2d", { willReadFrequently: true });
-  const rgba = (color) => {
-    ctx.clearRect(0, 0, 1, 1);
-    ctx.fillStyle = color;
-    ctx.fillRect(0, 0, 1, 1);
-    const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
-    return [r, g, b, a / 255];
-  };
-  const over = ([r, g, b, a], under) => [r, g, b].map((c, i) => c * a + under[i] * (1 - a));
-  const backdrop = (el) =>
-    el ? over(rgba(getComputedStyle(el).backgroundColor), backdrop(el.parentElement)) : [255, 255, 255];
-  const luminance = (rgb) => {
-    const [r, g, b] = rgb.map((c) => c / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const opacity = (el) => (el ? Number(getComputedStyle(el).opacity) * opacity(el.parentElement) : 1);
-  const contrast = (color, el, behind = el) => {
-    const under = backdrop(behind);
-    const [r, g, b, a] = rgba(color);
-    const [high, low] = [luminance(over([r, g, b, a * opacity(el)], under)), luminance(under)].sort((x, y) => y - x);
-    return (high + 0.05) / (low + 0.05);
-  };
-  const shown = (el) =>
-    el.checkVisibility({ visibilityProperty: true }) && !el.closest(":disabled, [aria-disabled=true]");
-  const measured = () => {
-    const found = [];
-    const add = (what, min, color, el, behind) => {
-      if (shown(el)) found.push({ what, min, ratio: contrast(color, el, behind) });
-    };
-    const texts = document.createTreeWalker(document.querySelector("#root"), NodeFilter.SHOW_TEXT);
-    while (texts.nextNode()) {
-      const { data, parentElement: el } = texts.currentNode;
-      if (data.trim() && el.tagName !== "OPTION") add(data.trim(), 4.5, getComputedStyle(el).color, el);
-    }
-    for (const el of document.querySelectorAll("select, input:is([type=text], [type=number])")) {
-      const empty = el.placeholder && !el.value;
-      add(el.value || el.placeholder, 4.5, getComputedStyle(el, empty ? "::placeholder" : null).color, el);
-    }
-    for (const el of document.querySelectorAll("svg")) add("icon", 3, getComputedStyle(el).stroke, el);
-    for (const el of document.querySelectorAll("summary")) {
-      add("chevron " + el.textContent, 3, getComputedStyle(el, "::before").borderRightColor, el);
-    }
-    for (const el of document.querySelectorAll("[data-agent] i, [aria-live] i")) {
-      add("status dot", 3, getComputedStyle(el).backgroundColor, el, el.parentElement);
-    }
-    return found;
-  };
-  window.colors = { hex: (color) => "#" + rgba(color).slice(0, 3).map((c) => c.toString(16).padStart(2, "0")).join(""), contrast, measured };
-})()`;
 
 type Measured = { what: string; min: number; ratio: number };
 
@@ -212,6 +160,112 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
     60_000,
   );
 
+  test.each(["light", "dark"])(
+    "the video progress bar stands out from its button in %s",
+    async (scheme) => {
+      await browser.emulateMedia({
+        "prefers-color-scheme": scheme,
+        "prefers-reduced-motion": "reduce",
+      });
+      await open();
+      await studio.click('[data-region="export"] > button', "MP4");
+      const { text, ratio, clear } = await studio.onElement<{
+        text: string;
+        ratio: number;
+        clear: boolean;
+      }>(
+        '[data-region="export"] > button',
+        "Cancel",
+        `const bar = el.querySelector("i");
+        const label = document.createRange();
+        label.selectNodeContents(el.querySelector("svg").nextSibling);
+        const { bottom } = el.getBoundingClientRect();
+        return {
+          text: el.innerText.trim(),
+          ratio: colors.contrast(getComputedStyle(bar).backgroundColor, el),
+          clear: label.getBoundingClientRect().bottom <= bottom - el.clientTop - bar.offsetHeight,
+        };`,
+      );
+      expect(text).toMatch(/^Cancel/);
+      expect(ratio).toBeGreaterThanOrEqual(3);
+      expect(clear).toBe(true);
+      await studio.click('[data-region="export"] > button', "Cancel");
+    },
+    60_000,
+  );
+
+  test("fields, pickers, and panes look the same in every browser theme", async () => {
+    await browser.emulateMedia({ "prefers-color-scheme": "dark" });
+    await open(still("background"));
+    await studio.click('[aria-label="Light"]');
+
+    for (const [field, value] of [
+      ["header input", "42"],
+      ['[aria-label="Width"]', "1920"],
+      ['[aria-label="Height"]', "1080"],
+    ] as const) {
+      const corner = await studio.onElement<{ x: number; y: number }>(
+        field,
+        null,
+        `el.scrollIntoView({ block: "center" });
+        const { right, top } = el.getBoundingClientRect();
+        return { x: right - 12, y: top + 9 };`,
+      );
+      await studio.tap(corner);
+      expect(await studio.onElement(field, null, "return el.value;"), field).toBe(value);
+    }
+    expect(
+      await browser.evaluate(`["#patterns > div", "#controls > div"].map((pane) =>
+        getComputedStyle(document.querySelector(pane)).scrollbarWidth)`),
+    ).toEqual(["thin", "thin"]);
+
+    expect(await style("#controls select", "appearance")).toBe("none");
+    expect(
+      await studio.onElement<number>(
+        "#controls select",
+        null,
+        `const arrow = getComputedStyle(el.parentElement, "::after").borderRightColor;
+        return colors.contrast(arrow, el);`,
+      ),
+    ).toBeGreaterThanOrEqual(3);
+
+    const pickers = await browser.evaluate<string[]>(`(() => {
+      const look = ["border", "borderRadius", "color", "backgroundColor", "font", "height", "width"];
+      return Array.from(document.querySelectorAll("#controls [data-drop-target]"), (el) =>
+        look.map((name) => getComputedStyle(el)[name]).join());
+    })()`);
+    expect(pickers).toHaveLength(2);
+    expect(new Set(pickers).size).toBe(1);
+    expect(pickers[0]).toContain("dashed");
+
+    const checks = (): Promise<string> => style("canvas[data-mode]", "background-image");
+    expect(await checks()).toBe("none");
+    await studio.click('[aria-label="Mode"] button', "Avatar");
+    expect(await checks()).toContain("conic-gradient");
+  }, 60_000);
+
+  test.each(["light", "dark"])(
+    "section headers and switches react to the pointer in %s",
+    async (scheme) => {
+      await browser.emulateMedia({
+        "prefers-color-scheme": scheme,
+        "prefers-reduced-motion": "reduce",
+      });
+      await open();
+      for (const [target, part, prop] of [
+        ["#controls summary", "#controls summary", "background-color"],
+        ['[role="switch"]', '[role="switch"]', "color"],
+        ['[role="switch"]', '[role="switch"] > i', "background-color"],
+      ] as const) {
+        await browser.moveTo(700, 400);
+        const before = await style(part, prop);
+        await browser.hoverAt(target);
+        expect(await style(part, prop), `${part} ${prop}`).not.toBe(before);
+      }
+    },
+    60_000,
+  );
+
   test("System, Light, and Dark each set the colour scheme, the canvas, and the browser colour", async () => {
     const applied = (): Promise<{ scheme: string; canvas: string; browser: string[] }> =>
       browser.evaluate(`(() => ({
@@ -342,7 +396,9 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
     expect(kept.sort()).toEqual(["art", "palette", "swatch"]);
 
     expect(
-      await browser.evaluate<string[]>(`Array.from(document.querySelectorAll("button:enabled"))
+      await browser.evaluate<
+        string[]
+      >(`Array.from(document.querySelectorAll("button:not(:disabled, [aria-disabled=true])"))
         .filter((el) => el.textContent && colors.contrast(getComputedStyle(el).color, el, document.body) < 4.5)
         .map((el) => el.textContent)`),
     ).toEqual([]);

@@ -11,7 +11,8 @@ import {
   type PatternId,
 } from "../core/params.ts";
 import type { MenuAt, MenuItem, MenuSource } from "./components/context-menu.tsx";
-import { PatternRail, StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
+import { PatternRail } from "./components/pattern-rail.tsx";
+import { StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
 import { fitBox, useStill } from "./components/thumb.tsx";
 import { buildContextMenuItems } from "./context-menu-items.ts";
 import { firstImage } from "./image.ts";
@@ -34,6 +35,7 @@ export function App(): ReactElement {
   const [dragging, setDragging] = useState<DropKind | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
   const menuCountRef = useRef(0);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickedSettingsRef = useRef<LoadedImageSettings>({});
@@ -158,6 +160,7 @@ export function App(): ReactElement {
         logo: studio.media.logo,
         canUndo: studio.designHistoryCount > 0,
         canRedo: studio.designFutureCount > 0,
+        isExportingPng: studio.exports.isExportingPng,
         isExportingVideo: studio.exports.progress !== null,
         focus: studio.focus,
         setMode: studio.setMode,
@@ -215,6 +218,7 @@ export function App(): ReactElement {
   const vthumb =
     mode === "avatar" ? { width: 64, height: 64 } : fitBox(out.width, out.height, 96, 64);
   const formatLabel = FORMATS.find((entry) => entry.id === design.format.id)?.label ?? "Custom";
+  const patternLabel = PATTERNS.find((entry) => entry.id === params.pattern)?.label;
   const pixel = Math.min(out.width, out.height) / params.cells;
 
   return (
@@ -222,6 +226,14 @@ export function App(): ReactElement {
       className="group/app grid h-screen grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip bg-canvas pt-(--safe-top) pr-(--safe-right) pl-(--safe-left) supports-[height:100dvh]:h-dvh md:grid-cols-[minmax(0,1fr)_var(--width-inspector-compact)] md:data-focus:grid-cols-[minmax(0,1fr)_0] lg:grid-cols-[var(--width-rail)_minmax(0,1fr)_var(--width-inspector)] lg:data-focus:grid-cols-[0_minmax(0,1fr)_0]"
       data-focus={studio.focus || undefined}
     >
+      <button
+        type="button"
+        className="fixed top-(--safe-top) left-(--safe-left) m-2 rounded-sm bg-inverse px-3 py-2 font-medium text-on-inverse shadow-md not-focus:sr-only focus:z-3 forced-colors:border"
+        onClick={() => headingRef.current?.focus()}
+      >
+        Skip to canvas
+      </button>
+
       <PatternRail
         tiles={tiles}
         activePattern={params.pattern}
@@ -231,7 +243,10 @@ export function App(): ReactElement {
         onSelectPattern={selectPattern}
       />
 
-      <main className="@container/main flex min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden px-3 pb-safe-6 group-has-[aside:popover-open]/app:pointer-events-none md:gap-4 md:px-6">
+      <div
+        className="@container/main flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden group-has-[:is(nav,aside):popover-open]/app:pointer-events-none scroll-py-2 tall:scroll-pt-0"
+        data-region="column"
+      >
         <StudioToolbar
           mode={mode}
           params={params}
@@ -255,56 +270,70 @@ export function App(): ReactElement {
           onThemeChange={theme.setPreference}
         />
 
-        <ArtStage
-          mode={mode}
-          params={params}
-          phaseOffsetRef={studio.phaseOffsetRef}
-          outputSize={out}
-          imageVersion={studio.media.imageVersion}
-          hasImage={studio.media.image !== null}
-          bridgeStatus={studio.bridge.status}
-          bridgeLog={studio.bridge.log}
-          onPickImage={pickImage}
-        />
-
-        <div
-          className="-mt-1 max-w-full shrink-0 text-balance text-center font-mono text-fg-3 text-xs max-md:group-data-focus/app:hidden md:-mt-2"
-          data-region="output"
+        <main
+          aria-label="Canvas"
+          className="relative flex min-w-0 shrink-0 grow flex-col items-center gap-3 px-3 pt-3 pb-safe-6 md:gap-4 md:px-6 md:pt-4 tall:**:scroll-mt-[calc(var(--toolbar-height)+--spacing(2))]"
         >
-          {mode === "background" ? `${formatLabel}, ` : ""}
-          {out.width}×{out.height},{" "}
-          {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}
-          {params.palette.length} colours,{" "}
-          {DITHERS.find((entry) => entry.id === params.ditherMode)?.label}
-        </div>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="absolute top-1 max-w-[calc(100%-1rem)] rounded-sm bg-surface px-3 py-2 text-center font-semibold shadow-md not-focus:sr-only focus:z-1"
+          >
+            {mode === "avatar" ? "Avatar" : "Background"} canvas, {patternLabel}
+          </h1>
 
-        <VariationsStrip
-          variations={variations}
-          thumbSize={vthumb}
-          imageVersion={studio.media.imageVersion}
-          onReroll={studio.rerollVariations}
-          onSelect={commitParams}
-        />
+          <ArtStage
+            mode={mode}
+            params={params}
+            phaseOffsetRef={studio.phaseOffsetRef}
+            outputSize={out}
+            imageVersion={studio.media.imageVersion}
+            hasImage={studio.media.image !== null}
+            bridgeStatus={studio.bridge.status}
+            bridgeLog={studio.bridge.log}
+            onPickImage={pickImage}
+          />
 
-        <ExportBar
-          mode={mode}
-          params={params}
-          outputSize={out}
-          avatarSize={studio.avatarSize}
-          onAvatarSize={studio.setAvatarSize}
-          video={studio.video}
-          progress={studio.exports.progress}
-          onSavePng={() => void studio.exports.savePng()}
-          onSaveVideo={() => void studio.exports.saveVideo()}
-          onCancelVideo={studio.exports.cancelVideo}
-          onCopyHtml={() => void studio.exports.copyHtml()}
-          onCopyLink={studio.exports.copyLink}
-          isMenuOpen={actionsMenu !== null}
-          onToggleMenu={(button) =>
-            actionsMenu ? closeMenu(actionsMenu.id) : openMenu(button, getMenuItems(null))
-          }
-        />
-      </main>
+          <div
+            className="-mt-1 max-w-full shrink-0 text-balance text-center font-mono text-fg-3 text-xs max-md:group-data-focus/app:hidden md:-mt-2"
+            data-region="output"
+          >
+            {mode === "background" ? `${formatLabel}, ` : ""}
+            {out.width}×{out.height},{" "}
+            {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}
+            {params.palette.length} colours,{" "}
+            {DITHERS.find((entry) => entry.id === params.ditherMode)?.label}
+          </div>
+
+          <VariationsStrip
+            variations={variations}
+            thumbSize={vthumb}
+            imageVersion={studio.media.imageVersion}
+            onReroll={studio.rerollVariations}
+            onSelect={commitParams}
+          />
+
+          <ExportBar
+            mode={mode}
+            params={params}
+            outputSize={out}
+            avatarSize={studio.avatarSize}
+            onAvatarSize={studio.setAvatarSize}
+            video={studio.video}
+            isExportingPng={studio.exports.isExportingPng}
+            progress={studio.exports.progress}
+            onSavePng={() => void studio.exports.savePng()}
+            onSaveVideo={() => void studio.exports.saveVideo()}
+            onCancelVideo={studio.exports.cancelVideo}
+            onCopyHtml={() => void studio.exports.copyHtml()}
+            onCopyLink={studio.exports.copyLink}
+            isMenuOpen={actionsMenu !== null}
+            onToggleMenu={(button) =>
+              actionsMenu ? closeMenu(actionsMenu.id) : openMenu(button, getMenuItems(null))
+            }
+          />
+        </main>
+      </div>
 
       <InspectorSidebar
         mode={mode}

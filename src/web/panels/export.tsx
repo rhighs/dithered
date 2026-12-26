@@ -3,7 +3,7 @@ import { PLACEMENTS, type Placement } from "../../core/embed.ts";
 import { INTERACTIONS, MIRRORS, type Params } from "../../core/params.ts";
 import { Button, Chip } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Slider } from "../components/controls.tsx";
-import { Caption, ColorSwatch, Field, Hint } from "../components/field.tsx";
+import { ColorSwatch, Field, Group, Hint } from "../components/field.tsx";
 import type { VideoOptions } from "../export.ts";
 import type { SetParam } from "./params.tsx";
 
@@ -15,7 +15,7 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
       title="Interaction"
       count={INTERACTIONS.find((entry) => entry.id === params.interact)?.label}
     >
-      <div className="grid grid-cols-3 gap-1 @md/pane:grid-cols-6">
+      <div className="grid grid-cols-2 gap-1 @3xs/pane:grid-cols-3 @md/pane:grid-cols-6">
         {INTERACTIONS.map((entry) => (
           <Chip
             key={entry.id}
@@ -66,126 +66,129 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
 export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }): ReactElement {
   return (
     <Section title="Advanced" defaultOpen={false}>
-      <Caption>Geometry</Caption>
-      <Slider
-        label="Twist"
-        value={params.twist}
-        min={-3}
-        max={3}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("twist", value)}
-      />
-      <Slider
-        label="Stretch"
-        value={params.stretch}
-        min={-1.5}
-        max={1.5}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("stretch", value)}
-      />
-      <Slider
-        label="Centre X"
-        value={params.centerX}
-        min={-2}
-        max={2}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("centerX", value)}
-      />
-      <Slider
-        label="Centre Y"
-        value={params.centerY}
-        min={-2}
-        max={2}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("centerY", value)}
-      />
-      <Segmented
-        label="Mirror"
-        value={params.mirror}
-        onChange={(value) => set("mirror", value)}
-        options={MIRRORS.map((entry) => ({
-          value: entry.id,
-          label: entry.id === "none" ? "Off" : entry.id.toUpperCase(),
-          tip: entry.label,
-        }))}
-      />
-      <Slider
-        label="Phase"
-        value={params.phase}
-        min={0}
-        max={Math.PI * 2}
-        step={0.01}
-        reset={0}
-        format={(value) => `${Math.round((value * 180) / Math.PI)}°`}
-        onChange={(value) => set("phase", value)}
-      />
+      <Group title="Geometry">
+        <Slider
+          label="Twist"
+          value={params.twist}
+          min={-3}
+          max={3}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("twist", value)}
+        />
+        <Slider
+          label="Stretch"
+          value={params.stretch}
+          min={-1.5}
+          max={1.5}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("stretch", value)}
+        />
+        <Slider
+          label="Centre X"
+          value={params.centerX}
+          min={-2}
+          max={2}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("centerX", value)}
+        />
+        <Slider
+          label="Centre Y"
+          value={params.centerY}
+          min={-2}
+          max={2}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("centerY", value)}
+        />
+        <Segmented
+          label="Mirror"
+          value={params.mirror}
+          onChange={(value) => set("mirror", value)}
+          options={MIRRORS.map((entry) => ({
+            value: entry.id,
+            label: entry.id === "none" ? "Off" : entry.id.toUpperCase(),
+            tip: entry.label,
+          }))}
+        />
+        <Slider
+          label="Phase"
+          value={params.phase}
+          min={0}
+          max={Math.PI * 2}
+          step={0.01}
+          reset={0}
+          format={(value) => `${Math.round((value * 180) / Math.PI)}°`}
+          onChange={(value) => set("phase", value)}
+        />
+      </Group>
 
-      <Caption>Pixels</Caption>
-      <Slider
-        label="Gap"
-        value={params.cellGap}
-        min={0}
-        max={0.8}
-        step={0.01}
-        reset={0}
-        format={(value) => `${Math.round(value * 100)}%`}
-        onChange={(value) => set("cellGap", value)}
-      />
-      {params.cellGap > 0 || params.cellStyle !== "square" ? (
-        <Field
-          id="gapc"
-          label={params.cellStyle === "ascii" ? "Empty space" : "Gap colour"}
-          layout="inline"
-        >
-          <ColorSwatch
+      <Group title="Pixels">
+        <Slider
+          label="Gap"
+          value={params.cellGap}
+          min={0}
+          max={0.8}
+          step={0.01}
+          reset={0}
+          format={(value) => `${Math.round(value * 100)}%`}
+          onChange={(value) => set("cellGap", value)}
+        />
+        {params.cellGap > 0 || params.cellStyle !== "square" ? (
+          <Field
             id="gapc"
-            color={params.background}
-            onPick={(color) => set("background", color)}
-          />
-        </Field>
-      ) : null}
-      <Slider
-        label="Grain"
-        value={params.grain}
-        min={0}
-        max={0.6}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("grain", value)}
-      />
+            label={params.cellStyle === "ascii" ? "Empty space" : "Gap colour"}
+            layout="inline"
+          >
+            <ColorSwatch
+              id="gapc"
+              color={params.background}
+              onPick={(color) => set("background", color)}
+            />
+          </Field>
+        ) : null}
+        <Slider
+          label="Grain"
+          value={params.grain}
+          min={0}
+          max={0.6}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("grain", value)}
+        />
+      </Group>
 
-      <Caption>Tone</Caption>
-      <Slider
-        label="Bias"
-        value={params.bias}
-        min={-0.5}
-        max={0.5}
-        step={0.01}
-        reset={0}
-        onChange={(value) => set("bias", value)}
-      />
-      <Slider
-        label="Gamma"
-        value={params.gamma}
-        min={0.3}
-        max={3}
-        step={0.01}
-        reset={1}
-        onChange={(value) => set("gamma", value)}
-      />
-      <Slider
-        label="Palette cycle"
-        value={params.shift}
-        min={0}
-        max={Math.max(params.palette.length - 1, 1)}
-        step={1}
-        reset={0}
-        onChange={(value) => set("shift", value)}
-      />
+      <Group title="Tone">
+        <Slider
+          label="Bias"
+          value={params.bias}
+          min={-0.5}
+          max={0.5}
+          step={0.01}
+          reset={0}
+          onChange={(value) => set("bias", value)}
+        />
+        <Slider
+          label="Gamma"
+          value={params.gamma}
+          min={0.3}
+          max={3}
+          step={0.01}
+          reset={1}
+          onChange={(value) => set("gamma", value)}
+        />
+        <Slider
+          label="Palette cycle"
+          value={params.shift}
+          min={0}
+          max={Math.max(params.palette.length - 1, 1)}
+          step={1}
+          reset={0}
+          onChange={(value) => set("shift", value)}
+        />
+      </Group>
     </Section>
   );
 }

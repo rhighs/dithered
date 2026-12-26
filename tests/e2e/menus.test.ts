@@ -57,7 +57,9 @@ describe.runIf(findChromeBinary() !== null)("studio menus (headless Chromium)", 
     waitFor(async () => (await overlay.menus()) === count);
 
   const drawers = (): Promise<string[]> =>
-    browser.evaluate(`Array.from(document.querySelectorAll("aside:popover-open"), ({ id }) => id)`);
+    browser.evaluate(
+      `Array.from(document.querySelectorAll(":is(nav, aside):popover-open"), ({ id }) => id)`,
+    );
 
   const tapText = async (selector: string, text: string): Promise<void> =>
     studio.tap(
@@ -165,7 +167,7 @@ describe.runIf(findChromeBinary() !== null)("studio menus (headless Chromium)", 
     await overlay.settled();
     const underPointer = (): Promise<string> =>
       browser.evaluate(
-        `overlay.label(document.elementFromPoint(187, 406).closest('[role="menuitem"]'))`,
+        `overlay.label(document.elementFromPoint(187, 406).closest('[role^="menuitem"]'))`,
       );
     expect(["", "Randomize", "Pattern"]).not.toContain(await underPointer());
     expect(await overlay.focused()).toBe("Randomize");
@@ -200,7 +202,7 @@ describe.runIf(findChromeBinary() !== null)("studio menus (headless Chromium)", 
     await studio.tap(PATTERN_ITEM);
     await overlay.settled();
     expect(await overlay.menus()).toBe(2);
-    await tapText('[role="menu"] [role="menu"] [role="menuitem"]', "Rings");
+    await tapText('[role="menu"] [role="menu"] [role="menuitemcheckbox"]', "Rings");
     await menusOpen(0);
     expect((await studio.settled()).avatar.pattern).toBe("rings");
   }, 60_000);
@@ -252,7 +254,7 @@ describe.runIf(findChromeBinary() !== null)("studio menus (headless Chromium)", 
       const { x, y } = await studio.pointAt(`#${id} header > span:nth-last-of-type(1)`);
       await studio.rightClick(x, y);
       await menusOpen(1);
-      await tapText('[role="menuitem"]', "Invert");
+      await tapText('[role="menuitemcheckbox"]', "Invert");
       await menusOpen(0);
       expect((await studio.settled()).avatar.invert).toBe(true);
       expect(await drawers()).toEqual([id]);

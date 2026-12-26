@@ -65,16 +65,16 @@ const SWEEP = `(() => {
   const check = (ok, what) => { if (!ok) problems.push(innerWidth + ": " + what); };
   const box = (selector) => document.querySelector(selector).getBoundingClientRect();
   const all = (selector) => Array.from(document.querySelectorAll(selector)).filter((el) => el.checkVisibility());
-  const main = box("main");
+  const column = box("[data-region=column]");
   const bar = document.querySelector('[data-region="toolbar"]');
   const page = document.documentElement;
 
   check(page.scrollWidth <= page.clientWidth, "page scrolls sideways");
-  check(innerWidth >= 900 || main.width === innerWidth, "main is " + main.width);
+  check(innerWidth >= 900 || column.width === innerWidth, "column is " + column.width);
   check(bar.scrollWidth <= bar.clientWidth, "toolbar is " + bar.scrollWidth + " in " + bar.clientWidth);
   for (const el of all('[data-region="toolbar"] :is(button, input)')) {
     const { left, right, top, bottom } = el.getBoundingClientRect();
-    check(left >= main.left && right <= main.right && top >= 0 && bottom <= innerHeight, "outside: " + layout.named(el));
+    check(left >= column.left && right <= column.right && top >= 0 && bottom <= innerHeight, "outside: " + layout.named(el));
   }
 
   const seed = document.querySelector('[data-region="toolbar"] input');
@@ -94,7 +94,7 @@ const SWEEP = `(() => {
   for (const el of all('[data-region="export"] button')) {
     const { left, right, top, bottom } = el.getBoundingClientRect();
     const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
-    check(left >= main.left && right <= main.right && el.contains(hit), "export: " + layout.named(el));
+    check(left >= column.left && right <= column.right && el.contains(hit), "export: " + layout.named(el));
   }
 
   for (const [id, column] of [["patterns", 1101], ["controls", 900]]) {
@@ -191,7 +191,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
         for (const [width, height] of VIEWPORTS) {
           await resize(width, height);
           const at = `${width}x${height}`;
-          const stage = await probe.report("main");
+          const stage = await probe.report("[data-region=column]");
           expect(stage, at).toMatchObject({ clipped: [], overlaps: [] });
           expect(stage.count, at).toBeGreaterThan(20);
           expect((await probe.box("#controls")).right, at).toBe(width >= 900 ? width : 0);
@@ -267,7 +267,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
 
   test("controls are at least 40px for touch and in narrow windows and keep their size for a mouse", async () => {
     const small = async (width: number): Promise<string[]> => {
-      const reports = [await probe.report("main")];
+      const reports = [await probe.report("[data-region=column]")];
       await eachPane(width, async (id) => {
         reports.push(await probe.report(`#${id}`));
       });
@@ -313,9 +313,9 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
       ] as const) {
         await resize(width, height);
         expect(await thumb()).toBe("14px");
-        expect(await size('main [aria-label="Undo"]')).toBe("28x28");
+        expect(await size('header [aria-label="Undo"]')).toBe("28x28");
         expect(await size('main [aria-label="Copy share link"]')).toBe("28x28");
-        expect(await size('main [aria-label="Focus"]')).toBe("28x24");
+        expect(await size('header [aria-label="Focus"]')).toBe("28x24");
         expect(await size('[aria-label="Remove logo"]')).toBe("24x24");
         expect(await size('label:has(> [aria-label="Colour 1"])')).toBe("24x24");
         expect((await probe.box('[aria-label="Mode"] button')).height).toBe(24);
@@ -365,7 +365,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
     });
   }, 60_000);
 
-  test("parts inside main and the panes follow the width of their container", async () => {
+  test("parts inside the column and the panes follow the width of their container", async () => {
     await open(background("desktop-hd"));
     const columns = (): Promise<number> =>
       studio.onElement(
@@ -375,7 +375,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
       );
     expect(
       await browser.evaluate<string[]>(
-        `["main", "#patterns > div", "#controls > div"].map((selector) => getComputedStyle(document.querySelector(selector)).containerType)`,
+        `["[data-region=column]", "#patterns > div", "#controls > div"].map((selector) => getComputedStyle(document.querySelector(selector)).containerType)`,
       ),
     ).toEqual(["inline-size", "inline-size", "inline-size"]);
     expect(await columns()).toBe(4);

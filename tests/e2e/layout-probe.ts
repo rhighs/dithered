@@ -94,11 +94,61 @@ const PROBE = `window.layout = (() => {
       sizes: boxes.map(({ el, at }) => ({ name: named(el), width: at.width, height: at.height })),
     };
   };
+  const isScreenReaderOnly = (el) => {
+    const { width, height } = el.getBoundingClientRect();
+    return width <= 1 && height <= 1 && getComputedStyle(el).overflow !== "visible";
+  };
+  const outside = (text, box, axes) =>
+    (axes.includes("x") && (text.left < box.left - 0.5 || text.right > box.right + 0.5)) ||
+    (axes.includes("y") && (text.top < box.top - 0.5 || text.bottom > box.bottom + 0.5));
+  const limits = (el) => {
+    const control = el.closest(CONTROLS);
+    let scrolls = false;
+    const clips = [el, ...ancestors(el)].flatMap((at) => {
+      const { overflowX, overflowY } = getComputedStyle(at);
+      scrolls ||= ["auto", "scroll"].includes(overflowY);
+      const axes = [overflowX === "visible" ? "" : "x", overflowY === "visible" || scrolls ? "" : "y"].join("");
+      return axes ? [{ box: at.getBoundingClientRect(), axes }] : [];
+    });
+    return [
+      { box: { left: 0, right: innerWidth }, axes: "x" },
+      ...(control ? [{ box: control.getBoundingClientRect(), axes: "xy" }] : []),
+      ...clips,
+    ];
+  };
+  const textWidth = (el, text) => {
+    const ctx = document.createElement("canvas").getContext("2d");
+    ctx.font = getComputedStyle(el).font;
+    return ctx.measureText(text).width;
+  };
+  const cutText = (root) => {
+    const found = [];
+    for (const top of document.querySelectorAll(root)) {
+      const texts = document.createTreeWalker(top, NodeFilter.SHOW_TEXT);
+      while (texts.nextNode()) {
+        const { data, parentElement: el } = texts.currentNode;
+        if (!data.trim() || !shown(el) || el.closest("option") || [el, ...ancestors(el)].some(isScreenReaderOnly)) continue;
+        const range = document.createRange();
+        range.selectNodeContents(texts.currentNode);
+        const checks = limits(el);
+        if (Array.from(range.getClientRects()).some((rect) => checks.some(({ box, axes }) => outside(rect, box, axes)))) {
+          found.push(data.trim());
+        }
+      }
+      for (const el of top.querySelectorAll("select, input:is([type=text], [type=number])")) {
+        const { paddingLeft, paddingRight } = getComputedStyle(el);
+        const text = el.selectedOptions?.[0].textContent ?? (el.value || el.placeholder);
+        const room = el.clientWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+        if (shown(el) && textWidth(el, text) > room + 0.5) found.push(text);
+      }
+    }
+    return found;
+  };
   const overflow = (selector) => {
     const el = document.querySelector(selector);
     return { scroll: el.scrollWidth, client: el.clientWidth };
   };
-  return { box: (selector) => box(document.querySelector(selector)), overflow, report, controls, named };
+  return { box: (selector) => box(document.querySelector(selector)), overflow, report, cutText, controls, named };
 })()`;
 
 export type LayoutProbe = {
@@ -106,6 +156,7 @@ export type LayoutProbe = {
   readonly box: (selector: string) => Promise<Box>;
   readonly overflow: (selector: string) => Promise<Overflow>;
   readonly report: (root: string) => Promise<LayoutReport>;
+  readonly cutText: (root: string) => Promise<readonly string[]>;
 };
 
 export function layoutProbe(browser: CdpBrowserSession): LayoutProbe {
@@ -117,5 +168,6 @@ export function layoutProbe(browser: CdpBrowserSession): LayoutProbe {
     box: (selector) => call("box", selector),
     overflow: (selector) => call("overflow", selector),
     report: (root) => call("report", root),
+    cutText: (root) => call("cutText", root),
   };
 }

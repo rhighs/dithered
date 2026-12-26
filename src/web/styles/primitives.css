@@ -23,7 +23,7 @@
 
   @supports (top: anchor(bottom)) {
     position-anchor: --toolbar;
-    inset: calc(anchor(bottom) + --spacing(2)) anchor(right) auto anchor(left);
+    inset: calc(max(var(--safe-top), anchor(bottom)) + --spacing(2)) anchor(right) auto anchor(left);
   }
 }
 
@@ -122,8 +122,13 @@
 
 @utility focus-ring-within {
   &:has(:focus-visible) {
+    z-index: 1;
     outline: 2px solid var(--color-focus);
     outline-offset: 1px;
+  }
+
+  & :focus-visible {
+    outline-width: 0;
   }
 }
 
@@ -209,10 +214,6 @@
 
     &:active::-webkit-slider-thumb {
       scale: 1.15;
-    }
-
-    &:focus-visible::-webkit-slider-thumb {
-      box-shadow: 0 0 0 2px var(--color-focus);
     }
   }
 

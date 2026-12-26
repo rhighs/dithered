@@ -28,22 +28,24 @@ export function VariationsStrip({
   onSelect: (params: Params) => void;
 }): ReactElement {
   const stripId = useId();
-  const isTall = useMediaQuery("(height > 720px)");
+  const isTall = useMediaQuery("(height > 45em)");
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = chosen ?? isTall;
 
   return (
     <div className="flex w-full max-w-160 shrink-0 flex-col gap-2 max-md:group-data-focus/app:hidden">
       <div className="flex min-h-control-sm items-center justify-between">
-        <button
-          type="button"
-          className={`flex min-h-control-sm select-none items-center gap-1 font-semibold text-fg-2 text-xs uppercase tracking-caps hover:text-fg ${CHEVRON}`}
-          aria-expanded={open}
-          aria-controls={open ? stripId : undefined}
-          onClick={() => setChosen(!open)}
-        >
-          Variations
-        </button>
+        <h2>
+          <button
+            type="button"
+            className={`flex min-h-control-sm select-none items-center font-semibold text-fg-2 text-xs uppercase tracking-caps hover:text-fg ${CHEVRON}`}
+            aria-expanded={open}
+            aria-controls={open ? stripId : undefined}
+            onClick={() => setChosen(!open)}
+          >
+            Variations
+          </button>
+        </h2>
         {open ? (
           <Button variant="ghost" size="sm" onClick={onReroll}>
             <Ic name="shuffle" size={12} /> Reroll
@@ -61,12 +63,14 @@ export function VariationsStrip({
               onClick={() => onSelect(params)}
               aria-label={`Use ${params.pattern} variation`}
             >
-              <Thumb
-                params={params}
-                width={thumbSize.width}
-                height={thumbSize.height}
-                version={imageVersion}
-              />
+              <span className="max-w-full" aria-hidden="true">
+                <Thumb
+                  params={params}
+                  width={thumbSize.width}
+                  height={thumbSize.height}
+                  version={imageVersion}
+                />
+              </span>
             </button>
           ))}
         </div>
@@ -82,6 +86,7 @@ export function ExportBar({
   avatarSize,
   onAvatarSize,
   video,
+  isExportingPng,
   progress,
   onSavePng,
   onSaveVideo,
@@ -97,6 +102,7 @@ export function ExportBar({
   avatarSize: AvatarSize;
   onAvatarSize: (size: AvatarSize) => void;
   video: VideoOptions;
+  isExportingPng: boolean;
   progress: number | null;
   onSavePng: () => void;
   onSaveVideo: () => void;
@@ -136,8 +142,18 @@ export function ExportBar({
           </span>
         </span>
       )}
-      <Button onClick={onSavePng} {...tip("Save PNG (S)")}>
-        <Ic name="download" /> PNG
+      <Button
+        unavailable={isExportingPng}
+        aria-busy={isExportingPng}
+        onClick={onSavePng}
+        {...tip("Save PNG (S)")}
+      >
+        <span className="grid place-items-center *:col-start-1 *:row-start-1">
+          <span className={`flex items-center gap-1.5 ${isExportingPng ? "invisible" : ""}`}>
+            <Ic name="download" /> PNG
+          </span>
+          <span className={isExportingPng ? "" : "invisible"}>Saving</span>
+        </span>
       </Button>
       {progress === null ? (
         <Button onClick={onSaveVideo} {...tip("Save looping video (V)")}>
@@ -146,15 +162,17 @@ export function ExportBar({
       ) : (
         <Button
           variant="ghost"
-          className="relative w-19 overflow-hidden"
+          className="relative overflow-hidden @max-md/main:px-1.5"
           onClick={onCancelVideo}
-          {...tip("Cancel")}
         >
+          <Ic name="x" size={12} /> Cancel{" "}
+          <span className="min-w-[4ch] text-right font-mono text-sm @max-md/main:sr-only">
+            {Math.round(progress * 100)}%
+          </span>
           <i
-            className="absolute inset-0 origin-left bg-accent-soft motion-safe:transition-[scale] motion-safe:ease-linear"
+            className="absolute inset-x-0 bottom-0 h-0.75 origin-left bg-accent motion-safe:transition-[scale] motion-safe:ease-linear"
             style={{ scale: `${progress} 1` }}
           />
-          <span className="relative font-mono text-sm">{Math.round(progress * 100)}%</span>
         </Button>
       )}
       <Button variant="ghost" onClick={onCopyHtml} {...tip("Live snippet for any web page")}>

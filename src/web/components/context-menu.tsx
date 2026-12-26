@@ -37,7 +37,7 @@ function isUsableEntry(item: MenuItem): item is Entry {
   return item !== "-" && !item.disabled;
 }
 
-const ENABLED_ITEMS = ":scope > [role=menuitem]:not([aria-disabled=true])";
+const ENABLED_ITEMS = ":scope > button:not([aria-disabled=true])";
 
 const PLACES = {
   pointer: "menu-under -mt-0.75 -ml-0.75",
@@ -144,7 +144,7 @@ function MenuPanel({
       ref={panel}
       id={id}
       popover="auto"
-      className={`max-h-[calc(100dvh-1rem)] min-w-55 max-w-80 animate-fade-fast select-none overflow-y-auto overscroll-contain rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu motion-safe:animate-zoom-fast forced-colors:outline ${PLACES[place]}`}
+      className={`max-h-[calc(100dvh-1rem)] min-w-[min(13.75rem,100vw-1rem)] max-w-[min(20rem,100vw-1rem)] animate-fade-fast select-none overflow-y-auto overscroll-contain rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu motion-safe:animate-zoom-fast forced-colors:outline ${PLACES[place]}`}
       role="menu"
       onContextMenu={(event) => event.preventDefault()}
       onKeyDown={onKeyDown}
@@ -167,14 +167,16 @@ function MenuPanel({
           <button
             key={key}
             type="button"
-            role="menuitem"
+            {...(item.checked === undefined
+              ? { role: "menuitem" }
+              : { role: "menuitemcheckbox", "aria-checked": item.checked })}
             data-index={index}
             aria-disabled={item.disabled || undefined}
             aria-haspopup={item.items ? "menu" : undefined}
             aria-expanded={item.items ? open?.index === index : undefined}
             popoverTarget={item.items ? `${menuId}-${index}` : undefined}
             popoverTargetAction={item.items ? "show" : undefined}
-            className={`grid min-h-control w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
+            className={`grid min-h-control w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left -outline-offset-2 focus:bg-hover aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
             onMouseMove={(event) => {
               if (isUsableEntry(item)) {
                 event.currentTarget.focus({ preventScroll: true });

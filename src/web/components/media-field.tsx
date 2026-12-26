@@ -55,15 +55,15 @@ export function UrlImport({
   };
 
   return (
-    <Field id={id} label={label} layout="action" aria-busy={busy}>
+    <Field id={id} label={label} layout="action">
       <input
         id={id}
         type="text"
-        className="min-h-control-sm w-full min-w-0 rounded-sm border border-border bg-surface px-2 py-1.5 text-fg text-sm focus:border-accent focus:outline-hidden"
+        className="min-h-control-sm w-full min-w-0 rounded-sm border border-border bg-surface px-2 py-1.5 text-fg text-sm"
         inputMode="url"
         value={draft}
         placeholder="https://"
-        disabled={busy}
+        readOnly={busy}
         spellCheck={false}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
@@ -81,8 +81,9 @@ export function UrlImport({
       <Button
         variant="ghost"
         size="sm"
-        disabled={busy || !draft.trim()}
+        unavailable={busy || !draft.trim()}
         aria-label={`Load ${label}`}
+        aria-busy={busy}
         onClick={() => {
           void load();
         }}

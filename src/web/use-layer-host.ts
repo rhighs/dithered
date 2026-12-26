@@ -8,6 +8,8 @@ function subscribe(onChange: () => void): () => void {
 export function useLayerHost(): Element | null {
   return useSyncExternalStore(
     subscribe,
-    () => document.querySelector("dialog:modal") ?? document.querySelector("aside:popover-open"),
+    () =>
+      document.querySelector("dialog:modal") ??
+      document.querySelector(":is(nav, aside):popover-open"),
   );
 }

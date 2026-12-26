@@ -43,6 +43,8 @@ const NAMED_KEYS: Readonly<Record<string, { code: string; keyCode: number; text?
   Escape: { code: "Escape", keyCode: 27 },
   Tab: { code: "Tab", keyCode: 9 },
   " ": { code: "Space", keyCode: 32, text: " " },
+  End: { code: "End", keyCode: 35 },
+  Home: { code: "Home", keyCode: 36 },
   ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
   ArrowUp: { code: "ArrowUp", keyCode: 38 },
   ArrowRight: { code: "ArrowRight", keyCode: 39 },

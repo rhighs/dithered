@@ -103,7 +103,9 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     browser.evaluate<void>(`work(${id}, ${JSON.stringify(note)})`);
 
   const drawers = (): Promise<string[]> =>
-    browser.evaluate(`Array.from(document.querySelectorAll("aside:popover-open"), ({ id }) => id)`);
+    browser.evaluate(
+      `Array.from(document.querySelectorAll(":is(nav, aside):popover-open"), ({ id }) => id)`,
+    );
 
   const focused = (): Promise<string | null> =>
     browser.evaluate(`document.activeElement.getAttribute("popovertarget")`);
@@ -122,8 +124,8 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     browser.evaluate(`motion.entrance(${JSON.stringify(selector)})`);
 
   test.each([
-    { id: "controls", width: 375, height: 812, over: ["main button", "Randomize"] },
-    { id: "controls", width: 899, height: 900, over: ["main button", "Randomize"] },
+    { id: "controls", width: 375, height: 812, over: ["header button", "Randomize"] },
+    { id: "controls", width: 899, height: 900, over: ["header button", "Randomize"] },
     { id: "patterns", width: 375, height: 812, over: ["[aria-label=Mode] button", "Background"] },
     { id: "patterns", width: 1100, height: 800, over: ["#controls header button", "Reset"] },
   ] as const)(
@@ -227,7 +229,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
   test("Focus gives the stage the full width at once and slides out inert panes", async () => {
     await open(1440, 900, "no-preference");
     const panes = (): Promise<{ inert: boolean; hidden: boolean }[]> =>
-      browser.evaluate(`Array.from(document.querySelectorAll("aside"), (el) => ({
+      browser.evaluate(`Array.from(document.querySelectorAll("#patterns, #controls"), (el) => ({
         inert: el.inert, hidden: getComputedStyle(el).visibility === "hidden",
       }))`);
     const settled = (): Promise<void> =>
@@ -258,7 +260,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     await open(1440, 900);
     const toast = '[role="status"]';
     await studio.slide("Scale", 3);
-    await studio.click("aside header button", "Reset");
+    await studio.click("#controls header button", "Reset");
     expect(await layers("meet", toast, '[data-region="export"]')).toBe(false);
     expect(await layers("meet", toast, '[data-region="toolbar"]')).toBe(false);
     expect(await layers("covers", `${toast} > span`)).toBe(false);
@@ -302,7 +304,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     });
     await waitFor(async () => (await scrolled()) > 0);
 
-    const randomize = 'main [data-tip^="Randomize"]';
+    const randomize = 'header [data-tip^="Randomize"]';
     await browser.hoverAt(randomize);
     await waitFor(() =>
       browser.evaluate<boolean>(`Boolean(document.querySelector("[role=tooltip]:popover-open"))`),
@@ -333,7 +335,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     expect((await entrance('[aria-label="Agent activity"]')).sort()).toEqual(rise);
 
     await studio.slide("Scale", 3);
-    await studio.click("aside header button", "Reset");
+    await studio.click("#controls header button", "Reset");
     expect((await entrance('[role="status"]')).sort()).toEqual(rise);
 
     await studio.click("[data-agent]");
