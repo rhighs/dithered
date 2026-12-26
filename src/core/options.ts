@@ -1,20 +1,5 @@
 import { PLACEMENTS } from "./embed.ts";
 import {
-  ACCENTS,
-  BUTTON_STYLES,
-  FONTS,
-  type FontPairing,
-  LANDING_PRESETS,
-  LAYOUTS,
-  type LandingPreset,
-  PAIRINGS,
-  REGION_IDS,
-  SECTION_LAYOUTS,
-  SHADES,
-  SOCIALS,
-  WORDMARKS,
-} from "./landing/index.ts";
-import {
   CELL_STYLES,
   COLOR_MAPS,
   DITHER_MOTIONS,
@@ -113,34 +98,6 @@ export type StudioOptions = {
     assets: string;
     examples: readonly { tool: string; arguments: Record<string, unknown> }[];
   };
-  landing: {
-    layouts: typeof LAYOUTS;
-    sectionLayouts: typeof SECTION_LAYOUTS;
-    editableRoots: readonly string[];
-    authoring: {
-      operations: readonly string[];
-      elementChanges: readonly string[];
-      discovery: string;
-      styling: string;
-      variants: string;
-      assets: string;
-    };
-    buttonStyles: typeof BUTTON_STYLES;
-    shades: typeof SHADES;
-    accents: typeof ACCENTS;
-    wordmarks: typeof WORDMARKS;
-    presets: {
-      id: string;
-      name: string;
-      background: string;
-      layout: LandingPreset["style"]["layout"];
-      fonts: LandingPreset["style"]["fonts"];
-    }[];
-    socials: { id: (typeof SOCIALS)[number]["id"]; label: string }[];
-    fonts: string[];
-    fontPairings: FontPairing[];
-    note: string;
-  };
   colorMaps: typeof COLOR_MAPS;
   palettes: PalettePreset[];
   formats: typeof FORMATS;
@@ -222,48 +179,6 @@ export function describeOptions(context: DescribeOptionsContext = {}): StudioOpt
     cellStyles: CELL_STYLES,
     placements: PLACEMENTS,
     componentWorkflow: COMPONENT_WORKFLOW,
-    landing: {
-      layouts: LAYOUTS,
-      sectionLayouts: SECTION_LAYOUTS,
-      editableRoots: REGION_IDS.map((region) => `page:${region}`),
-      authoring: {
-        operations: [
-          "add",
-          "edit",
-          "duplicate",
-          "remove",
-          "move",
-          "compose",
-          "element",
-          "apply-variant",
-          "insert-variant",
-        ],
-        elementChanges: ["text", "html", "attributes", "style", "remove", "insert"],
-        discovery:
-          "get_landing section:<ordinary section ID or virtual root ID> returns canonical html/css/revision with data-node-id on every element; node:'root' targets wrapper children.",
-        styling:
-          "Custom HTML is inert; CSS is local to one root, supports :scope/media/grid/flex, and inherits shared typography/tokens. Global rules and selectors escaping a root are rejected.",
-        variants:
-          "Save named reusable CSS-only layouts or HTML/CSS component templates via variants operations. Library updates do not rewrite existing instances. Full layout application preserves data-content-key content/media slots or fails rather than discarding copy; insertion adds a new component.",
-        assets:
-          "Composition/variant HTML and CSS, inserted HTML, image src attributes and local style url() values can reference local image files; MCP embeds them before the atomic page update.",
-      },
-      buttonStyles: BUTTON_STYLES,
-      shades: SHADES,
-      accents: ACCENTS,
-      wordmarks: WORDMARKS,
-      presets: LANDING_PRESETS.map((preset) => ({
-        id: preset.id,
-        name: preset.name,
-        background: preset.background,
-        layout: preset.style.layout,
-        fonts: preset.style.fonts,
-      })),
-      socials: SOCIALS.map((social) => ({ id: social.id, label: social.label })),
-      fonts: Object.keys(FONTS),
-      fontPairings: PAIRINGS,
-      note: "Listed Google Fonts families use their supported axes/weights; arbitrary family names load regular weight. 'system' uses the platform font. Ambient geometric marks are opt-in (tokens.ambient). All modes use the art recipe's Params.interact as the single pointer control; 'none' disables it.",
-    },
     colorMaps: COLOR_MAPS,
     palettes: PALETTES,
     formats: FORMATS,

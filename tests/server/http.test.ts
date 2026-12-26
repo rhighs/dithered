@@ -121,11 +121,8 @@ describe("unified HTTP server and WebSocket hub", () => {
     const randomizedAgain = await client.randomize({ mode: "background", seed: 42 });
     expect(randomizedAgain.design.background).toEqual(randomized.design.background);
 
-    const undone = await client.undo({ target: "design", steps: 2 });
-    expect("design" in undone).toBe(true);
-    if ("design" in undone) {
-      expect(undone.design.background.cells).toBe(16);
-    }
+    const undone = await client.undo({ steps: 2 });
+    expect(undone.design.background.cells).toBe(16);
 
     const loadedImage = await client.loadImage({
       path: imagePath,

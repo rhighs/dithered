@@ -99,6 +99,8 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
       const listed = await client.listTools();
       const names = listed.tools.map((tool) => tool.name).sort();
       expect(names).toEqual([...MCP_TOOL_NAMES].sort());
+      const undoTool = listed.tools.find((tool) => tool.name === "undo");
+      expect(Object.keys(undoTool?.inputSchema.properties ?? {}).sort()).toEqual(["note", "steps"]);
 
       const optionsResult = await client.callTool({ name: "describe_options", arguments: {} });
       expect(optionsResult.isError).not.toBe(true);
@@ -130,7 +132,7 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
         await client.callTool({ name: "randomize", arguments: { mode: "background", seed: 7 } });
         await tab.nextMessage();
 
-        await client.callTool({ name: "undo", arguments: { target: "design" } });
+        await client.callTool({ name: "undo", arguments: {} });
         await tab.nextMessage();
         expect(server.engine.getDesign().design.background.cells).toBe(16);
 

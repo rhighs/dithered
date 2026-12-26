@@ -11,7 +11,6 @@ import {
   formatInputSchema,
   ids,
   jsonToolResult,
-  landingSummary,
   modeSchema,
   noteSchema,
   omitUndefined,
@@ -359,24 +358,15 @@ export function registerDesignTools(
     "undo",
     {
       title: "Undo",
-      description:
-        "Step back through shared studio history for design (avatar/background recipes) or landing page.",
+      description: "Step back through shared studio history for the avatar and background recipes.",
       inputSchema: {
-        target: z.enum(["design", "landing"]),
         steps: z.number().int().min(1).max(50).optional(),
         note: noteSchema,
       },
     },
-    async ({ target, steps, note }) => {
-      const result = await backend.undo(omitUndefined({ target, steps, note }));
-      return {
-        content: [
-          {
-            type: "text",
-            text: "landing" in result ? landingSummary(result) : designSummary(result),
-          },
-        ],
-      };
+    async (args) => {
+      const result = await backend.undo(omitUndefined(args));
+      return { content: [{ type: "text", text: designSummary(result) }] };
     },
   );
 }

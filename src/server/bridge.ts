@@ -36,7 +36,6 @@ function stateSyncPayload(state: StudioState, note?: string): StateSyncMessage {
     type: "state_sync",
     revision: state.revision,
     design: state.design,
-    landing: state.landing,
     media: state.media,
     ...(note !== undefined ? { note } : {}),
   };

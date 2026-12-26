@@ -1,10 +1,4 @@
-import type {
-  DesignResult,
-  FileResult,
-  HtmlResult,
-  LandingResult,
-  MediaKind,
-} from "../core/protocol.ts";
+import type { DesignResult, FileResult, HtmlResult, MediaKind } from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
   RandomizeDesignInput,
@@ -188,8 +182,8 @@ export class HttpBackend implements DitheredBackend {
     return await this.request<DesignResult>("DELETE", `/api/v1/media/${what}${query}`);
   }
 
-  async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
-    return await this.request<DesignResult | LandingResult>("POST", "/api/v1/undo", input);
+  async undo(input: UndoInput & { note?: string } = {}): Promise<DesignResult> {
+    return await this.request<DesignResult>("POST", "/api/v1/undo", input);
   }
 
   async exportHtml(input: ExportHtmlInput = {}): Promise<HtmlResult> {

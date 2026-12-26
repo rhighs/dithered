@@ -5,11 +5,10 @@ import type {
   ExportHtmlInput,
   RandomizeDesignInput,
   SetDesignInput,
-  SetLandingInput,
   UndoInput,
 } from "./studio-model.ts";
 
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -134,52 +133,9 @@ export function validateExportHtmlInput(input: unknown): asserts input is Export
   }
 }
 
-export function validateSetLandingInput(input: unknown): asserts input is SetLandingInput {
-  if (!isPlainRecord(input)) {
-    throw new ValidationError("Landing update input must be an object.");
-  }
-
-  if (input["patch"] !== undefined && !isPlainRecord(input["patch"])) {
-    throw new ValidationError("patch must be an object.");
-  }
-
-  if (
-    input["sections"] !== undefined &&
-    (!Array.isArray(input["sections"]) || !input["sections"].every((entry) => isPlainRecord(entry)))
-  ) {
-    throw new ValidationError("sections must be an array of section operations.");
-  }
-
-  if (
-    input["variants"] !== undefined &&
-    (!Array.isArray(input["variants"]) || !input["variants"].every((entry) => isPlainRecord(entry)))
-  ) {
-    throw new ValidationError("variants must be an array of variant operations.");
-  }
-
-  if (input["reset"] !== undefined && typeof input["reset"] !== "boolean") {
-    throw new ValidationError("reset must be a boolean.");
-  }
-
-  if (input["preset"] !== undefined && typeof input["preset"] !== "string") {
-    throw new ValidationError("preset must be a string.");
-  }
-
-  if (
-    input["randomize"] !== undefined &&
-    (typeof input["randomize"] !== "number" || !Number.isFinite(input["randomize"]))
-  ) {
-    throw new ValidationError("randomize must be a finite number.");
-  }
-
-  if (input["tokensFromPalette"] !== undefined && typeof input["tokensFromPalette"] !== "boolean") {
-    throw new ValidationError("tokensFromPalette must be a boolean.");
-  }
-}
-
 export function validateUndoInput(input: unknown): asserts input is UndoInput {
-  if (!isPlainRecord(input) || (input["target"] !== "design" && input["target"] !== "landing")) {
-    throw new ValidationError('target must be "design" or "landing".');
+  if (!isPlainRecord(input)) {
+    throw new ValidationError("Undo input must be an object.");
   }
 
   if (

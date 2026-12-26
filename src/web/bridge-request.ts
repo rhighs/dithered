@@ -132,7 +132,6 @@ export async function handleBridgeRequest(
       const output = undoStudioState(
         state,
         {
-          target: "design",
           ...(req.steps !== undefined ? { steps: req.steps } : {}),
         },
         { baseUrl },

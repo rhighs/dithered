@@ -1,12 +1,10 @@
 import type { WebSocket } from "ws";
-import { LANDING_DEFAULTS, patchLanding } from "../core/landing/index.ts";
 import type { FetchImageOptions } from "../core/media.ts";
 import { extractPalette, type Params } from "../core/params.ts";
 import type {
   DesignResult,
   FileResult,
   HtmlResult,
-  LandingResult,
   MediaKind,
   StatePushMessage,
 } from "../core/protocol.ts";
@@ -127,7 +125,6 @@ export class DitheredEngine {
 
     return {
       design: state.design,
-      landing: state.landing,
       media: state.media,
       revision: state.revision,
     };
@@ -260,7 +257,7 @@ export class DitheredEngine {
     );
   }
 
-  async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
+  async undo(input: UndoInput & { note?: string } = {}): Promise<DesignResult> {
     const { note, ...undoInput } = input;
     return await this.store.mutate(
       (state) => applyUndo(state, undoInput, { baseUrl: this.baseUrl }),
@@ -287,10 +284,6 @@ export class DitheredEngine {
           message.design !== undefined
             ? sanitizePushedDesign(current.design, message.design)
             : current.design;
-        const nextLanding =
-          message.landing !== undefined
-            ? patchLanding(LANDING_DEFAULTS, message.landing)
-            : current.landing;
         const nextMedia = {
           image:
             message.media?.image !== undefined
@@ -314,17 +307,12 @@ export class DitheredEngine {
 
         const nextState: StudioState = {
           design: nextDesign,
-          landing: nextLanding,
           media: nextMedia,
           history: {
             design:
               message.design !== undefined
                 ? pushHistory(current.history.design, current.design)
                 : current.history.design,
-            landing:
-              message.landing !== undefined
-                ? pushHistory(current.history.landing, current.landing)
-                : current.history.landing,
           },
           revision: current.revision + 1,
         };

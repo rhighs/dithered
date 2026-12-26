@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
-import { LANDING_DEFAULTS, type Landing, patchLanding } from "../core/landing/index.ts";
 import {
   BACKGROUND_DEFAULTS,
   DEFAULT_DESIGN,
@@ -35,14 +34,12 @@ export type StateListener = (event: StateChangeEvent) => void;
 type PersistedStateV1 = {
   readonly version: 1;
   readonly design: Design;
-  readonly landing: Landing;
   readonly media: {
     readonly image: MediaAsset | null;
     readonly logo: MediaAsset | null;
   };
   readonly history?: {
     readonly design?: readonly Design[];
-    readonly landing?: readonly Landing[];
   };
   readonly revision: number;
 };
@@ -124,9 +121,6 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
   }
 
   const design = hydrateDesign(raw["design"]);
-  const landing = isObject(raw["landing"])
-    ? patchLanding(LANDING_DEFAULTS, raw["landing"] as Partial<Landing>)
-    : LANDING_DEFAULTS;
   const rawMedia = isObject(raw["media"]) ? raw["media"] : {};
   const media = {
     image: hydrateMediaAsset(rawMedia["image"]),
@@ -137,12 +131,6 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
   const designHistory = Array.isArray(rawHistory["design"])
     ? rawHistory["design"].slice(-MAX_HISTORY).map(hydrateDesign)
     : [];
-  const landingHistory = Array.isArray(rawHistory["landing"])
-    ? rawHistory["landing"]
-        .slice(-MAX_HISTORY)
-        .filter(isObject)
-        .map((entry) => patchLanding(LANDING_DEFAULTS, entry as Partial<Landing>))
-    : [];
 
   const revision =
     typeof raw["revision"] === "number" && Number.isInteger(raw["revision"]) && raw["revision"] >= 0
@@ -151,12 +139,8 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
 
   return {
     design,
-    landing,
     media,
-    history: {
-      design: designHistory,
-      landing: landingHistory,
-    },
+    history: { design: designHistory },
     revision,
   };
 }
@@ -165,12 +149,8 @@ function serializeState(state: StudioState): PersistedStateV1 {
   return {
     version: 1,
     design: state.design,
-    landing: state.landing,
     media: state.media,
-    history: {
-      design: state.history.design.slice(-MAX_HISTORY),
-      landing: state.history.landing.slice(-MAX_HISTORY),
-    },
+    history: { design: state.history.design.slice(-MAX_HISTORY) },
     revision: state.revision,
   };
 }

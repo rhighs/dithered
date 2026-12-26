@@ -2,8 +2,11 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
-import { setDesign, setLanding, undo } from "../../src/core/studio-state.ts";
+import { setDesign, setMedia, undo } from "../../src/core/studio-state.ts";
 import { resolveStateFilePath, StudioStateStore } from "../../src/server/state-store.ts";
+
+const PNG_1X1_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 const tempDirs: string[] = [];
 
@@ -43,9 +46,7 @@ describe("StudioStateStore", () => {
       (state) => setDesign(state, { mode: "background", preset: "synth-sunset" }),
       { note: "switch to synth sunset" },
     );
-    await store.mutate((state) =>
-      setLanding(state, { patch: { headline: "Saved landing headline" } }),
-    );
+    await store.mutate((state) => setDesign(state, { params: { seed: 412 } }));
     unsubscribe();
 
     expect(events).toHaveLength(2);
@@ -62,10 +63,11 @@ describe("StudioStateStore", () => {
     expect(reopened.getState().revision).toBe(2);
     expect(reopened.getState().design.mode).toBe("background");
     expect(reopened.getState().design.background.pattern).toBe("linear");
-    expect(reopened.getState().landing.headline).toBe("Saved landing headline");
+    expect(reopened.getState().design.background.seed).toBe(412);
 
-    await reopened.mutate((state) => undo(state, { target: "landing" }));
-    expect(reopened.getState().landing.headline).not.toBe("Saved landing headline");
+    await reopened.mutate((state) => undo(state));
+    expect(reopened.getState().design.background.pattern).toBe("linear");
+    expect(reopened.getState().design.background.seed).not.toBe(412);
   });
 
   test("serializes concurrent mutations without dropping updates", async () => {
@@ -83,6 +85,63 @@ describe("StudioStateStore", () => {
     expect(store.getState().design.avatar.seed).toBe(30);
     expect(store.getState().history.design).toHaveLength(3);
   });
+
+  test.each([
+    {
+      shape: "valid",
+      landing: { headline: "Old page", layout: "center", sections: [], sectionVariants: [] },
+      landingHistory: [{ headline: "Older page", sections: [] }],
+    },
+    {
+      shape: "malformed",
+      landing: [{ sections: "broken" }, null],
+      landingHistory: { 0: "broken" },
+    },
+  ])(
+    "ignores $shape Landing data in version 1 files and drops it on the next write",
+    async ({ landing, landingHistory }) => {
+      const dir = await makeTempDir();
+      const stateFile = join(dir, "state.json");
+      const seeded = await StudioStateStore.open(stateFile);
+      await seeded.mutate((state) =>
+        setMedia(state, {
+          kind: "logo",
+          mode: "background",
+          data: PNG_1X1_BASE64,
+          mime: "image/png",
+          name: "mark.png",
+        }),
+      );
+      await seeded.mutate((state) => setDesign(state, { params: { seed: 512 } }));
+
+      const current = JSON.parse(await readFile(stateFile, "utf8")) as { history: object };
+      await writeFile(
+        stateFile,
+        JSON.stringify({
+          ...current,
+          landing,
+          history: { ...current.history, landing: landingHistory },
+        }),
+      );
+
+      const store = await StudioStateStore.open(stateFile);
+      expect(store.getState()).toEqual(seeded.getState());
+
+      await store.mutate((state) => setDesign(state, { params: { seed: 513 } }));
+      const rewritten = await readFile(stateFile, "utf8");
+      expect(rewritten).not.toContain("landing");
+      const persisted = JSON.parse(rewritten) as {
+        version: number;
+        revision: number;
+        design: { background: { seed: number } };
+        media: { logo: { name: string } };
+      };
+      expect(persisted.version).toBe(1);
+      expect(persisted.revision).toBe(3);
+      expect(persisted.design.background.seed).toBe(513);
+      expect(persisted.media.logo.name).toBe("mark.png");
+    },
+  );
 
   test("throws a clear error on corrupt JSON state files", async () => {
     const dir = await makeTempDir();

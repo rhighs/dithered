@@ -1,10 +1,4 @@
-import type {
-  DesignResult,
-  FileResult,
-  HtmlResult,
-  LandingResult,
-  MediaKind,
-} from "../core/protocol.ts";
+import type { DesignResult, FileResult, HtmlResult, MediaKind } from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
   RandomizeDesignInput,
@@ -49,7 +43,7 @@ export interface DitheredBackend {
   loadImage(input: LoadImageInput): Promise<MediaDesignResult>;
   loadLogo(input: LoadLogoInput): Promise<MediaDesignResult>;
   clearMedia(what: MediaKind, note?: string): Promise<DesignResult>;
-  undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult>;
+  undo(input?: UndoInput & { note?: string }): Promise<DesignResult>;
   exportHtml(input?: ExportHtmlInput): Promise<HtmlResult>;
   renderImage(input?: RenderImageInput): Promise<FileResult>;
   renderVideo(input?: RenderVideoInput): Promise<FileResult>;
@@ -116,7 +110,7 @@ export class EngineBackend implements DitheredBackend {
     return await this.engine.clearMedia(what, note);
   }
 
-  async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
+  async undo(input?: UndoInput & { note?: string }): Promise<DesignResult> {
     await this.syncIfNeeded();
     return await this.engine.undo(input);
   }
@@ -218,7 +212,7 @@ export class AutoBackend implements DitheredBackend {
     return await (await this.target()).clearMedia(what, note);
   }
 
-  async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
+  async undo(input?: UndoInput & { note?: string }): Promise<DesignResult> {
     return await (await this.target()).undo(input);
   }
 

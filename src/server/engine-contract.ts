@@ -1,4 +1,3 @@
-import type { Landing } from "../core/landing/index.ts";
 import type { FetchImageOptions } from "../core/media.ts";
 import {
   BACKGROUND_DEFAULTS,
@@ -31,7 +30,6 @@ export type StatusResult = {
 
 export type StateResult = {
   readonly design: Design;
-  readonly landing: Landing;
   readonly media: StudioState["media"];
   readonly revision: number;
 };

@@ -126,7 +126,7 @@ async function exerciseMcpSurface(
 
   const undoRes = await client.callTool({
     name: "undo",
-    arguments: { target: "design", note: `${transportLabel} undo` },
+    arguments: { note: `${transportLabel} undo` },
   });
   expect(undoRes.isError).not.toBe(true);
 

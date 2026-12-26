@@ -197,7 +197,7 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
     const badUndo = await fetch(`${server.url}/api/v1/undo`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ target: "design", steps: 0 }),
+      body: JSON.stringify({ steps: 0 }),
     });
     expect(badUndo.status).toBe(400);
     expect(await badUndo.text()).toContain("steps");
@@ -275,21 +275,23 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
       mode: "background" as const,
       background: { ...current.design.background, seed: 777 },
     };
-    const nextLanding = {
-      ...current.landing,
-      headline: "Concurrent Landing Update",
+    const nextLogo = {
+      data: PNG_1X1_BASE64,
+      mime: "image/png",
+      name: "concurrent.png",
+      dataUrl: `data:image/png;base64,${PNG_1X1_BASE64}`,
     };
 
     const [first, second] = await Promise.all([
       server.engine.applyUiStatePush({ type: "state_push", design: nextDesign }),
-      server.engine.applyUiStatePush({ type: "state_push", landing: nextLanding }),
+      server.engine.applyUiStatePush({ type: "state_push", media: { logo: nextLogo } }),
     ]);
 
     expect(second.revision).toBe(first.revision + 1);
     const finalState = server.engine.getState();
     expect(finalState.design.mode).toBe("background");
     expect(finalState.design.background.seed).toBe(777);
-    expect(finalState.landing.headline).toBe("Concurrent Landing Update");
+    expect(finalState.media.logo).toEqual(nextLogo);
 
     const handshakeNonce = Buffer.from("0123456789abcdef").toString("base64");
 

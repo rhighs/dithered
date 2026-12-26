@@ -1,5 +1,4 @@
 import { buildEmbed, buildPage } from "./embed.ts";
-import { applyLandingUpdate, buildLanding, getEditableRoot } from "./landing/index.ts";
 import { type DescribeOptionsContext, describeOptions, type StudioOptions } from "./options.ts";
 import {
   BACKGROUND_DEFAULTS,
@@ -12,13 +11,7 @@ import {
   sanitize,
 } from "./params.ts";
 import { applyPreset, PRESETS } from "./presets.ts";
-import type {
-  DesignResult,
-  HtmlResult,
-  LandingResult,
-  LandingRootResult,
-  MediaKind,
-} from "./protocol.ts";
+import type { DesignResult, HtmlResult, MediaKind } from "./protocol.ts";
 import { defined, ValidationError } from "./safety.ts";
 import {
   type CreateStudioStateInput,
@@ -26,7 +19,6 @@ import {
   DEFAULT_AVATAR_EXPORT_SIZE,
   designShareUrl,
   type ExportHtmlInput,
-  type GetLandingInput,
   MAX_HISTORY,
   type MediaAsset,
   normalizeMediaAsset,
@@ -35,7 +27,6 @@ import {
   pushHistory,
   type RandomizeDesignInput,
   type SetDesignInput,
-  type SetLandingInput,
   type SetMediaInput,
   type StudioHistory,
   type StudioMedia,
@@ -47,7 +38,6 @@ import {
   validateExportHtmlInput,
   validateRandomizeDesignInput,
   validateSetDesignInput,
-  validateSetLandingInput,
   validateUndoInput,
 } from "./studio-validation.ts";
 
@@ -58,14 +48,12 @@ export {
   type DescribeOptionsContext,
   describeOptions,
   type ExportHtmlInput,
-  type GetLandingInput,
   MAX_HISTORY,
   type MediaAsset,
   type OperationContext,
   type OperationOutput,
   type RandomizeDesignInput,
   type SetDesignInput,
-  type SetLandingInput,
   type SetMediaInput,
   type StudioHistory,
   type StudioMedia,
@@ -74,10 +62,7 @@ export {
   type UndoInput,
 };
 
-export function getDesign(
-  state: StudioState,
-  context: Pick<OperationContext, "baseUrl"> = {},
-): DesignResult {
+export function getDesign(state: StudioState, context: OperationContext = {}): DesignResult {
   return {
     design: state.design,
     url: designShareUrl(state.design, context.baseUrl),
@@ -87,7 +72,7 @@ export function getDesign(
 export function setDesign(
   state: StudioState,
   input: SetDesignInput,
-  context: Pick<OperationContext, "baseUrl"> = {},
+  context: OperationContext = {},
 ): OperationOutput<DesignResult> {
   validateSetDesignInput(input);
 
@@ -138,7 +123,7 @@ export function setDesign(
 export function randomizeDesign(
   state: StudioState,
   input: RandomizeDesignInput = {},
-  context: Pick<OperationContext, "baseUrl"> = {},
+  context: OperationContext = {},
 ): OperationOutput<DesignResult> {
   validateRandomizeDesignInput(input);
 
@@ -177,7 +162,7 @@ export function randomizeDesign(
 export function setMedia(
   state: StudioState,
   input: SetMediaInput,
-  context: Pick<OperationContext, "baseUrl"> = {},
+  context: OperationContext = {},
 ): OperationOutput<DesignResult> {
   if (input.mode !== undefined) {
     assertMode(input.mode);
@@ -224,7 +209,7 @@ export function setMedia(
 export function clearMedia(
   state: StudioState,
   what: MediaKind,
-  context: Pick<OperationContext, "baseUrl"> = {},
+  context: OperationContext = {},
 ): OperationOutput<DesignResult> {
   const nextState: StudioState = {
     ...state,
@@ -268,106 +253,14 @@ export function exportHtml(state: StudioState, input: ExportHtmlInput = {}): Htm
   };
 }
 
-export function exportLanding(
-  state: StudioState,
-  context: Pick<OperationContext, "editor"> = {},
-): LandingResult {
-  const background = state.design.background;
-  const embed = buildEmbed(background, {
-    placement: "page",
-    width: state.design.format.width,
-    height: state.design.format.height,
-    image: background.pattern === "image" ? (state.media.image?.dataUrl ?? null) : null,
-    logo: background.logo ? (state.media.logo?.dataUrl ?? null) : null,
-  });
-  const html = buildLanding(
-    state.landing,
-    embed,
-    background.palette,
-    context.editor ? { editor: true } : {},
-  );
-
-  return {
-    landing: state.landing,
-    html,
-    background: {
-      pattern: background.pattern,
-      width: state.design.format.width,
-      height: state.design.format.height,
-    },
-  };
-}
-
-export function getLanding(
-  state: StudioState,
-  input: GetLandingInput = {},
-): LandingResult | LandingRootResult {
-  if (input.section !== undefined) {
-    return { section: getEditableRoot(state.landing, input.section) };
-  }
-
-  return exportLanding(state, input.editor ? { editor: true } : {});
-}
-
-export function setLanding(
-  state: StudioState,
-  input: SetLandingInput,
-  context: Pick<OperationContext, "editor"> = {},
-): OperationOutput<LandingResult> {
-  validateSetLandingInput(input);
-
-  const updated = applyLandingUpdate(state.landing, state.design.background, input);
-  const designChanged =
-    updated.background !== state.design.background || state.design.mode !== "background";
-  const nextDesign: Design = designChanged
-    ? { ...state.design, mode: "background", background: updated.background }
-    : state.design;
-
-  const nextState: StudioState = {
-    ...state,
-    design: nextDesign,
-    landing: updated.landing,
-    history: {
-      design: designChanged
-        ? pushHistory(state.history.design, state.design)
-        : state.history.design,
-      landing: pushHistory(state.history.landing, state.landing),
-    },
-    revision: state.revision + 1,
-  };
-
-  return { state: nextState, result: exportLanding(nextState, context) };
-}
-
 export function undo(
   state: StudioState,
-  input: UndoInput,
+  input: UndoInput = {},
   context: OperationContext = {},
-): OperationOutput<DesignResult | LandingResult> {
+): OperationOutput<DesignResult> {
   validateUndoInput(input);
 
   const steps = Math.max(1, Math.min(MAX_HISTORY, Math.round(input.steps ?? 1)));
-
-  if (input.target === "landing") {
-    const past = state.history.landing;
-    if (past.length === 0) {
-      throw new ValidationError("Nothing to undo in the landing page.");
-    }
-
-    const targetIndex = Math.max(0, past.length - steps);
-    const restored = defined(past[targetIndex], "landing undo snapshot");
-    const nextState: StudioState = {
-      ...state,
-      landing: restored,
-      history: {
-        ...state.history,
-        landing: past.slice(0, targetIndex),
-      },
-      revision: state.revision + 1,
-    };
-
-    return { state: nextState, result: exportLanding(nextState, context) };
-  }
 
   const past = state.history.design;
   if (past.length === 0) {

@@ -73,7 +73,7 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
     expect(decode("not-valid-base64!!!")).toBeNull();
   });
 
-  test("randomize is deterministic per seed, avoids landing on image, and preserves kept keys", () => {
+  test("randomize is deterministic per seed, avoids the image pattern, and preserves kept keys", () => {
     const first = randomize(12345, { palette: ["#111111", "#eeeeee"] }, "background");
     const second = randomize(12345, { palette: ["#111111", "#eeeeee"] }, "background");
 
