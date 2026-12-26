@@ -1,6 +1,7 @@
 import { useCallback } from "react";
+import type { LoadedImageSettings } from "../core/image-blend.ts";
 import { fetchImageSource } from "../core/media.ts";
-import { type Design, IMAGE_NEUTRAL, type Mode, type Params, sanitize } from "../core/params.ts";
+import type { Design, Mode, Params } from "../core/params.ts";
 import type { StatePushMessage } from "../core/protocol.ts";
 import { clearMedia, type StudioState, setMedia } from "../core/studio-state.ts";
 import { paletteFromImage } from "./image.ts";
@@ -31,7 +32,7 @@ export function useMediaActions(options: {
       opts: {
         mode?: Mode;
         extract?: number;
-        patch?: Partial<Params>;
+        settings?: LoadedImageSettings;
         request?: number;
         isCurrent?: () => boolean;
       } = {},
@@ -61,24 +62,13 @@ export function useMediaActions(options: {
         mime: decoded.asset.mime,
         name: decoded.asset.name,
         ...(decoded.palette.length >= 2 ? { palette: decoded.palette } : {}),
-        ...(opts.patch?.fit !== undefined ? { fit: opts.patch.fit } : {}),
-        ...(opts.patch?.colorMap !== undefined ? { colorMap: opts.patch.colorMap } : {}),
+        ...opts.settings,
       });
 
-      const mergedDesign: Design = opts.patch
-        ? {
-            ...output.state.design,
-            [targetMode]: sanitize(
-              { ...IMAGE_NEUTRAL, ...opts.patch },
-              output.state.design[targetMode],
-            ),
-          }
-        : output.state.design;
-
       clearDesignRedo();
-      updateState({ ...output.state, design: mergedDesign });
-      queueServerPush({ design: mergedDesign, media: { image: decoded.asset } }, true);
-      return mergedDesign;
+      updateState(output.state);
+      queueServerPush({ design: output.state.design, media: { image: decoded.asset } }, true);
+      return output.state.design;
     },
     [media, getState, updateState, clearDesignRedo, queueServerPush],
   );
@@ -186,13 +176,13 @@ export function useMediaActions(options: {
   );
 
   const onImageFile = useCallback(
-    (file: File | null) => {
+    (file: File | null, settings: LoadedImageSettings = {}) => {
       if (!file) {
         notify(NOT_AN_IMAGE);
         return;
       }
 
-      acceptImageBlob(file, file.name).then(
+      acceptImageBlob(file, file.name, { settings }).then(
         () => notify(`Dithering ${file.name}`),
         (error: unknown) =>
           notify(error instanceof Error ? error.message : "That image could not be read"),
