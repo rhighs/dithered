@@ -63,7 +63,8 @@ export const PARAM_DESCRIPTIONS: Readonly<Record<keyof Params, string>> = {
   steps: "Hold frames: 0 smooth, 6–16 gives a choppy sprite feel",
   logo: "Show the logo loaded with load_logo, dithered into the pattern",
   logoSize: "Logo's longer side as a share of the frame's short side",
-  logoTone: "Where the logo lands on the palette ramp: 0 darkest, 1 lightest",
+  logoTone:
+    "Where the logo lands on the palette ramp: 0 darkest, 1 lightest. With logoColors it scales the logo's own shading from half to full",
   logoMix: "How solid the logo is; below 1 the pattern dithers through it",
   logoHalo: "A ring of the opposite tone around the logo, for legibility",
   logoColors: "Keep the logo's own light and dark instead of one flat tone",

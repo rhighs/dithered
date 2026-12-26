@@ -95,11 +95,14 @@ vec3 sampleMark(vec2 p) {
   float a = markAlpha(uv, mipLevel);
   float grown = a;
   if (uMarkHalo > 0.0) {
-    float r = uMarkHalo * 0.12 * uMarkScale;
-    for (int i = 0; i < 16; i++) {
-      float t = float(i) * 0.3927;
-      vec2 d = vec2(cos(t), sin(t)) * r * (i % 2 == 0 ? 1.0 : 0.55);
-      grown = max(grown, markAlpha(uv + vec2(d.x / (2.0 * half_.x), -d.y / (2.0 * half_.y)), mipLevel));
+    float reach = uMarkHalo * 0.12 * uMarkScale;
+    float widen = max(reach * 0.35 * uCells * 0.5, 1.0);
+    float haloMip = mipLevel + log2(widen);
+    for (int i = 0; i < 24; i++) {
+      float t = float(i) * 2.39996;
+      vec2 d = vec2(cos(t), sin(t)) * reach * sqrt((float(i) + 0.5) / 24.0);
+      vec2 tap = uv + vec2(d.x / (2.0 * half_.x), -d.y / (2.0 * half_.y));
+      grown = max(grown, markAlpha(tap, haloMip) * widen);
     }
   }
   vec4 c = a > 0.0 ? textureLod(uMark, uv, mipLevel) : vec4(0.0);
@@ -264,8 +267,8 @@ void main() {
   if (uInvert == 1) rgb = 1.0 - rgb;
   if (uHasMark == 1) {
     vec3 m = sampleMark(markPoint);
-    float tone = uMarkOwn == 1 ? mix(1.0 - uMarkTone, uMarkTone, m.z) : uMarkTone;
-    rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x));
+    float tone = uMarkOwn == 1 ? m.z * mix(0.5, 1.0, uMarkTone) : uMarkTone;
+    rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x) * uMarkMix);
     rgb = mix(rgb, vec3(tone), m.x * uMarkMix);
   }
   if (uInteract == 2 && cleared > 0.0) rgb = mix(rgb, vec3(0.03), cleared);
