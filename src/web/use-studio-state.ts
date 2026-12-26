@@ -60,6 +60,7 @@ export function useStudioState() {
   const [focus, setFocus] = useState(false);
   const [watching, setWatching] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimerRef = useRef(0);
 
   const lastEditRef = useRef<{ key: string; at: number } | null>(null);
   const hasInitialHashRef = useRef(hasInitialDesignHash());
@@ -67,9 +68,12 @@ export function useStudioState() {
   const { queueServerPush, cancelPendingPush, pushDirect, bindPushFn } = useServerPush();
 
   const showToast = useCallback((next: Toast, duration: number) => {
+    window.clearTimeout(toastTimerRef.current);
     setToast(next);
-    window.setTimeout(() => setToast((current) => (current === next ? null : current)), duration);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), duration);
   }, []);
+
+  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
   const notify = useCallback(
     (message: string) => showToast({ message, undoable: false }, NOTICE_MS),
