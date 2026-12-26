@@ -59,7 +59,7 @@ export function UrlImport({
       <input
         id={id}
         type="text"
-        className="w-full min-w-0 rounded-sm border border-border bg-surface px-2 py-1.5 text-fg text-sm focus:border-accent focus:outline-hidden"
+        className="min-h-control-sm w-full min-w-0 rounded-sm border border-border bg-surface px-2 py-1.5 text-fg text-sm focus:border-accent focus:outline-hidden"
         inputMode="url"
         value={draft}
         placeholder="https://"

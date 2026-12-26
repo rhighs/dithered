@@ -156,7 +156,7 @@ describe.runIf(findChromeBinary() !== null)(
       const waitFrame = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const animateButton = document.querySelector('[role="toolbar"] button[data-tip*="Space"]');
-      const beforeAnimate = animateButton?.getAttribute("aria-pressed");
+      const beforeAnimate = animateButton.ariaLabel;
       const invertSwitch = Array.from(document.querySelectorAll('button[role="switch"]')).find(
         (el) => el.textContent?.includes("Invert"),
       );
@@ -174,7 +174,7 @@ describe.runIf(findChromeBinary() !== null)(
       const spaceEvent = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
       invertSwitch.dispatchEvent(spaceEvent);
       await waitFrame();
-      const afterAnimate = animateButton?.getAttribute("aria-pressed");
+      const afterAnimate = animateButton.ariaLabel;
 
       const avatarTab = document.querySelector('fieldset[aria-label="Mode"] button[aria-pressed="true"]');
       if (avatarTab instanceof HTMLButtonElement) {

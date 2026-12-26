@@ -12,6 +12,7 @@
     --light-border: #e4e4e7;
     --light-border-strong: #d4d4d8;
     --light-scrim: rgb(9 9 11 / 0.55);
+    --light-scrim-soft: rgb(9 9 11 / 0.18);
     --light-fg: #18181b;
     --light-fg-2: #52525b;
     --light-fg-3: #65656e;
@@ -47,6 +48,7 @@
     --dark-border: #28282d;
     --dark-border-strong: #38383f;
     --dark-scrim: rgb(0 0 0 / 0.6);
+    --dark-scrim-soft: rgb(0 0 0 / 0.35);
     --dark-fg: #ededef;
     --dark-fg-2: #b9b9c0;
     --dark-fg-3: #94949d;
@@ -71,6 +73,11 @@
     --dark-shade-sm: rgb(0 0 0 / 0.3);
     --dark-shade-md: rgb(0 0 0 / 0.45);
     --dark-shade-lg: rgb(0 0 0 / 0.6);
+
+    --safe-top: env(safe-area-inset-top, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    --safe-left: env(safe-area-inset-left, 0px);
   }
 
   :root[data-theme="light"] {
@@ -103,6 +110,7 @@
   --color-border: light-dark(var(--light-border), var(--dark-border));
   --color-border-strong: light-dark(var(--light-border-strong), var(--dark-border-strong));
   --color-scrim: light-dark(var(--light-scrim), var(--dark-scrim));
+  --color-scrim-soft: light-dark(var(--light-scrim-soft), var(--dark-scrim-soft));
   --color-fg: light-dark(var(--light-fg), var(--dark-fg));
   --color-fg-2: light-dark(var(--light-fg-2), var(--dark-fg-2));
   --color-fg-3: light-dark(var(--light-fg-3), var(--dark-fg-3));
@@ -157,35 +165,86 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  --breakpoint-md: 861px;
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 900px;
   --breakpoint-lg: 1101px;
   --width-rail: 252px;
   --width-inspector: 316px;
   --width-inspector-compact: 300px;
+  --spacing-control: 28px;
+  --spacing-control-sm: 24px;
+  --spacing-thumb: 14px;
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-snappy: linear(
+    0,
+    0.09,
+    0.264,
+    0.442,
+    0.594,
+    0.713,
+    0.801,
+    0.864,
+    0.908,
+    0.939,
+    0.96,
+    0.973,
+    0.983,
+    0.989,
+    0.993,
+    0.995,
+    1
+  );
+  --ease-spring: linear(
+    0,
+    0.083,
+    0.271,
+    0.49,
+    0.693,
+    0.856,
+    0.971,
+    1.042,
+    1.076,
+    1.083,
+    1.075,
+    1.059,
+    1.041,
+    1.024,
+    1.011,
+    1.002,
+    1
+  );
   --transition-duration-fast: 120ms;
   --transition-duration-base: 220ms;
   --default-transition-duration: var(--transition-duration-fast);
   --default-transition-timing-function: var(--ease-out);
-  --animate-rise: rise var(--transition-duration-base) var(--ease-out);
-  --animate-zoom: zoom var(--transition-duration-base) var(--ease-out);
-  --animate-zoom-fast: zoom var(--transition-duration-fast) var(--ease-out);
+  --animate-fade: fade var(--transition-duration-base) var(--ease-out);
+  --animate-fade-fast: fade var(--transition-duration-fast) var(--ease-out);
+  --animate-rise:
+    fade var(--transition-duration-base) var(--ease-out),
+    rise var(--transition-duration-base) var(--ease-spring);
+  --animate-zoom-fast:
+    fade var(--transition-duration-fast) var(--ease-out),
+    zoom var(--transition-duration-fast) var(--ease-snappy);
   --animate-pulse: pulse 900ms var(--ease-out) infinite alternate;
   --animate-pulse-fast: pulse 700ms var(--ease-out) infinite alternate;
   --animate-working: working 1200ms var(--ease-out) infinite alternate;
 
-  @keyframes rise {
+  @keyframes fade {
     from {
       opacity: 0;
-      transform: translateY(8px);
+    }
+  }
+
+  @keyframes rise {
+    from {
+      translate: 0 8px;
     }
   }
 
   @keyframes zoom {
     from {
-      opacity: 0;
-      transform: scale(0.98);
+      scale: 0.98;
     }
   }
 
@@ -203,6 +262,14 @@
 }
 
 @layer theme {
+  @media (pointer: coarse), (width <= 768px) {
+    :root {
+      --spacing-control: 40px;
+      --spacing-control-sm: 40px;
+      --spacing-thumb: 24px;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     :root {
       --transition-duration-fast: 0ms;
@@ -232,6 +299,7 @@
       --color-border: ButtonBorder;
       --color-border-strong: ButtonBorder;
       --color-scrim: Canvas;
+      --color-scrim-soft: transparent;
       --color-fg: CanvasText;
       --color-fg-2: CanvasText;
       --color-fg-3: CanvasText;

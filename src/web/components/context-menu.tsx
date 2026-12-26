@@ -51,6 +51,10 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
       return;
     }
 
+    if (el.popover) {
+      el.showPopover();
+    }
+
     const rect = el.getBoundingClientRect();
     const pad = 8;
     const nextX = x + rect.width > innerWidth - pad ? Math.max(pad, (flip ?? x) - rect.width) : x;
@@ -104,7 +108,8 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
   return (
     <div
       ref={ref}
-      className="fixed z-80 min-w-55 max-w-80 animate-zoom-fast select-none rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu forced-colors:outline"
+      popover={onBack ? undefined : "manual"}
+      className="fixed max-h-[calc(100dvh-1rem)] min-w-55 max-w-80 animate-fade-fast select-none overflow-y-auto overscroll-contain rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu motion-safe:animate-zoom-fast forced-colors:outline"
       role="menu"
       style={{ left: pos.x, top: pos.y, visibility: pos.ready ? "visible" : "hidden" }}
       onContextMenu={(event) => event.preventDefault()}
@@ -146,7 +151,7 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
             aria-disabled={item.disabled || undefined}
             aria-haspopup={item.items ? "menu" : undefined}
             aria-expanded={item.items ? open?.index === index : undefined}
-            className={`grid w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
+            className={`grid min-h-control w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
             onMouseEnter={(event) => {
               event.currentTarget.focus();
               if (item.items && !item.disabled) {

@@ -18,6 +18,7 @@ import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import ShuffleIcon from "@hugeicons/core-free-icons/ShuffleIcon";
+import SlidersHorizontalIcon from "@hugeicons/core-free-icons/SlidersHorizontalIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
 import Sun03Icon from "@hugeicons/core-free-icons/Sun03Icon";
 import Undo02Icon from "@hugeicons/core-free-icons/Undo02Icon";
@@ -59,13 +60,25 @@ const ICONS = {
   dither: GridViewIcon,
   invert: ContrastIcon,
   focus: FullScreenIcon,
+  sliders: SlidersHorizontalIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;
 
 export function Ic({ name, size = 14 }: { name: IconName; size?: number }): ReactElement {
-  return <HugeiconsIcon icon={ICONS[name]} size={size} strokeWidth={1.5} aria-hidden="true" />;
+  return (
+    <HugeiconsIcon
+      icon={ICONS[name]}
+      size={size}
+      strokeWidth={1.5}
+      className="shrink-0"
+      aria-hidden="true"
+    />
+  );
 }
+
+export const CHEVRON =
+  "after:-mt-0.75 after:mr-0.5 after:ml-1.5 after:box-content after:size-1.5 after:rotate-45 after:border-fg-4 after:border-r-[1.5px] after:border-b-[1.5px] motion-safe:after:transition-[rotate] motion-safe:after:duration-base aria-[expanded=false]:after:mt-0 aria-[expanded=false]:after:-rotate-45";
 
 export function Section({
   title,
@@ -86,7 +99,7 @@ export function Section({
       <h5>
         <button
           type="button"
-          className="flex w-full select-none items-center gap-1.75 px-3 py-2.5 text-left font-semibold text-fg-2 text-xs uppercase tracking-caps after:order-9 after:-mt-0.75 after:box-content after:mr-0.5 after:ml-1.5 after:size-1.5 after:rotate-45 after:border-fg-4 after:border-r-[1.5px] after:border-b-[1.5px] after:transition-[rotate] after:duration-base aria-[expanded=false]:after:mt-0 aria-[expanded=false]:after:-rotate-45"
+          className={`flex min-h-control w-full select-none items-center gap-1.75 px-3 py-2.5 text-left font-semibold text-fg-2 text-xs uppercase tracking-caps ${CHEVRON}`}
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
@@ -159,7 +172,7 @@ export function Segmented<T extends string>({
           <button
             key={option.value}
             type="button"
-            className="flex h-9 flex-1 select-none items-center justify-center gap-1.25 rounded-segment font-medium text-fg-3 text-sm hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised md:h-6"
+            className="flex min-h-control-sm flex-1 select-none items-center justify-center gap-1.25 whitespace-nowrap rounded-segment px-1 font-medium text-fg-3 text-sm hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
             aria-pressed={option.value === value}
             aria-label={hasVisibleText ? undefined : option.tip}
             aria-description={hasVisibleText ? option.tip : undefined}
@@ -189,11 +202,11 @@ export function Switch({
     <button
       type="button"
       role="switch"
-      className="group inline-flex min-h-6 select-none items-center gap-2 self-start text-fg-2 text-sm"
+      className="group inline-flex min-h-control-sm select-none items-center gap-2 self-start text-fg-2 text-sm"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
     >
-      <i className="relative h-3.75 w-6.5 rounded-full bg-border-strong transition-[background-color] duration-base after:absolute after:top-0.5 after:left-0.5 after:size-2.75 after:rounded-full after:bg-raised after:transition-[translate] after:duration-base group-aria-checked:bg-inverse group-aria-checked:after:translate-x-2.75 forced-colors:group-aria-checked:bg-accent" />
+      <i className="relative h-3.75 w-6.5 rounded-full bg-border-strong transition-[background-color] duration-base after:absolute after:top-0.5 after:left-0.5 after:size-2.75 after:rounded-full after:bg-raised motion-safe:after:transition-[translate] motion-safe:after:duration-base motion-safe:after:ease-spring group-aria-checked:bg-inverse group-aria-checked:after:translate-x-2.75 forced-colors:group-aria-checked:bg-accent" />
       <span>{label}</span>
     </button>
   );
@@ -238,7 +251,7 @@ export function Slider({
       <input
         id={id}
         type="range"
-        className="col-span-full h-8 w-full focus-visible:outline-hidden md:h-6"
+        className="col-span-full h-control-sm w-full focus-visible:outline-hidden"
         min={min}
         max={max}
         step={step}
@@ -267,7 +280,7 @@ export function Select<T extends string>({
     <Field id={id} label={label}>
       <select
         id={id}
-        className="h-7.5 rounded-sm border border-border bg-surface px-2"
+        className="h-7.5 min-h-control-sm rounded-sm border border-border bg-surface px-2"
         value={value}
         onChange={(event) => onChange(event.target.value as T)}
       >
@@ -292,7 +305,7 @@ export function QuickToggle({
   keyHint,
   onClick,
 }: {
-  on: boolean;
+  on?: boolean;
   icon: IconName;
   label: string;
   keyHint: string;
@@ -301,7 +314,7 @@ export function QuickToggle({
   return (
     <button
       type="button"
-      className="grid h-6 w-7 place-items-center rounded-sm text-fg-3 transition-colors hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
+      className="grid min-h-control-sm min-w-control place-items-center rounded-sm text-fg-3 transition-colors hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
       aria-pressed={on}
       aria-label={label}
       data-tip={`${label} (${keyHint})`}
@@ -331,14 +344,14 @@ export function ThemeToggle({
 }): ReactElement {
   return (
     <fieldset
-      className="inline-flex min-w-0 gap-px rounded-sm border border-border bg-sunken p-0.5"
+      className="inline-flex min-w-0 gap-px rounded-sm border border-border bg-sunken p-0.5 @md/main:ml-auto @3xl/main:ml-0"
       aria-label="Theme"
     >
       {THEME_CHOICES.map((choice) => (
         <button
           key={choice.value}
           type="button"
-          className="grid h-5 w-6 place-items-center rounded-xs text-fg-3 hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
+          className="grid size-control-sm place-items-center rounded-xs text-fg-3 hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
           aria-pressed={value === choice.value}
           aria-label={choice.label}
           data-tip={choice.label}

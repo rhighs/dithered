@@ -78,7 +78,7 @@ export function AgentBadge({
   return (
     <button
       type="button"
-      className="inline-flex h-6 min-w-0 max-w-[min(240px,100%)] items-center gap-1.5 rounded-full bg-accent-soft px-2 font-medium text-accent-fg text-sm"
+      className="flex min-h-control-sm min-w-control-sm max-w-max flex-[1_1_5rem] items-center justify-center gap-1.5 rounded-full bg-accent-soft px-2 font-medium text-accent-fg text-sm @max-md/main:flex-none @3xl/main:basis-8"
       data-agent={status}
       data-tip="Watch the agent's canvas"
       onClick={onWatch}
@@ -86,9 +86,11 @@ export function AgentBadge({
       <i
         className={`size-1.5 shrink-0 rounded-full ${failed ? "bg-danger" : "bg-accent"} ${status === "busy" ? "motion-safe:animate-pulse" : ""}`}
       />
-      <span className="truncate">{current ? current.title : "Agent"}</span>
+      <span className="truncate @max-md/main:sr-only">{current ? current.title : "Agent"}</span>
       {log.length > 0 ? (
-        <span className="rounded-full bg-accent/18 px-1.25 font-mono text-2xs">{log.length}</span>
+        <span className="rounded-full bg-accent/18 px-1.25 font-mono text-2xs @3xl/main:hidden @5xl/main:inline @max-md/main:hidden">
+          {log.length}
+        </span>
       ) : null}
     </button>
   );
@@ -102,7 +104,7 @@ export function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null 
 
   return (
     <ol
-      className="pointer-events-none absolute bottom-3 left-3 z-3 max-h-[calc(100%-1.5rem)] w-[min(360px,calc(100%-1.5rem))] animate-rise overflow-auto rounded-lg bg-surface/90 p-1.5 text-sm shadow-md backdrop-blur-sm forced-colors:outline"
+      className="absolute bottom-3 left-3 z-3 max-h-[calc(100%-1.5rem)] w-[min(360px,calc(100%-1.5rem))] animate-fade overflow-auto overscroll-contain rounded-lg bg-surface/90 p-1.5 text-sm shadow-md backdrop-blur-sm motion-safe:animate-rise forced-colors:outline"
       aria-live="polite"
       aria-label="Agent activity"
     >
@@ -133,8 +135,8 @@ export function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null 
             {entry.state === "running" && entry.progress !== undefined ? (
               <div className="mt-1 h-0.75 overflow-hidden rounded-2xs bg-border">
                 <b
-                  className="block h-full bg-accent transition-[width] ease-linear"
-                  style={{ width: `${entry.progress * 100}%` }}
+                  className="block h-full origin-left bg-accent motion-safe:transition-[scale] motion-safe:ease-linear"
+                  style={{ scale: `${entry.progress} 1` }}
                 />
               </div>
             ) : null}
@@ -339,7 +341,7 @@ export function AgentView({
 
   return (
     <div
-      className="scheme-dark fixed inset-0 z-60 flex animate-rise cursor-zoom-out flex-col items-center justify-center gap-4 bg-black text-fg"
+      className="scheme-dark fixed inset-0 z-60 flex animate-fade cursor-zoom-out flex-col items-center justify-center gap-4 bg-black p-safe-4 text-fg"
       role="dialog"
       aria-modal="true"
       aria-label="Agent canvas, read-only"

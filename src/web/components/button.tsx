@@ -7,10 +7,10 @@ const VARIANTS = {
 };
 
 const SIZES = {
-  md: "h-10 px-3 text-md md:h-7",
-  sm: "h-6 px-2 text-sm",
-  icon: "size-10 text-md md:size-7",
-  "icon-sm": "size-6 text-sm",
+  md: "min-h-control px-3 text-md",
+  sm: "min-h-control-sm px-2 text-sm",
+  icon: "size-control text-md",
+  "icon-sm": "size-control-sm text-sm",
 };
 
 export function Button({
@@ -25,7 +25,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-sm transition-[background-color,opacity] disabled:opacity-30 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm transition-[background-color,opacity] disabled:opacity-30 ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...props}
     />
   );
@@ -38,7 +38,7 @@ export function Chip({
   return (
     <button
       type="button"
-      className={`rounded-xs border border-border bg-surface px-3 text-fg-2 hover:bg-hover aria-pressed:border-transparent aria-pressed:bg-selected-bg aria-pressed:text-selected-fg md:px-2 ${wide ? "h-6.5 text-sm" : "h-9 font-mono text-xs md:h-6"}`}
+      className={`rounded-xs border border-border bg-surface px-2 text-fg-2 hover:bg-hover aria-pressed:border-transparent aria-pressed:bg-selected-bg aria-pressed:text-selected-fg ${wide ? "h-6.5 min-h-control-sm text-sm" : "min-h-control-sm min-w-control-sm font-mono text-xs"}`}
       {...props}
     />
   );

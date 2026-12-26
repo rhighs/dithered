@@ -45,12 +45,12 @@ export function PresetsPanel({
 
   return (
     <Section title="Presets" count={active?.name}>
-      <div className="grid grid-cols-[1fr_1fr] gap-2">
+      <div className="grid grid-cols-2 gap-2 @md/pane:grid-cols-4">
         {PRESET_CARDS.map(({ preset, preview }) => (
           <button
             key={preset.id}
             type="button"
-            className="flex flex-col gap-1 rounded-md border border-transparent p-1 text-left font-medium text-fg-2 text-xs hover:bg-hover aria-pressed:border-border-strong aria-pressed:bg-surface aria-pressed:text-fg"
+            className="flex min-w-0 flex-col gap-1 rounded-md border border-transparent p-1 text-left font-medium text-fg-2 text-xs hover:bg-hover aria-pressed:border-border-strong aria-pressed:bg-surface aria-pressed:text-fg"
             aria-pressed={active?.id === preset.id}
             onClick={() => onApply(preset)}
           >
@@ -86,7 +86,7 @@ function SizeInput({
   return (
     <input
       type="number"
-      className="h-6.5 w-18 rounded-sm border border-border bg-surface px-2 font-mono text-sm"
+      className="h-6.5 min-h-control-sm w-18 rounded-sm border border-border bg-surface px-2 font-mono text-sm"
       aria-label={label}
       value={draft ?? value}
       min={16}
@@ -121,13 +121,13 @@ export function FormatPanel({
               <button
                 key={entry.id}
                 type="button"
-                className="group flex h-7 items-center gap-2 rounded-sm px-2 text-left text-fg-2 text-sm hover:bg-hover aria-pressed:bg-selected-bg aria-pressed:text-selected-fg"
+                className="group flex min-h-control items-center gap-2 rounded-sm px-2 text-left text-fg-2 text-sm hover:bg-hover aria-pressed:bg-selected-bg aria-pressed:text-selected-fg"
                 aria-pressed={format.id === entry.id}
                 onClick={() => onChange(formatOf(entry.id))}
               >
                 <AspectGlyph width={entry.width} height={entry.height} />
-                <span className="flex-1">{entry.label}</span>
-                <span className="font-mono text-2xs text-fg-3 group-aria-pressed:text-selected-fg-2">
+                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                <span className="shrink-0 font-mono text-2xs text-fg-3 group-aria-pressed:text-selected-fg-2">
                   {entry.width}×{entry.height}
                 </span>
               </button>

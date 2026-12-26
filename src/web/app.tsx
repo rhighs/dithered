@@ -190,7 +190,7 @@ export function App(): ReactElement {
 
   return (
     <div
-      className="group/app grid min-h-svh grid-cols-[1fr] bg-canvas transition-[grid-template-columns] duration-base md:h-screen md:min-h-0 md:grid-cols-[1fr_var(--width-inspector-compact)] md:data-focus:grid-cols-[1fr_0] lg:grid-cols-[var(--width-rail)_1fr_var(--width-inspector)] lg:data-focus:grid-cols-[0_1fr_0]"
+      className="group/app grid h-screen grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] overflow-clip bg-canvas pt-(--safe-top) pr-(--safe-right) pl-(--safe-left) supports-[height:100dvh]:h-dvh md:grid-cols-[minmax(0,1fr)_var(--width-inspector-compact)] md:data-focus:grid-cols-[minmax(0,1fr)_0] lg:grid-cols-[var(--width-rail)_minmax(0,1fr)_var(--width-inspector)] lg:data-focus:grid-cols-[0_minmax(0,1fr)_0]"
       data-focus={studio.focus || undefined}
     >
       <PatternRail
@@ -198,10 +198,11 @@ export function App(): ReactElement {
         activePattern={params.pattern}
         hasImage={studio.media.image !== null}
         imageVersion={studio.media.imageVersion}
+        focus={studio.focus}
         onSelectPattern={selectPattern}
       />
 
-      <main className="flex min-h-svh min-w-0 flex-col items-center gap-4 overflow-hidden px-3 pb-4 md:min-h-0 md:px-6">
+      <main className="@container/main flex min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden px-3 pb-safe-6 md:gap-4 md:px-6">
         <StudioToolbar
           mode={mode}
           params={params}
@@ -237,7 +238,10 @@ export function App(): ReactElement {
           onPickImage={pickImage}
         />
 
-        <div className="-mt-2 shrink-0 font-mono text-fg-3 text-xs" data-region="output">
+        <div
+          className="-mt-1 max-w-full shrink-0 text-balance text-center font-mono text-fg-3 text-xs max-md:group-data-focus/app:hidden md:-mt-2"
+          data-region="output"
+        >
           {mode === "background" ? `${formatLabel}, ` : ""}
           {out.width}×{out.height},{" "}
           {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}
@@ -278,6 +282,7 @@ export function App(): ReactElement {
         imageVersion={studio.media.imageVersion}
         placement={studio.placement[mode]}
         video={studio.video}
+        focus={studio.focus}
         onResetDesign={studio.resetDesign}
         onCommitDesign={studio.commitDesign}
         onSetParam={studio.setParam}

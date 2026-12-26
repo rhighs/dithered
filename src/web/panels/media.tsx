@@ -1,7 +1,7 @@
 import type { ReactElement } from "react";
 import { COLOR_MAPS, FITS, type Params } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
-import { Ic, Row, Section, Segmented, Slider, Switch } from "../components/controls.tsx";
+import { Ic, Section, Segmented, Slider, Switch } from "../components/controls.tsx";
 import { Hint } from "../components/field.tsx";
 import { UrlImport } from "../components/media-field.tsx";
 import type { LoadedImage } from "../image.ts";
@@ -114,7 +114,7 @@ export function LogoPanel({
       {logo ? (
         <LoadedMedia kind="logo" name={logo.name} onPick={onPick} onClear={onClear} />
       ) : (
-        <Button variant="ghost" className="min-h-16" onClick={onPick} data-drop-target="logo">
+        <Button variant="ghost" className="h-16" onClick={onPick} data-drop-target="logo">
           <Ic name="upload" /> Drop a logo, or choose…
         </Button>
       )}
@@ -166,7 +166,7 @@ export function LogoPanel({
             format={formatPercent}
             onChange={(value) => set("logoHalo", value)}
           />
-          <Row>
+          <div className="grid grid-cols-2 gap-3">
             <Slider
               label="X"
               value={params.logoX}
@@ -185,7 +185,7 @@ export function LogoPanel({
               reset={0}
               onChange={(value) => set("logoY", value)}
             />
-          </Row>
+          </div>
           <Switch
             label="Keep the logo's own shading"
             checked={params.logoColors}

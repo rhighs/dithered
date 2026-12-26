@@ -68,16 +68,11 @@ export function ArtStage({
     return () => observer.disconnect();
   }, []);
 
-  const square = Math.max(64, Math.min(480, box.width, box.height));
+  const square = Math.min(box.width, box.height);
   const view =
     mode === "avatar"
       ? { width: square, height: square }
-      : fitBox(
-          outputSize.width,
-          outputSize.height,
-          Math.max(64, Math.min(box.width, 960)),
-          Math.max(64, Math.min(box.height, 640)),
-        );
+      : fitBox(outputSize.width, outputSize.height, box.width, box.height);
 
   const showError = useCallback((cause: unknown) => {
     setError(cause instanceof Error ? cause.message : String(cause));
@@ -254,7 +249,8 @@ export function ArtStage({
 
   return (
     <div
-      className="relative mt-2 grid min-h-0 flex-[1_1_0] place-items-center self-stretch overflow-hidden [anchor-name:--frame] max-md:mt-0"
+      className="relative isolate grid min-h-48 flex-[1_1_0] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center self-stretch p-2 md:p-4"
+      data-region="frame"
       ref={areaRef}
     >
       {error ? (
@@ -268,7 +264,7 @@ export function ArtStage({
       ) : (
         <canvas
           ref={canvasRef}
-          className={`pixelated checkerboard shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
+          className={`pixelated checkerboard max-h-full max-w-full shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
           data-mode={mode}
           style={{ width: view.width, height: view.height }}
           aria-label={`${params.pattern} ${mode}`}
@@ -303,7 +299,7 @@ export function ArtStage({
       {params.pattern === "image" && !hasImage && !error ? (
         <button
           type="button"
-          className="absolute inset-0 m-auto flex h-35 w-65 flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
+          className="absolute inset-2 m-auto flex h-35 max-h-full w-65 max-w-full flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
           onClick={onPickImage}
         >
           <Ic name="upload" size={26} />
