@@ -8,7 +8,6 @@ import {
   PATTERNS,
 } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
-import { Segmented } from "./components/controls.tsx";
 import { PatternRail, StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
 import { fitBox } from "./components/thumb.tsx";
 import { buildContextMenuItems } from "./context-menu-items.ts";
@@ -16,7 +15,6 @@ import { firstImage } from "./image.ts";
 import { InspectorSidebar } from "./panels/inspector-sidebar.tsx";
 import { ArtStage } from "./stage/art.tsx";
 import { ExportBar, VariationsStrip } from "./stage/footer.tsx";
-import { DEVICES } from "./stage/landing-preview.tsx";
 import { buildPatternTiles, buildVariations } from "./studio-persistence.ts";
 import { useTheme } from "./theme.ts";
 import {
@@ -44,7 +42,7 @@ export function App(): ReactElement {
     background: "bayer8",
   });
 
-  const { design, mode, params, landing, landingOn } = studio;
+  const { design, mode, params } = studio;
 
   useEffect(() => {
     if (params.interact !== "none") {
@@ -101,44 +99,30 @@ export function App(): ReactElement {
     [params, mode, studio.variationSeed],
   );
 
-  const menuBuilderRef = useRef<
-    (
-      target: Element | null,
-      from?: "landing",
-      hit?: string,
-      act?: (action: string) => void,
-    ) => MenuItem[]
-  >(() => []);
+  const menuBuilderRef = useRef<(target: Element | null) => MenuItem[]>(() => []);
 
-  menuBuilderRef.current = (target, from, hit, act) =>
+  menuBuilderRef.current = (target) =>
     buildContextMenuItems(
       {
-        landingOn,
         mode,
         design,
         params,
         variations,
         image: studio.media.image,
         logo: studio.media.logo,
-        hasHistory: landingOn ? studio.landingHistoryCount > 0 : studio.designHistoryCount > 0,
+        hasHistory: studio.designHistoryCount > 0,
         isExportingVideo: studio.exports.progress !== null,
         focus: studio.focus,
-        showTab: studio.showTab,
-        getLanding: studio.getLanding,
-        commitLanding: studio.commitLanding,
+        setMode: studio.setMode,
         commitDesign: studio.commitDesign,
         setParam: studio.setParam,
         shuffle: studio.shuffle,
-        shuffleLanding: studio.shuffleLanding,
-        undo: landingOn ? studio.undoLanding : studio.undoDesign,
+        undo: studio.undoDesign,
         savePng: studio.exports.savePng,
         copyPng: studio.exports.copyPng,
         saveVideo: studio.exports.saveVideo,
         copyHtml: studio.exports.copyHtml,
         copyLink: studio.exports.copyLink,
-        openLanding: studio.exports.openLanding,
-        copyLanding: studio.exports.copyLanding,
-        downloadLanding: studio.exports.downloadLanding,
         pickImage,
         pickLogo,
         clearLogo: studio.clearLogo,
@@ -147,16 +131,9 @@ export function App(): ReactElement {
         toggleFocus: () => studio.setFocus((current) => !current),
       },
       target,
-      from,
-      hit,
-      act,
     );
 
-  const getMenuItems = useCallback(
-    (target: Element | null, from?: "landing", hit?: string, act?: (action: string) => void) =>
-      menuBuilderRef.current(target, from, hit, act),
-    [],
-  );
+  const getMenuItems = useCallback((target: Element | null) => menuBuilderRef.current(target), []);
 
   useDropAndPaste({
     logoZoneRef,
@@ -166,18 +143,14 @@ export function App(): ReactElement {
   });
 
   useStudioKeyboardShortcuts({
-    landingOn,
     params,
     isExportingVideo: studio.exports.progress !== null,
     shuffle: studio.shuffle,
-    shuffleLanding: studio.shuffleLanding,
     undo: studio.undoDesign,
     redo: studio.redoDesign,
-    undoLanding: studio.undoLanding,
-    redoLanding: studio.redoLanding,
     savePng: studio.exports.savePng,
     saveVideo: studio.exports.saveVideo,
-    showTab: studio.showTab,
+    setMode: studio.setMode,
     stepPattern,
     toggleAnimate,
     togglePointer,
@@ -207,19 +180,18 @@ export function App(): ReactElement {
 
       <main className="stage">
         <StudioToolbar
-          landingOn={landingOn}
           mode={mode}
           params={params}
           focus={studio.focus}
-          canUndo={landingOn ? studio.landingHistoryCount > 0 : studio.designHistoryCount > 0}
-          canRedo={landingOn ? studio.landingFutureCount > 0 : studio.designFutureCount > 0}
+          canUndo={studio.designHistoryCount > 0}
+          canRedo={studio.designFutureCount > 0}
           bridgeStatus={studio.bridge.status}
           bridgeLog={studio.bridge.log}
           themePreference={theme.preference}
-          onShowTab={studio.showTab}
-          onRandomize={() => (landingOn ? studio.shuffleLanding() : studio.shuffle())}
-          onUndo={landingOn ? studio.undoLanding : studio.undoDesign}
-          onRedo={landingOn ? studio.redoLanding : studio.redoDesign}
+          onModeChange={studio.setMode}
+          onRandomize={studio.shuffle}
+          onUndo={studio.undoDesign}
+          onRedo={studio.redoDesign}
           onSeedChange={(seed) => studio.setParam("seed", seed)}
           onToggleAnimate={toggleAnimate}
           onTogglePointer={togglePointer}
@@ -236,42 +208,18 @@ export function App(): ReactElement {
           outputSize={out}
           imageVersion={studio.media.imageVersion}
           hasImage={studio.media.image !== null}
-          landingOn={landingOn}
-          landingHtml={studio.landingHtml}
-          device={studio.device}
-          selectedSection={studio.selectedSection}
-          selectedElement={
-            studio.selectedElement
-              ? { id: studio.selectedElement.id, node: studio.selectedElement.node }
-              : null
-          }
           bridgeStatus={studio.bridge.status}
           bridgeLog={studio.bridge.log}
           onPickImage={pickImage}
         />
 
-        {landingOn ? (
-          <div className="meta devices">
-            <Segmented
-              label="Device"
-              value={studio.device}
-              onChange={studio.setDevice}
-              options={DEVICES.map((entry) => ({
-                value: entry.id,
-                label: entry.label,
-                tip: `${entry.width}×${entry.height}`,
-              }))}
-            />
-          </div>
-        ) : (
-          <div className="meta mono">
-            {mode === "background" ? `${formatLabel}, ` : ""}
-            {out.width}×{out.height},{" "}
-            {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}
-            {params.palette.length} colours,{" "}
-            {DITHERS.find((entry) => entry.id === params.ditherMode)?.label}
-          </div>
-        )}
+        <div className="meta mono">
+          {mode === "background" ? `${formatLabel}, ` : ""}
+          {out.width}×{out.height},{" "}
+          {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}
+          {params.palette.length} colours,{" "}
+          {DITHERS.find((entry) => entry.id === params.ditherMode)?.label}
+        </div>
 
         <VariationsStrip
           variations={variations}
@@ -282,7 +230,6 @@ export function App(): ReactElement {
         />
 
         <ExportBar
-          landingOn={landingOn}
           mode={mode}
           params={params}
           outputSize={out}
@@ -295,37 +242,22 @@ export function App(): ReactElement {
           onCancelVideo={studio.exports.cancelVideo}
           onCopyHtml={() => void studio.exports.copyHtml()}
           onCopyLink={studio.exports.copyLink}
-          onDownloadLanding={() => void studio.exports.downloadLanding()}
-          onCopyLanding={() => void studio.exports.copyLanding()}
-          onOpenLanding={() => void studio.exports.openLanding()}
         />
       </main>
 
       <InspectorSidebar
-        landingOn={landingOn}
         mode={mode}
         design={design}
         params={params}
-        landing={landing}
         image={studio.media.image}
         logo={studio.media.logo}
         imageVersion={studio.media.imageVersion}
-        selectedSection={studio.selectedSection}
-        selectedElement={studio.selectedElement}
         placement={studio.placement[mode]}
         video={studio.video}
         onResetDesign={studio.resetDesign}
         onCommitDesign={studio.commitDesign}
         onSetParam={studio.setParam}
         onSetFormat={studio.setFormat}
-        onLandingPreset={studio.applyLandingPresetItem}
-        onLandingChange={studio.changeLanding}
-        onTokensFromPalette={studio.landingTokensFromPalette}
-        onSectionOperation={studio.sectionOperation}
-        onSelectSection={studio.selectLandingSection}
-        onElementChange={studio.changeLandingElement}
-        onSelectElement={studio.selectLandingElement}
-        onVariantOperation={studio.variantOperation}
         onPickImage={pickImage}
         onClearImage={studio.clearImage}
         onImportImage={studio.importImage}
@@ -365,7 +297,6 @@ export function App(): ReactElement {
 
       <StudioOverlays
         dragging={dragging}
-        landingOn={landingOn}
         logoZoneRef={logoZoneRef}
         watching={studio.watching}
         params={params}
@@ -374,7 +305,6 @@ export function App(): ReactElement {
         bridgeStatus={studio.bridge.status}
         bridgeLog={studio.bridge.log}
         imageVersion={studio.media.imageVersion}
-        landingHtml={studio.landingHtml}
         onStopWatching={stopWatching}
         menu={menu}
         onCloseMenu={closeMenu}

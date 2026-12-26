@@ -1,49 +1,27 @@
 import type { ReactElement } from "react";
 import type { Placement } from "../../core/embed.ts";
-import type {
-  ElementChange,
-  Landing,
-  LandingPatch,
-  LandingPreset,
-  SectionOperation,
-  VariantOperation,
-} from "../../core/landing/index.ts";
 import type { Design, Format, Mode, Params } from "../../core/params.ts";
 import { applyPreset } from "../../core/presets.ts";
-import type { SelectedElement } from "../components/element-inspector.tsx";
 import type { VideoOptions } from "../export.ts";
 import type { LoadedImage } from "../image.ts";
 import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export.tsx";
-import { LandingPanel } from "./landing.tsx";
 import { ImagePanel, LogoPanel } from "./media.tsx";
 import { ParamsPanel, type SetParam } from "./params.tsx";
 import { FormatPanel, PresetsPanel } from "./presets.tsx";
 
 export function InspectorSidebar({
-  landingOn,
   mode,
   design,
   params,
-  landing,
   image,
   logo,
   imageVersion,
-  selectedSection,
-  selectedElement,
   placement,
   video,
   onResetDesign,
   onCommitDesign,
   onSetParam,
   onSetFormat,
-  onLandingPreset,
-  onLandingChange,
-  onTokensFromPalette,
-  onSectionOperation,
-  onSelectSection,
-  onElementChange,
-  onSelectElement,
-  onVariantOperation,
   onPickImage,
   onClearImage,
   onImportImage,
@@ -57,30 +35,18 @@ export function InspectorSidebar({
   onDownloadHtml,
   onVideoChange,
 }: {
-  landingOn: boolean;
   mode: Mode;
   design: Design;
   params: Params;
-  landing: Landing;
   image: LoadedImage | null;
   logo: LoadedImage | null;
   imageVersion: number;
-  selectedSection: string | null;
-  selectedElement: SelectedElement | null;
   placement: Placement;
   video: VideoOptions;
   onResetDesign: () => void;
   onCommitDesign: (next: Design) => void;
   onSetParam: SetParam;
   onSetFormat: (format: Format) => void;
-  onLandingPreset: (preset: LandingPreset) => void;
-  onLandingChange: (patch: LandingPatch) => void;
-  onTokensFromPalette: () => void;
-  onSectionOperation: (operation: SectionOperation) => void;
-  onSelectSection: (id: string | null) => void;
-  onElementChange: (change: ElementChange) => void;
-  onSelectElement: (node: string) => void;
-  onVariantOperation: (operation: VariantOperation) => void;
   onPickImage: () => void;
   onClearImage: () => void;
   onImportImage: (source: string) => Promise<void>;
@@ -97,31 +63,13 @@ export function InspectorSidebar({
   return (
     <aside className="pane right">
       <header className="ph">
-        <span className="t">
-          {landingOn ? "Landing" : mode === "avatar" ? "Avatar" : "Background"}
-        </span>
+        <span className="t">{mode === "avatar" ? "Avatar" : "Background"}</span>
         <span className="p mono">{params.pattern}</span>
         <button type="button" className="go ghost sm" onClick={onResetDesign}>
           Reset
         </button>
       </header>
       <div className="scroll">
-        {landingOn ? (
-          <LandingPanel
-            landing={landing}
-            version={imageVersion}
-            onPreset={onLandingPreset}
-            onChange={onLandingChange}
-            onTokensFromPalette={onTokensFromPalette}
-            onSection={onSectionOperation}
-            selectedSection={selectedSection}
-            onSelectSection={onSelectSection}
-            selectedElement={selectedElement}
-            onElementChange={onElementChange}
-            onSelectElement={onSelectElement}
-            onVariant={onVariantOperation}
-          />
-        ) : null}
         {params.pattern === "image" ? (
           <ImagePanel
             image={image}
@@ -132,17 +80,15 @@ export function InspectorSidebar({
             onImport={onImportImage}
           />
         ) : null}
-        {!landingOn ? (
-          <LogoPanel
-            logo={logo}
-            params={params}
-            set={onSetParam}
-            onPick={onPickLogo}
-            onDropFile={onDropLogo}
-            onClear={onClearLogo}
-            onImport={onImportLogo}
-          />
-        ) : null}
+        <LogoPanel
+          logo={logo}
+          params={params}
+          set={onSetParam}
+          onPick={onPickLogo}
+          onDropFile={onDropLogo}
+          onClear={onClearLogo}
+          onImport={onImportLogo}
+        />
         {mode === "background" ? (
           <>
             <PresetsPanel
@@ -171,8 +117,7 @@ export function InspectorSidebar({
         <VideoPanel options={video} onChange={onVideoChange} />
         <p className="keys">
           <kbd>1</kbd>
-          <kbd>2</kbd>
-          <kbd>3</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video,{" "}
+          <kbd>2</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video,{" "}
           <kbd>Space</kbd> animate, <kbd>←</kbd>
           <kbd>→</kbd> pattern, <kbd>[</kbd>
           <kbd>]</kbd> seed, <kbd>P</kbd> pointer, <kbd>D</kbd> dither, <kbd>I</kbd> invert,{" "}

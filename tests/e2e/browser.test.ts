@@ -96,7 +96,7 @@ afterEach(async () => {
 });
 
 describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless Chromium)", () => {
-  test("serves SPA over dithered serve with WebGL2 rendering, 3 modes, and two-way /ws sync", async () => {
+  test("serves SPA over dithered serve with WebGL2 rendering, both modes, and two-way /ws sync", async () => {
     const dir = await makeTempDir("dithered-e2e-browser-");
     tempDirs.push(dir);
     const stateFile = join(dir, "state.json");
@@ -115,10 +115,10 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
       );
       return labels.length > 0 ? labels : null;
     });
-    expect(tabs).toEqual(["Avatar", "Background", "Landing"]);
+    expect(tabs).toEqual(["Avatar", "Background"]);
 
     const bodyText = await browser.evaluate<string>(`document.body.innerText`);
-    expect(bodyText).not.toMatch(/\b(pitch\s+deck|slides|deck)\b/i);
+    expect(bodyText).not.toMatch(/\b(pitch\s+deck|slides|deck|landing)\b/i);
 
     await waitFor(async () => {
       const health = await probeServerHealth(serve.url, 400);
@@ -154,15 +154,6 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
       return sample && sample.nonTransparentPixels > 100 ? sample : null;
     });
     expect(backgroundSample.visible).toBe(true);
-
-    await clickModeTab(browser, "Landing");
-    const iframeDoc = await waitFor(async () => {
-      const srcdoc = await browser.evaluate<string>(
-        `document.querySelector('iframe[title="Landing page preview"]')?.getAttribute("srcdoc") ?? ""`,
-      );
-      return srcdoc.includes("<html") || srcdoc.includes("<!doctype html>") ? srcdoc : null;
-    });
-    expect(iframeDoc.length).toBeGreaterThan(200);
 
     await clickModeTab(browser, "Avatar");
     const clickedPattern = await browser.evaluate<boolean>(`(() => {
@@ -220,19 +211,6 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
     });
     expect(syncedUi.pattern).toBe("checker");
 
-    await api.setLanding({
-      patch: { headline: "Synced Live Headline" },
-      note: "landing push",
-    });
-
-    const syncedLanding = await waitFor(async () => {
-      const srcdoc = await browser.evaluate<string>(
-        `document.querySelector('iframe[title="Landing page preview"]')?.getAttribute("srcdoc") ?? ""`,
-      );
-      return srcdoc.includes("Synced Live Headline") ? srcdoc : null;
-    });
-    expect(syncedLanding).toContain("Synced Live Headline");
-
     const { consoleErrors, pageErrors } = browser.errors();
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);
@@ -253,7 +231,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
       );
       return labels.length > 0 ? labels : null;
     });
-    expect(tabs).toEqual(["Avatar", "Background", "Landing"]);
+    expect(tabs).toEqual(["Avatar", "Background"]);
 
     const sample = await waitFor(async () => {
       const probe = await browser.evaluate<CanvasSample | null>(SAMPLE_CANVAS_EXPR);
@@ -295,22 +273,34 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
     expect(storedDesign.avatar.pattern).toBe("waves");
     expect(storedDesign.avatar.seed).toBe(512);
 
-    await browser.navigate("about:blank");
-    await browser.navigate(`${staticServer.url}/`);
+    for (const legacyLanding of [
+      null,
+      '{"headline":"Old page","sections":[]}',
+      '{"sections":[{"id":',
+    ]) {
+      if (legacyLanding !== null) {
+        await browser.evaluate<void>(
+          `window.localStorage.setItem("dither.landing", ${JSON.stringify(legacyLanding)})`,
+        );
+      }
 
-    const restored = await waitFor(async () => {
-      const snapshot = await browser.evaluate<{ pattern: string; seed: string }>(`(() => {
-        const selectedTile = document.querySelector('button.tile[aria-selected="true"]');
-        const seedInput = document.querySelector('.seed input[type="number"]');
-        return {
-          pattern: selectedTile?.getAttribute("data-pattern") ?? "",
-          seed: seedInput instanceof HTMLInputElement ? seedInput.value : "",
-        };
-      })()`);
+      await browser.navigate("about:blank");
+      await browser.navigate(`${staticServer.url}/`);
 
-      return snapshot.pattern === "waves" && snapshot.seed === "512" ? snapshot : null;
-    });
-    expect(restored).toEqual({ pattern: "waves", seed: "512" });
+      const restored = await waitFor(async () => {
+        const snapshot = await browser.evaluate<{ pattern: string; seed: string }>(`(() => {
+          const selectedTile = document.querySelector('button.tile[aria-selected="true"]');
+          const seedInput = document.querySelector('.seed input[type="number"]');
+          return {
+            pattern: selectedTile?.getAttribute("data-pattern") ?? "",
+            seed: seedInput instanceof HTMLInputElement ? seedInput.value : "",
+          };
+        })()`);
+
+        return snapshot.pattern === "waves" && snapshot.seed === "512" ? snapshot : null;
+      });
+      expect(restored).toEqual({ pattern: "waves", seed: "512" });
+    }
 
     const { consoleErrors, pageErrors } = browser.errors();
     expect(consoleErrors).toEqual([]);

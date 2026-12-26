@@ -13,7 +13,6 @@ import { ActivityFeed } from "../components/agent-view.tsx";
 import { Ic } from "../components/controls.tsx";
 import { fitBox } from "../components/thumb.tsx";
 import { NO_POINTER, phaseAt, pointerIn, Renderer } from "../renderer.ts";
-import { type DeviceId, LandingFrame } from "./landing-preview.tsx";
 
 export function ArtStage({
   mode,
@@ -21,11 +20,6 @@ export function ArtStage({
   outputSize,
   imageVersion,
   hasImage,
-  landingOn,
-  landingHtml,
-  device,
-  selectedSection,
-  selectedElement,
   bridgeStatus,
   bridgeLog,
   onPickImage,
@@ -35,11 +29,6 @@ export function ArtStage({
   outputSize: { width: number; height: number };
   imageVersion: number;
   hasImage: boolean;
-  landingOn: boolean;
-  landingHtml: string;
-  device: DeviceId;
-  selectedSection: string | null;
-  selectedElement: { id: string; node: string } | null;
   bridgeStatus: BridgeStatus;
   bridgeLog: Activity[];
   onPickImage: () => void;
@@ -88,7 +77,7 @@ export function ArtStage({
   useEffect(() => {
     void imageVersion;
     const canvas = canvasRef.current;
-    if (!canvas || landingOn) {
+    if (!canvas) {
       return;
     }
 
@@ -221,7 +210,7 @@ export function ArtStage({
       wakeRef.current = () => {};
       Object.assign(pointerRef.current, { on: 0, ton: 0 });
     };
-  }, [params, view.width, view.height, imageVersion, landingOn]);
+  }, [params, view.width, view.height, imageVersion]);
 
   const onPointer = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
     const at = pointerIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
@@ -238,11 +227,7 @@ export function ArtStage({
         <canvas
           ref={canvasRef}
           className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
-          style={{
-            width: view.width,
-            height: view.height,
-            display: landingOn ? "none" : undefined,
-          }}
+          style={{ width: view.width, height: view.height }}
           aria-label={`${params.pattern} ${mode}`}
           onPointerMove={onPointer}
           onPointerDown={onPointer}
@@ -262,18 +247,8 @@ export function ArtStage({
           }}
         />
       )}
-      {landingOn && !error ? (
-        <LandingFrame
-          html={landingHtml}
-          device={device}
-          selectedSection={selectedSection}
-          selectedElement={selectedElement}
-          boxWidth={box.width}
-          boxHeight={box.height}
-        />
-      ) : null}
       <ActivityFeed log={bridgeLog} />
-      {params.pattern === "image" && !hasImage && !error && !landingOn ? (
+      {params.pattern === "image" && !hasImage && !error ? (
         <button type="button" className="empty" onClick={onPickImage}>
           <Ic name="upload" size={26} />
           <strong>Drop an image</strong>

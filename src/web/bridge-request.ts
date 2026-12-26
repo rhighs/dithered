@@ -1,24 +1,21 @@
 import type { Design, Mode, Params } from "../core/params.ts";
-import type { DesignResult, LandingResult, Request, Result } from "../core/protocol.ts";
+import type { DesignResult, Request, Result } from "../core/protocol.ts";
 import {
   exportHtml,
-  exportLanding,
   getDesign,
-  getLanding,
   randomizeDesign,
   type StudioState,
   setDesign,
-  setLanding,
   undo as undoStudioState,
 } from "../core/studio-state.ts";
 import { blobToBase64, type Job } from "./bridge.ts";
-import { describeDesignChanges, describeLandingChanges } from "./bridge-describe.ts";
+import { describeDesignChanges } from "./bridge-describe.ts";
 import { exclusive, exportRenderer, renderPng, renderVideo } from "./export.ts";
 import { base64ToBlob } from "./image.ts";
 
 export type BridgeRequestContext = {
   getState: () => StudioState;
-  applyNextState: (next: StudioState, clearRedo?: "design" | "landing" | "both") => void;
+  applyNextState: (next: StudioState) => void;
   outputSize: (design: Design) => { width: number; height: number };
   baseUrl: () => string;
   acceptImageBlob: (
@@ -33,9 +30,6 @@ export type BridgeRequestContext = {
   ) => Promise<Design>;
   clearImage: () => void;
   clearLogo: () => void;
-  setLandingOn: (on: boolean) => void;
-  setSelectedSection: (id: string | null) => void;
-  clearSelectedElement: () => void;
   whenMediaReady?: () => Promise<void>;
 };
 
@@ -69,7 +63,7 @@ export async function handleBridgeRequest(
         },
         { baseUrl },
       );
-      ctx.applyNextState(output.state, "design");
+      ctx.applyNextState(output.state);
       job.detail(describeDesignChanges(state.design, output.state.design));
       return output.result;
     }
@@ -84,7 +78,7 @@ export async function handleBridgeRequest(
         },
         { baseUrl },
       );
-      ctx.applyNextState(output.state, "design");
+      ctx.applyNextState(output.state);
       job.detail(describeDesignChanges(state.design, output.state.design));
       return output.result;
     }
@@ -134,82 +128,17 @@ export async function handleBridgeRequest(
       return getDesign(ctx.getState(), { baseUrl });
     }
 
-    case "get_landing":
-    case "export_landing": {
-      if (req.type === "get_landing" && req.section !== undefined) {
-        return getLanding(state, { section: req.section });
-      }
-
-      const exported = exportLanding(state);
-      job.detail(
-        `${exported.landing.layout} layout, ${(exported.html.length / 1024).toFixed(0)} KB`,
-      );
-      return exported;
-    }
-
-    case "set_landing": {
-      const before = state.landing;
-      const output = setLanding(state, req);
-      ctx.applyNextState(output.state, "both");
-
-      if (
-        req.reset ||
-        req.patch?.sections ||
-        req.patch?.regions ||
-        req.sections?.some(
-          (operation) => operation.op === "compose" || operation.op === "apply-variant",
-        )
-      ) {
-        ctx.clearSelectedElement();
-      }
-
-      ctx.setLandingOn(true);
-      const next = output.state.landing;
-      const added = next.sections.find(
-        (section) => !before.sections.some((old) => old.id === section.id),
-      );
-      const lastOp = req.sections?.at(-1);
-
-      if (added) {
-        ctx.setSelectedSection(added.id);
-      } else if (
-        lastOp &&
-        "id" in lastOp &&
-        (lastOp.id.startsWith("page:") || next.sections.some((section) => section.id === lastOp.id))
-      ) {
-        ctx.setSelectedSection(lastOp.id === "page:hero" ? null : lastOp.id);
-      }
-
-      job.detail(
-        [
-          req.preset ? `preset ${req.preset}` : "",
-          req.randomize !== undefined ? `random seed ${req.randomize}` : "",
-          describeLandingChanges(before, next),
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      );
-
-      return output.result satisfies LandingResult;
-    }
-
     case "undo": {
       const output = undoStudioState(
         state,
         {
-          target: req.target,
+          target: "design",
           ...(req.steps !== undefined ? { steps: req.steps } : {}),
         },
         { baseUrl },
       );
-      ctx.applyNextState(output.state, req.target);
-      if (req.target === "landing") {
-        const steps = Math.max(1, Math.min(50, Math.round(req.steps ?? 1)));
-        job.detail(`landing, ${steps} step${steps > 1 ? "s" : ""} back`);
-      } else {
-        job.detail(describeDesignChanges(state.design, output.state.design));
-      }
-
+      ctx.applyNextState(output.state);
+      job.detail(describeDesignChanges(state.design, output.state.design));
       return output.result;
     }
 

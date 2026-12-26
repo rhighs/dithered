@@ -2,7 +2,6 @@ import { type ReactElement, useEffect, useRef, useState } from "react";
 import type { Params } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import { phaseAt, Renderer } from "../renderer.ts";
-import { LandingFrame } from "../stage/landing-preview.tsx";
 import { fitBox } from "./thumb.tsx";
 
 const MARGIN = 48;
@@ -108,7 +107,6 @@ export function AgentView({
   status,
   log,
   version,
-  html,
   onClose,
 }: {
   params: Params;
@@ -118,7 +116,6 @@ export function AgentView({
   status: BridgeStatus;
   log: Activity[];
   version: number;
-  html?: string;
   onClose: () => void;
 }): ReactElement {
   const holder = useRef<HTMLDivElement>(null);
@@ -159,13 +156,7 @@ export function AgentView({
     };
   }, [onClose]);
 
-  const showingArt = html === undefined;
-
   useEffect(() => {
-    if (!showingArt) {
-      return;
-    }
-
     const host = holder.current;
     if (!host) {
       return;
@@ -189,7 +180,7 @@ export function AgentView({
       instance.dispose();
       canvas.remove();
     };
-  }, [showingArt]);
+  }, []);
 
   const view = fitBox(
     width,
@@ -200,10 +191,6 @@ export function AgentView({
 
   useEffect(() => {
     void version;
-    if (!showingArt) {
-      return;
-    }
-
     const instance = renderer.current;
     if (!instance?.canvas.isConnected) {
       return;
@@ -274,7 +261,7 @@ export function AgentView({
       document.removeEventListener("visibilitychange", onVisibility);
       motion.removeEventListener("change", onMotionChange);
     };
-  }, [showingArt, params, view.width, view.height, version]);
+  }, [params, view.width, view.height, version]);
 
   const current = [...log].reverse().find((entry) => entry.state === "running");
   const last = log.at(-1);
@@ -294,18 +281,9 @@ export function AgentView({
         }
       }}
     >
-      {html !== undefined ? (
-        <LandingFrame
-          html={html}
-          device="desktop"
-          boxWidth={box.width - 2 * MARGIN}
-          boxHeight={box.height - 2 * MARGIN - CAPTION}
-        />
-      ) : (
-        <div ref={holder} className="screen" style={{ width: view.width, height: view.height }}>
-          {failed ? <span className="mono dim">{failed}</span> : null}
-        </div>
-      )}
+      <div ref={holder} className="screen" style={{ width: view.width, height: view.height }}>
+        {failed ? <span className="mono dim">{failed}</span> : null}
+      </div>
       <div
         className={`cap-line ${current ? "running" : (last?.state ?? "idle")}`}
         aria-live="polite"
@@ -323,8 +301,7 @@ export function AgentView({
           ) : null}
         </span>
         <span className="mono dim">
-          {html !== undefined ? "landing page, 1440×900" : `${label}, ${width}×${height}`},
-          read-only. Esc closes
+          {label}, {width}×{height}, read-only. Esc closes
         </span>
       </div>
     </div>

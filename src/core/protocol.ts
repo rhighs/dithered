@@ -1,5 +1,5 @@
 import type { Placement } from "./embed.ts";
-import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./landing/index.ts";
+import type { Landing } from "./landing/index.ts";
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 
 export type VideoFormat = "mp4" | "webm";
@@ -64,20 +64,8 @@ export type Request =
       patch?: Partial<Params>;
     }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
-  | { type: "undo"; target: UndoTarget; steps?: number }
+  | { type: "undo"; steps?: number }
   | { type: "clear_media"; what: MediaKind }
-  | { type: "get_landing"; section?: string }
-  | {
-      type: "set_landing";
-      patch?: LandingPatch;
-      reset?: boolean;
-      preset?: string;
-      randomize?: number;
-      tokensFromPalette?: boolean;
-      variants?: VariantOperation[];
-      sections?: SectionOperation[];
-    }
-  | { type: "export_landing" }
   | { type: "render_image"; mode?: Mode; width?: number; height?: number }
   | {
       type: "render_video";

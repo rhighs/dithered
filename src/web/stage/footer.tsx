@@ -54,7 +54,6 @@ export function VariationsStrip({
 }
 
 export function ExportBar({
-  landingOn,
   mode,
   params,
   outputSize,
@@ -67,11 +66,7 @@ export function ExportBar({
   onCancelVideo,
   onCopyHtml,
   onCopyLink,
-  onDownloadLanding,
-  onCopyLanding,
-  onOpenLanding,
 }: {
-  landingOn: boolean;
   mode: Mode;
   params: Params;
   outputSize: { width: number; height: number };
@@ -84,42 +79,7 @@ export function ExportBar({
   onCancelVideo: () => void;
   onCopyHtml: () => void;
   onCopyLink: () => void;
-  onDownloadLanding: () => void;
-  onCopyLanding: () => void;
-  onOpenLanding: () => void;
 }): ReactElement {
-  if (landingOn) {
-    return (
-      <div className="exportbar">
-        <button
-          type="button"
-          className="go"
-          onClick={onDownloadLanding}
-          data-tip="Save the page as one HTML file"
-        >
-          <Ic name="download" /> Page HTML
-        </button>
-        <button
-          type="button"
-          className="go ghost"
-          onClick={onCopyLanding}
-          data-tip="Copy the page's HTML"
-        >
-          <Ic name="code" /> Copy
-        </button>
-        <button
-          type="button"
-          className="go ghost icon"
-          onClick={onOpenLanding}
-          data-tip="Open in a new tab"
-          aria-label="Open in a new tab"
-        >
-          <Ic name="link" />
-        </button>
-      </div>
-    );
-  }
-
   return (
     <div className="exportbar">
       {mode === "avatar" ? (

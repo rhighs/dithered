@@ -75,7 +75,6 @@ export function PatternRail({
 }
 
 export function StudioToolbar({
-  landingOn,
   mode,
   params,
   focus,
@@ -84,7 +83,7 @@ export function StudioToolbar({
   bridgeStatus,
   bridgeLog,
   themePreference,
-  onShowTab,
+  onModeChange,
   onRandomize,
   onUndo,
   onRedo,
@@ -97,7 +96,6 @@ export function StudioToolbar({
   onWatchAgent,
   onThemeChange,
 }: {
-  landingOn: boolean;
   mode: Mode;
   params: Params;
   focus: boolean;
@@ -106,7 +104,7 @@ export function StudioToolbar({
   bridgeStatus: BridgeStatus;
   bridgeLog: Activity[];
   themePreference: ThemePreference;
-  onShowTab: (tab: Mode | "landing") => void;
+  onModeChange: (mode: Mode) => void;
   onRandomize: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -122,23 +120,17 @@ export function StudioToolbar({
   return (
     <div className="toolbar">
       <div className="tabs">
-        <Segmented<Mode | "landing">
+        <Segmented<Mode>
           label="Mode"
-          value={landingOn ? "landing" : mode}
-          onChange={onShowTab}
+          value={mode}
+          onChange={onModeChange}
           options={[
             { value: "avatar", label: "Avatar" },
             { value: "background", label: "Background" },
-            { value: "landing", label: "Landing" },
           ]}
         />
       </div>
-      <button
-        type="button"
-        className="go"
-        onClick={onRandomize}
-        data-tip={landingOn ? "New page composition (R)" : "Randomize (R)"}
-      >
+      <button type="button" className="go" onClick={onRandomize} data-tip="Randomize (R)">
         <Ic name="dice" /> Randomize
       </button>
       <button
@@ -219,7 +211,6 @@ export function StudioToolbar({
 
 export function StudioOverlays({
   dragging,
-  landingOn,
   logoZoneRef,
   watching,
   params,
@@ -228,14 +219,12 @@ export function StudioOverlays({
   bridgeStatus,
   bridgeLog,
   imageVersion,
-  landingHtml,
   onStopWatching,
   menu,
   onCloseMenu,
   toast,
 }: {
   dragging: boolean;
-  landingOn: boolean;
   logoZoneRef: RefObject<HTMLDivElement | null>;
   watching: boolean;
   params: Params;
@@ -244,7 +233,6 @@ export function StudioOverlays({
   bridgeStatus: BridgeStatus;
   bridgeLog: Activity[];
   imageVersion: number;
-  landingHtml: string;
   onStopWatching: () => void;
   menu: MenuAt | null;
   onCloseMenu: () => void;
@@ -253,17 +241,15 @@ export function StudioOverlays({
   return (
     <>
       {dragging ? (
-        <div className={`drop${landingOn ? "" : " split"}`}>
+        <div className="drop split">
           <div>
             <Ic name="upload" size={32} />
             <strong>Drop to dither</strong>
           </div>
-          {landingOn ? null : (
-            <div ref={logoZoneRef} className="logozone">
-              <Ic name="image" size={28} />
-              <strong>Drop as logo</strong>
-            </div>
-          )}
+          <div ref={logoZoneRef} className="logozone">
+            <Ic name="image" size={28} />
+            <strong>Drop as logo</strong>
+          </div>
         </div>
       ) : null}
 
@@ -276,7 +262,6 @@ export function StudioOverlays({
           status={bridgeStatus}
           log={bridgeLog}
           version={imageVersion}
-          {...(landingOn ? { html: landingHtml } : {})}
           onClose={onStopWatching}
         />
       ) : null}

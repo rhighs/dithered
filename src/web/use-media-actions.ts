@@ -9,23 +9,14 @@ import type { StudioMediaHandles } from "./use-studio-media.ts";
 export function useMediaActions(options: {
   media: StudioMediaHandles;
   getState: () => StudioState;
-  getContextKey: () => string;
   updateState: (next: StudioState) => void;
   clearDesignRedo: () => void;
   queueServerPush: (patch: Omit<StatePushMessage, "type">, immediate?: boolean) => void;
   setParam: <K extends keyof Params>(key: K, value: Params[K]) => void;
   notify: (message: string) => void;
 }) {
-  const {
-    media,
-    getState,
-    getContextKey,
-    updateState,
-    clearDesignRedo,
-    queueServerPush,
-    setParam,
-    notify,
-  } = options;
+  const { media, getState, updateState, clearDesignRedo, queueServerPush, setParam, notify } =
+    options;
 
   const acceptImageBlob = useCallback(
     async (
@@ -155,12 +146,9 @@ export function useMediaActions(options: {
       const current = getState().design;
       const targetMode = current.mode;
       const targetParams = current[targetMode];
-      const context = getContextKey();
       const request = media.invalidateImageRequest();
       const isCurrent = (): boolean =>
-        getState().design.mode === targetMode &&
-        getState().design[targetMode] === targetParams &&
-        getContextKey() === context;
+        getState().design.mode === targetMode && getState().design[targetMode] === targetParams;
 
       const { blob, name } = await fetchImageSource(source);
       if (!media.isMounted() || !media.isCurrentImageRequest(request) || !isCurrent()) {
@@ -171,7 +159,7 @@ export function useMediaActions(options: {
 
       await acceptImageBlob(blob, name, { request, isCurrent });
     },
-    [media, getState, getContextKey, acceptImageBlob],
+    [media, getState, acceptImageBlob],
   );
 
   const importLogo = useCallback(
@@ -179,12 +167,9 @@ export function useMediaActions(options: {
       const current = getState().design;
       const targetMode = current.mode;
       const targetParams = current[targetMode];
-      const context = getContextKey();
       const request = media.invalidateLogoRequest();
       const isCurrent = (): boolean =>
-        getState().design.mode === targetMode &&
-        getState().design[targetMode] === targetParams &&
-        getContextKey() === context;
+        getState().design.mode === targetMode && getState().design[targetMode] === targetParams;
 
       const { blob, name } = await fetchImageSource(source, 20 * 1024 * 1024);
       if (!media.isMounted() || !media.isCurrentLogoRequest(request) || !isCurrent()) {
@@ -195,7 +180,7 @@ export function useMediaActions(options: {
 
       await acceptLogoBlob(blob, name, { request, isCurrent });
     },
-    [media, getState, getContextKey, acceptLogoBlob],
+    [media, getState, acceptLogoBlob],
   );
 
   const onImageFile = useCallback(
