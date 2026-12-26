@@ -234,7 +234,7 @@ describe.runIf(findChromeBinary() !== null)("studio controls (headless Chromium)
     await open(1440, 900);
     const sections = (): Promise<Record<string, boolean>> =>
       browser.evaluate(
-        `Object.fromEntries(Array.from(document.querySelectorAll("#controls details"), (el) => [el.querySelector("summary > h5").textContent, el.open]))`,
+        `Object.fromEntries(Array.from(document.querySelectorAll("#controls details"), (el) => [el.querySelector("summary > h3").textContent, el.open]))`,
       );
     const before = await sections();
     const titles = Object.keys(before);
@@ -263,7 +263,7 @@ describe.runIf(findChromeBinary() !== null)("studio controls (headless Chromium)
       second,
       `const before = getComputedStyle(el, "::before");
       return before.content !== "none" && Number.parseFloat(before.borderRightWidth) > 0 &&
-        el.querySelector("h5").getBoundingClientRect().left > el.getBoundingClientRect().left + 12;`,
+        el.querySelector("h3").getBoundingClientRect().left > el.getBoundingClientRect().left + 12;`,
     );
     expect(marker).toBe(true);
   }, 60_000);
@@ -302,7 +302,7 @@ describe.runIf(findChromeBinary() !== null)("studio controls (headless Chromium)
         "const { outlineStyle, outlineWidth } = getComputedStyle(el); return outlineStyle + ' ' + outlineWidth;",
       );
     for (const [box, input] of [
-      ["main div:has(> input[type=number])", "main input[type=number]"],
+      ["header label:has(> input[type=number])", "header input[type=number]"],
       ["#controls label:has(> input[type=color])", "#controls input[type=color]"],
     ] as const) {
       expect(await ring(box)).toMatch(/^none/);

@@ -2,7 +2,7 @@ import { type ReactElement, useState } from "react";
 import { FORMATS, type Format, formatOf } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
 import { Ic, Section } from "../components/controls.tsx";
-import { Caption } from "../components/field.tsx";
+import { Group } from "../components/field.tsx";
 import { tip } from "../components/tooltip.tsx";
 
 const FORMAT_GROUPS = [...new Set(FORMATS.map((entry) => entry.group))];
@@ -68,8 +68,7 @@ export function FormatPanel({
   return (
     <Section title="Format" count={`${format.width}×${format.height}`}>
       {FORMAT_GROUPS.filter((group) => group !== "Custom").map((group) => (
-        <div key={group} className="flex flex-col gap-1">
-          <Caption>{group}</Caption>
+        <Group key={group} title={group}>
           <div className="flex flex-col gap-px">
             {FORMATS.filter((entry) => entry.group === group).map((entry) => (
               <button
@@ -80,18 +79,17 @@ export function FormatPanel({
                 onClick={() => onChange(formatOf(entry.id))}
               >
                 <AspectGlyph width={entry.width} height={entry.height} />
-                <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                <span className="min-w-0 flex-1">{entry.label}</span>
                 <span className="shrink-0 font-mono text-2xs text-fg-3 group-aria-pressed:text-selected-fg-2">
                   {entry.width}×{entry.height}
                 </span>
               </button>
             ))}
           </div>
-        </div>
+        </Group>
       ))}
-      <div className="flex flex-col gap-1">
-        <Caption>Custom</Caption>
-        <div className="flex items-center gap-1.5 text-fg-3">
+      <Group title="Custom">
+        <div className="flex flex-wrap items-center gap-1.5 text-fg-3">
           <SizeInput
             label="Width"
             value={format.width}
@@ -115,7 +113,7 @@ export function FormatPanel({
             <Ic name="swap" size={12} />
           </Button>
         </div>
-      </div>
+      </Group>
     </Section>
   );
 }

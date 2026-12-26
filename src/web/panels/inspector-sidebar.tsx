@@ -67,7 +67,7 @@ export function InspectorSidebar({
     <Pane
       id="controls"
       side="right"
-      label="Controls"
+      label="Inspector"
       focus={focus}
       title={mode === "avatar" ? "Avatar" : "Background"}
       subtitle={params.pattern}

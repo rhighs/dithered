@@ -21,7 +21,7 @@ const cleanups: (() => Promise<void>)[] = [];
 async function clickButton(browser: CdpBrowserSession, selector: string): Promise<void> {
   const clicked = await browser.evaluate<boolean>(`(() => {
     const button = document.querySelector(${JSON.stringify(selector)});
-    if (!(button instanceof HTMLButtonElement) || button.disabled) {
+    if (!(button instanceof HTMLButtonElement) || button.disabled || button.ariaDisabled) {
       return false;
     }
 
@@ -156,7 +156,7 @@ describe.runIf(findChromeBinary() !== null)(
       }>(`(async () => {
       const waitFrame = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const animateButton = document.querySelector('[role="toolbar"] button[data-tip*="Space"]');
+      const animateButton = document.querySelector('[aria-label="Quick toggles"] button[data-tip*="Space"]');
       const beforeAnimate = animateButton.ariaLabel;
       const invertSwitch = Array.from(document.querySelectorAll('button[role="switch"]')).find(
         (el) => el.textContent?.includes("Invert"),

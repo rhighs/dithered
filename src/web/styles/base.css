@@ -17,8 +17,16 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  button:enabled {
+  button:not(:disabled, [aria-disabled="true"]) {
     cursor: pointer;
+  }
+
+  input[type="number"] {
+    appearance: textfield;
+
+    &::-webkit-inner-spin-button {
+      appearance: none;
+    }
   }
 
   ::placeholder {

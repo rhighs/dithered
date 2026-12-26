@@ -27,6 +27,30 @@ const CATCH_DOWNLOADS = `(() => {
   };
 })()`;
 
+const EXPORT = '[data-region="export"]';
+
+const EXPORT_BUTTON = `${EXPORT} > button`;
+
+const HOLD_PNG = `(() => {
+  const { toBlob } = HTMLCanvasElement.prototype;
+  const button = document.querySelector('${EXPORT_BUTTON}');
+  window.busyFrames = 0;
+  (function count() {
+    if (button.ariaBusy === "true" && !window.release) window.busyFrames++;
+    requestAnimationFrame(count);
+  })();
+  HTMLCanvasElement.prototype.toBlob = function (done, ...rest) {
+    toBlob.call(this, (blob) => {
+      window.release = (result = blob) => {
+        window.release = undefined;
+        done(result);
+      };
+    }, ...rest);
+  };
+})()`;
+
+type PngButton = { busy: string; text: string; width: number; isFocused: boolean };
+
 describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)", () => {
   let site: StaticSpaServer;
   let browser: CdpBrowserSession;
@@ -53,6 +77,18 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
   };
 
   const saved = (): Promise<string[]> => browser.evaluate("window.saved");
+
+  const png = (): Promise<PngButton> =>
+    studio.onElement(
+      EXPORT_BUTTON,
+      null,
+      `return {
+        busy: el.ariaBusy,
+        text: el.innerText.trim(),
+        width: el.getBoundingClientRect().width,
+        isFocused: el === document.activeElement,
+      };`,
+    );
 
   const toastShows = (text: string): Promise<true> =>
     waitFor(async () => (await studio.toast()) === text || null, 30_000, 20);
@@ -111,15 +147,80 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
     expect(await saved()).toEqual([`dither-${pattern}-${seed}-64x32.webm`]);
 
     await studio.slide("Length", 30);
-    await studio.click("main button", "WEBM");
-    await waitFor(() =>
-      browser.evaluate<boolean>(`document.querySelector('[data-tip="Cancel"]') !== null`),
-    );
-    await studio.click('[data-tip="Cancel"]');
-    await waitFor(() =>
-      browser.evaluate<boolean>(`document.querySelector('[data-tip="Cancel"]') === null`),
-    );
+    const video = (): Promise<{ text: string; hasIcon: boolean; isFocused: boolean }> =>
+      studio.onElement(
+        `${EXPORT_BUTTON}:nth-of-type(2)`,
+        null,
+        `return {
+          text: el.textContent.trim(),
+          hasIcon: el.querySelector("svg") !== null,
+          isFocused: el === document.activeElement,
+        };`,
+      );
+    await studio.onElement<void>(EXPORT_BUTTON, "WEBM", "el.focus(); el.click();");
+    await waitFor(async () => /^Cancel [1-9]\d*%$/.test((await video()).text), 15_000, 20);
+    expect(await video()).toMatchObject({ hasIcon: true, isFocused: true });
+    await browser.press("Enter");
+    await waitFor(async () => (await video()).text === "WEBM");
+    expect(await video()).toMatchObject({ isFocused: true });
     await studio.wait(300);
+    expect(await saved()).toHaveLength(1);
+  }, 60_000);
+
+  test.each([
+    { how: "clicks", first: () => studio.click(EXPORT_BUTTON, "PNG") },
+    { how: "the S key", first: () => browser.press("s") },
+    {
+      how: "the menu",
+      first: async () => {
+        await studio.openMenu("canvas[data-mode]");
+        await studio.click('[role="menuitem"]', "Save PNG");
+      },
+    },
+  ])(
+    "two PNG exports in a row by $how save one file and show that it is busy",
+    async ({ first }) => {
+      await openStudio();
+      await browser.evaluate<void>(HOLD_PNG);
+      const width = (await png()).width;
+      await studio.onElement<void>(EXPORT_BUTTON, "PNG", "el.focus();");
+
+      await first();
+      await waitFor(() => browser.evaluate<boolean>("Boolean(window.release)"));
+      expect(await browser.evaluate("busyFrames")).toBeGreaterThan(0);
+      expect(await png()).toEqual({ busy: "true", text: "Saving", width, isFocused: true });
+
+      await first();
+      await browser.press("Escape");
+      await studio.click(EXPORT_BUTTON, "PNG");
+      await browser.press("s");
+      await studio.openMenu("canvas[data-mode]");
+      expect(
+        await studio.onElement('[role="menuitem"]', "Copy PNG", "return el.ariaDisabled;"),
+      ).toBe("true");
+      await browser.press("Escape");
+      await browser.evaluate<void>("release()");
+      await toastShows("Saved 1024×1024 PNG");
+      expect(await png()).toEqual({ busy: "false", text: "PNG", width, isFocused: true });
+      await studio.wait(300);
+      expect(await saved()).toHaveLength(1);
+    },
+    60_000,
+  );
+
+  test("a failed PNG export ends the busy state and the next one runs", async () => {
+    await openStudio();
+    await browser.evaluate<void>(HOLD_PNG);
+    await studio.click(EXPORT_BUTTON, "PNG");
+    await waitFor(() => browser.evaluate<boolean>("Boolean(window.release)"));
+    await browser.evaluate<void>("release(null)");
+    await toastShows("png: canvas produced no data");
+    expect(await png()).toMatchObject({ busy: "false", text: "PNG" });
+
+    await studio.click(EXPORT_BUTTON, "PNG");
+    await waitFor(() => browser.evaluate<boolean>("Boolean(window.release)"));
+    await browser.evaluate<void>("release()");
+    await toastShows("Saved 1024×1024 PNG");
     expect(await saved()).toHaveLength(1);
   }, 60_000);
 

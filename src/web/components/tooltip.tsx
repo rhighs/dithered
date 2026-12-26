@@ -120,7 +120,7 @@ export function Tooltip(): ReactElement {
       id={TOOLTIP_ID}
       popover="hint"
       role="tooltip"
-      className="tip-centered wrap-anywhere pointer-events-none m-1.5 w-max max-w-60 animate-fade-fast rounded-xs bg-inverse px-1.75 py-0.75 font-medium text-on-inverse text-xs shadow-sm forced-colors:border"
+      className="tip-centered wrap-anywhere pointer-events-none m-1.5 w-max max-w-[min(15rem,100vw-1rem)] animate-fade-fast rounded-xs bg-inverse px-1.75 py-0.75 font-medium text-on-inverse text-xs shadow-sm forced-colors:border"
     />
   );
 }

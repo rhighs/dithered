@@ -17,7 +17,7 @@ import {
 } from "../../core/params.ts";
 import { Button, Chip } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
-import { ColorSwatch, Field, Hint } from "../components/field.tsx";
+import { ColorSwatch, Field, Group, Hint } from "../components/field.tsx";
 import { useStableKeys } from "../components/stable-keys.ts";
 import { tip } from "../components/tooltip.tsx";
 import { useScrollPreview } from "../use-media-query.ts";
@@ -163,40 +163,42 @@ export function ParamsPanel({
           options={DITHERS}
           onChange={(value) => set("ditherMode", value)}
         />
-        <Slider
-          label="Spread"
-          value={params.ditherAmount}
-          min={0}
-          max={2.5}
-          step={0.01}
-          reset={defaults.ditherAmount}
-          onChange={(value) => set("ditherAmount", value)}
-        />
-        <Segmented
-          label="Dither motion"
-          value={params.ditherMotion}
-          onChange={(value) => set("ditherMotion", value)}
-          options={DITHER_MOTIONS.map((entry) => ({
-            value: entry.id,
-            label: entry.label,
-            tip: entry.hint,
-          }))}
-        />
-        {params.ditherMotion === "locked" ? null : (
+        <Group disabled={params.ditherMode === "none"}>
           <Slider
-            label="Dither speed"
-            value={params.ditherSpeed}
-            min={1}
-            max={8}
-            step={1}
-            reset={1}
-            format={(value) => `${value}× per loop`}
-            onChange={(value) => set("ditherSpeed", value)}
+            label="Spread"
+            value={params.ditherAmount}
+            min={0}
+            max={2.5}
+            step={0.01}
+            reset={defaults.ditherAmount}
+            onChange={(value) => set("ditherAmount", value)}
           />
-        )}
-        {!params.animate && params.ditherMotion !== "locked" ? (
-          <Hint>Dither motion plays while animating.</Hint>
-        ) : null}
+          <Segmented
+            label="Dither motion"
+            value={params.ditherMotion}
+            onChange={(value) => set("ditherMotion", value)}
+            options={DITHER_MOTIONS.map((entry) => ({
+              value: entry.id,
+              label: entry.label,
+              tip: entry.hint,
+            }))}
+          />
+          {params.ditherMotion === "locked" ? null : (
+            <Slider
+              label="Dither speed"
+              value={params.ditherSpeed}
+              min={1}
+              max={8}
+              step={1}
+              reset={1}
+              format={(value) => `${value}× per loop`}
+              onChange={(value) => set("ditherSpeed", value)}
+            />
+          )}
+          {!params.animate && params.ditherMotion !== "locked" ? (
+            <Hint>Dither motion plays while animating.</Hint>
+          ) : null}
+        </Group>
       </Section>
 
       <Section title="Tone">
@@ -238,7 +240,7 @@ export function ParamsPanel({
             <Button
               variant="ghost"
               size="icon-sm"
-              disabled={palette.length <= 2}
+              unavailable={palette.length <= 2}
               onClick={() => setPalette(palette.slice(0, -1))}
               aria-label="Remove colour"
             >
@@ -247,7 +249,7 @@ export function ParamsPanel({
             <Button
               variant="ghost"
               size="icon-sm"
-              disabled={palette.length >= 8}
+              unavailable={palette.length >= 8}
               onClick={() => setPalette([...palette, palette.at(-1) ?? "#ffffff"])}
               aria-label="Add colour"
             >
@@ -335,26 +337,28 @@ export function ParamsPanel({
           checked={params.animate}
           onChange={(value) => set("animate", value)}
         />
-        <Segmented
-          label="Driven by"
-          value={params.drive}
-          onChange={(value) => set("drive", value)}
-          options={DRIVES.map((entry) => ({ value: entry.id, label: entry.label }))}
-        />
-        <Hint>
-          {params.drive === "time"
-            ? "Loops on its own. Video exports always use time."
-            : `Moves as the page scrolls, in the HTML embed.${hasScrollPreview ? " To try it, use the slider under the preview or the wheel over it." : ""}`}
-        </Hint>
-        <Slider
-          label="Speed"
-          value={params.speed}
-          min={0.05}
-          max={4}
-          step={0.05}
-          reset={defaults.speed}
-          onChange={(value) => set("speed", value)}
-        />
+        <Group disabled={!params.animate}>
+          <Segmented
+            label="Driven by"
+            value={params.drive}
+            onChange={(value) => set("drive", value)}
+            options={DRIVES.map((entry) => ({ value: entry.id, label: entry.label }))}
+          />
+          <Hint>
+            {params.drive === "time"
+              ? "Loops on its own. Video exports always use time."
+              : `Moves as the page scrolls, in the HTML embed.${hasScrollPreview ? " To try it, use the slider under the preview or the wheel over it." : ""}`}
+          </Hint>
+          <Slider
+            label="Speed"
+            value={params.speed}
+            min={0.05}
+            max={4}
+            step={0.05}
+            reset={defaults.speed}
+            onChange={(value) => set("speed", value)}
+          />
+        </Group>
         <Slider
           label="Steps"
           value={params.steps}

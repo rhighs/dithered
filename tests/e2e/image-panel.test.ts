@@ -108,12 +108,12 @@ describe.runIf(findChromeBinary() !== null)("image panel (headless Chromium)", (
 
   const background = async (): Promise<Params> => (await page.settled()).background;
 
-  const undo = (): Promise<void> => page.click('main button[aria-label="Undo"]');
+  const undo = (): Promise<void> => page.click('header button[aria-label="Undo"]');
 
   const imagePanel = (): Promise<string[]> =>
     browser.evaluate<string[]>(`(() => {
       const panel = Array.from(document.querySelectorAll("#controls details"))
-        .find((entry) => entry.querySelector("h5").textContent === "Image");
+        .find((entry) => entry.querySelector("h3").textContent === "Image");
       return Array.from(panel.querySelectorAll("label, fieldset"))
         .map((entry) => entry.getAttribute("aria-label") ?? entry.textContent);
     })()`);
@@ -255,10 +255,10 @@ describe.runIf(findChromeBinary() !== null)("image panel (headless Chromium)", (
     expect(await background()).toEqual({ ...image, scale: 3 });
   }, 60_000);
 
-  test("Choose image in the panel blends even after the Image tile was dismissed", async () => {
+  test("The picker in the panel blends even after the Image tile was dismissed", async () => {
     await open();
     await page.click(IMAGE_TILE);
-    await page.click("#controls button", "Choose image");
+    await page.click("#controls button", "Drop an image");
     await pick("panel.png");
     expect(await background()).toEqual(BLENDED);
   }, 60_000);

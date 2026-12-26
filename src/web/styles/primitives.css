@@ -23,7 +23,7 @@
 
   @supports (top: anchor(bottom)) {
     position-anchor: --toolbar;
-    inset: calc(anchor(bottom) + --spacing(2)) anchor(right) auto anchor(left);
+    inset: calc(max(var(--safe-top), anchor(bottom)) + --spacing(2)) anchor(right) auto anchor(left);
   }
 }
 
@@ -125,6 +125,10 @@
     outline: 2px solid var(--color-focus);
     outline-offset: 1px;
   }
+
+  & :focus-visible {
+    outline-width: 0;
+  }
 }
 
 @utility disclosure {
@@ -209,10 +213,6 @@
 
     &:active::-webkit-slider-thumb {
       scale: 1.15;
-    }
-
-    &:focus-visible::-webkit-slider-thumb {
-      box-shadow: 0 0 0 2px var(--color-focus);
     }
   }
 

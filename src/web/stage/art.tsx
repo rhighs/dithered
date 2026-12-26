@@ -275,9 +275,10 @@ export function ArtStage({
         ) : (
           <canvas
             ref={canvasRef}
-            className={`pixelated checkerboard max-h-full max-w-full shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
+            className={`pixelated max-h-full max-w-full shadow-lg forced-color-adjust-none ${mode === "avatar" ? "checkerboard rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
             data-mode={mode}
             style={{ width: view.width, height: view.height }}
+            role="img"
             aria-label={`${params.pattern} ${mode}`}
             onPointerMove={live ? onPointer : undefined}
             onPointerDown={live ? onPointer : undefined}
@@ -302,7 +303,7 @@ export function ArtStage({
         {params.pattern === "image" && !hasImage && !error ? (
           <button
             type="button"
-            className="absolute inset-2 m-auto flex h-35 max-h-full w-65 max-w-full flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
+            className="absolute inset-2 m-auto flex h-35 max-h-[calc(100%-1rem)] w-65 max-w-[calc(100%-1rem)] flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
             onClick={onPickImage}
           >
             <Ic name="upload" size={26} />

@@ -89,8 +89,8 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
 
   const history = (): Promise<{ undo: boolean; redo: boolean }> =>
     browser.evaluate(`({
-      undo: !document.querySelector('button[aria-label="Undo"]').disabled,
-      redo: !document.querySelector('button[aria-label="Redo"]').disabled,
+      undo: !document.querySelector('button[aria-label="Undo"]').ariaDisabled,
+      redo: !document.querySelector('button[aria-label="Redo"]').ariaDisabled,
     })`);
 
   const undo = (times = 1): Promise<void> => browser.press("z", { ctrl: true, times });
@@ -110,7 +110,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
       }));`,
     );
     await waitFor(() =>
-      browser.evaluate<boolean>(`document.activeElement?.getAttribute("role") === "menuitem"`),
+      browser.evaluate<boolean>(`Boolean(document.activeElement?.matches('[role^="menuitem"]'))`),
     );
   };
 
@@ -330,7 +330,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect((await settled()).avatar).toMatchObject({ ...LOGO, fit: "contain" });
     await undo();
 
-    await click("aside header button", "Reset");
+    await click("#controls header button", "Reset");
     expect(await toastText()).toBe("Design resetUndo");
     expect(
       await browser.evaluate<number>(`(() => {
@@ -348,7 +348,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect(await settled()).toEqual(IMAGE_WITH_LOGO);
     expect(await toastText()).toBeNull();
 
-    await click("aside header button", "Reset");
+    await click("#controls header button", "Reset");
     await browser.press("i");
     expect(await toastText()).toBeNull();
   }, 60_000);
@@ -385,7 +385,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
         `return el.getAttribute("aria-disabled");`,
       ),
     ).toBe("true");
-    await click('[role="menuitem"]', "Use Image");
+    await click('[role="menuitemcheckbox"]', "Use Image");
     expect(await browser.evaluate<number>("window.pickerOpened")).toBe(3);
     expect(await settled()).toEqual(checker);
     expect(await history()).toEqual({ undo: false, redo: false });
@@ -396,7 +396,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect((await settled()).avatar.pattern).toBe("checker");
 
     const sections = await browser.evaluate<string[]>(
-      `Array.from(document.querySelectorAll("details h5")).map((el) => el.textContent)`,
+      `Array.from(document.querySelectorAll("details h3")).map((el) => el.textContent)`,
     );
     expect(sections).toEqual(expect.arrayContaining(["Image", "Interaction"]));
     await onElement<void>("details label", "Image URL", "");

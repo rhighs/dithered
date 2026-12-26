@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buildPage, type Placement } from "../core/embed.ts";
-import type { Mode } from "../core/params.ts";
+import type { Mode, Params } from "../core/params.ts";
 import type { HtmlResult, VideoOptions } from "../core/protocol.ts";
 import { exportHtml, type StudioState } from "../core/studio-state.ts";
 import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
@@ -9,6 +9,7 @@ import { type AvatarSize, outputSizeFor, shareUrl } from "./studio-persistence.t
 
 export type StudioExportActions = {
   progress: number | null;
+  isExportingPng: boolean;
   savePng: () => Promise<void>;
   copyPng: () => Promise<void>;
   saveVideo: () => Promise<void>;
@@ -19,6 +20,11 @@ export type StudioExportActions = {
   buildEmbedResult: (where: Placement, mode?: Mode) => HtmlResult;
 };
 
+const nextPaint = (): Promise<void> =>
+  new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+
+type RenderedPng = { blob: Blob; params: Params; width: number; height: number };
+
 export function useStudioExports(options: {
   getState: () => StudioState;
   avatarSize: AvatarSize;
@@ -28,6 +34,8 @@ export function useStudioExports(options: {
 }): StudioExportActions {
   const { getState, avatarSize, video, placement, notify } = options;
   const [progress, setProgress] = useState<number | null>(null);
+  const [isExportingPng, setExportingPng] = useState(false);
+  const pngPendingRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -64,33 +72,47 @@ export function useStudioExports(options: {
     [getState, avatarSize],
   );
 
-  const renderCurrentPng = useCallback(async () => {
-    const { design } = getState();
-    const { width, height } = outputSizeFor(design, avatarSize);
-    const params = design[design.mode];
-    const blob = await exclusive(() =>
-      renderPng(exportRenderer(), params, width, height, params.phase),
-    );
-    return { blob, params, width, height };
-  }, [getState, avatarSize]);
+  const exportPng = useCallback(
+    async (deliver: (png: RenderedPng) => Promise<void> | void) => {
+      if (pngPendingRef.current) {
+        return;
+      }
+
+      const { design } = getState();
+      const { width, height } = outputSizeFor(design, avatarSize);
+      const params = design[design.mode];
+      pngPendingRef.current = true;
+      setExportingPng(true);
+
+      await attempt(async () => {
+        await nextPaint();
+        const blob = await exclusive(() =>
+          renderPng(exportRenderer(), params, width, height, params.phase),
+        );
+        await deliver({ blob, params, width, height });
+      });
+
+      setExportingPng(false);
+      pngPendingRef.current = false;
+    },
+    [attempt, getState, avatarSize],
+  );
 
   const savePng = useCallback(
     () =>
-      attempt(async () => {
-        const { blob, params, width, height } = await renderCurrentPng();
+      exportPng(({ blob, params, width, height }) => {
         download(blob, fileName(params, width, height, "png"));
         notify(`Saved ${width}×${height} PNG`);
       }),
-    [attempt, renderCurrentPng, notify],
+    [exportPng, notify],
   );
 
   const copyPng = useCallback(
     () =>
-      attempt(async () => {
-        const { blob, width, height } = await renderCurrentPng();
-        await reportCopy(clipboardPng(blob), `Copied ${width}×${height} PNG`);
-      }),
-    [attempt, renderCurrentPng, reportCopy],
+      exportPng(({ blob, width, height }) =>
+        reportCopy(clipboardPng(blob), `Copied ${width}×${height} PNG`),
+      ),
+    [exportPng, reportCopy],
   );
 
   const saveVideo = useCallback(async () => {
@@ -158,6 +180,7 @@ export function useStudioExports(options: {
 
   return {
     progress,
+    isExportingPng,
     savePng,
     copyPng,
     saveVideo,

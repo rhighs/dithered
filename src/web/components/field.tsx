@@ -3,7 +3,7 @@ import type { ComponentProps, ReactElement, ReactNode } from "react";
 const LAYOUTS = {
   column: "flex flex-col gap-1",
   inline: "flex items-center justify-between gap-1",
-  action: "grid grid-cols-[minmax(0,1fr)_auto] items-start gap-1",
+  action: "grid grid-cols-[minmax(0,1fr)_auto] gap-1",
 };
 
 export function Field({
@@ -31,9 +31,27 @@ export function Hint({ children }: { children: ReactNode }): ReactElement {
   return <p className="text-fg-3 text-xs">{children}</p>;
 }
 
-export function Caption({ children }: { children: ReactNode }): ReactElement {
+export function Group({
+  title,
+  disabled = false,
+  children,
+}: {
+  title?: string;
+  disabled?: boolean;
+  children: ReactNode;
+}): ReactElement {
   return (
-    <span className="font-semibold text-2xs text-fg-3 uppercase tracking-caps">{children}</span>
+    <fieldset
+      className="flex min-w-0 flex-col gap-3 disabled:pointer-events-none disabled:opacity-40"
+      disabled={disabled}
+    >
+      {title ? (
+        <legend className="mb-1 font-semibold text-2xs text-fg-3 uppercase tracking-caps">
+          {title}
+        </legend>
+      ) : null}
+      {children}
+    </fieldset>
   );
 }
 

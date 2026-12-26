@@ -24,7 +24,7 @@ const TIPS = `(() => {
     shows,
     find: (root) =>
       Array.from(document.querySelectorAll(root + " [data-tip]"))
-        .filter((el) => !el.disabled && el.checkVisibility({ visibilityProperty: true })),
+        .filter((el) => !el.matches(":disabled") && el.checkVisibility({ visibilityProperty: true })),
     centre: (el) => {
       el.scrollIntoView({ block: "center" });
       const { x, y, width, height } = el.getBoundingClientRect();
@@ -128,7 +128,7 @@ describe.runIf(findChromeBinary() !== null)("studio tooltips (headless Chromium)
           for (const mode of ["avatar", "background"] as const) {
             await open(width, height, mode);
             const view = `${mode} at ${width}x${height}`;
-            const main = await problemsIn("main");
+            const main = await problemsIn("[data-region=column]");
             expect(main.problems, view).toEqual([]);
             expect(main.count, view).toBeGreaterThanOrEqual(mode === "avatar" ? 15 : 13);
 
@@ -164,7 +164,9 @@ describe.runIf(findChromeBinary() !== null)("studio tooltips (headless Chromium)
       expect(before).toContain("Copy share link | ");
       for (const name of ["Live snippet for any web page", "Save PNG (S)"]) {
         const button = `main [data-tip="${name}"]`;
-        await browser.evaluate<void>(`document.querySelector("main").scrollTo(0, 0)`);
+        await browser.evaluate<void>(
+          `document.querySelector("[data-region=column]").scrollTo(0, 0)`,
+        );
         const { x, y } = await studio.pointAt(button);
         await browser.moveTo(x, y);
         await waitFor(

@@ -56,7 +56,7 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
     await browser.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
   };
 
-  test("nothing between the canvas and main clips its shadow or its working outline", async () => {
+  test("nothing between the canvas and the column clips its shadow or its working outline", async () => {
     await openWith(AGENT, DEFAULT_DESIGN);
     await waitFor(() => browser.evaluate<boolean>("Boolean(window.ask)"));
     await browser.evaluate<void>("work(1)");
@@ -79,7 +79,7 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
         "canvas[data-mode]",
         null,
         `const clips = [];
-        for (let at = el.parentElement; at.tagName !== "MAIN"; at = at.parentElement) {
+        for (let at = el.parentElement; at.dataset.region !== "column"; at = at.parentElement) {
           if (getComputedStyle(at).overflow !== "visible") clips.push(at.className);
         }
         const { outlineWidth, outlineOffset } = getComputedStyle(el);
@@ -89,12 +89,12 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
       expect(reach).toBe(6);
 
       const { left, top, right, bottom } = await probe.box("canvas[data-mode]");
-      const main = await probe.box("main");
+      const column = await probe.box("[data-region=column]");
       const toolbar = await probe.box('[data-region="toolbar"]');
-      expect(left - reach).toBeGreaterThanOrEqual(main.left);
-      expect(right + reach).toBeLessThanOrEqual(main.right);
+      expect(left - reach).toBeGreaterThanOrEqual(column.left);
+      expect(right + reach).toBeLessThanOrEqual(column.right);
       expect(top - reach).toBeGreaterThanOrEqual(toolbar.bottom);
-      expect(bottom + reach).toBeLessThanOrEqual(main.bottom);
+      expect(bottom + reach).toBeLessThanOrEqual(column.bottom);
     }
   }, 60_000);
 
@@ -192,17 +192,11 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
     expect(x).toEqual(y);
     expect(x?.width).toBeGreaterThan(100);
 
-    const formats = await browser.evaluate<{ name: string; whole: boolean; space: string }[]>(
-      `Array.from(document.querySelectorAll("#controls button[aria-pressed]:has(> span + span + span)"))
-        .map((el) => ({ el, name: el.children[1], size: el.children[2] }))
-        .map(({ el, name, size }) => ({
-          name: name.textContent,
-          whole: size.scrollWidth <= size.clientWidth && size.getBoundingClientRect().right <= el.getBoundingClientRect().right,
-          space: getComputedStyle(name).textOverflow,
-        }))`,
-    );
-    expect(formats.length).toBeGreaterThan(10);
-    expect(formats.filter(({ whole, space }) => !whole || space !== "ellipsis")).toEqual([]);
+    const formats = "#controls button[aria-pressed]:has(> span + span + span)";
+    expect(
+      await browser.evaluate<number>(`document.querySelectorAll("${formats}").length`),
+    ).toBeGreaterThan(10);
+    expect(await probe.cutText(formats)).toEqual([]);
   }, 60_000);
 
   test("the drop zones stack in a narrow window and sit side by side in a wide one", async () => {
@@ -240,12 +234,50 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
 
     await studio.click("main [aria-expanded]", "Variations");
     expect(await shown()).toBe(8);
-    expect(await probe.report("main")).toMatchObject({ clipped: [], overlaps: [] });
+    expect(await probe.report("[data-region=column]")).toMatchObject({ clipped: [], overlaps: [] });
     await studio.click("main [aria-expanded]", "Variations");
     expect(await shown()).toBe(0);
 
     await studio.resize(1440, 900);
     await studio.frames(3);
     expect(await shown()).toBe(0);
+  }, 60_000);
+
+  test("every section arrow sits right before its title, open or closed, with or without a value", async () => {
+    await open({ ...DEFAULT_DESIGN, mode: "background", format: formatOf("desktop-hd") });
+    const gaps = (): Promise<number[]> =>
+      browser.evaluate(`Array.from(document.querySelectorAll("#controls summary, main h2 > button"), (el) => {
+        const title = document.createRange();
+        title.selectNodeContents(el.querySelector("h3") ?? el);
+        const { paddingLeft } = getComputedStyle(el);
+        return Math.round((title.getBoundingClientRect().left - el.getBoundingClientRect().left - Number.parseFloat(paddingLeft)) * 10) / 10;
+      })`);
+    const toggle = (): Promise<void> =>
+      browser.evaluate(
+        `document.querySelectorAll("#controls summary, main h2 > button").forEach((el) => el.click())`,
+      );
+    const [first] = await gaps();
+    expect(first).toBeGreaterThan(8);
+    for (let round = 0; round < 2; round++) {
+      const all = await gaps();
+      expect(all.length).toBeGreaterThan(11);
+      expect(new Set(all)).toEqual(new Set([first]));
+      await toggle();
+    }
+  }, 60_000);
+
+  test("inline panes scroll their last line clear of the bottom safe area", async () => {
+    await open(DEFAULT_DESIGN);
+    await studio.safeArea({ bottom: 34 });
+    for (const [pane, last] of [
+      ["#patterns > div", '[role="option"]:last-child'],
+      ["#controls > div", "#controls > div > p"],
+    ] as const) {
+      await studio.onElement(pane, null, "el.scrollTop = el.scrollHeight;");
+      const { top, bottom } = await probe.box(last);
+      expect(bottom, pane).toBeLessThanOrEqual(900 - 34);
+      expect(top, pane).toBeGreaterThan(700);
+    }
+    await studio.safeArea({});
   }, 60_000);
 });

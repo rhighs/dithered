@@ -158,7 +158,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       await waitFor(async () => (await probeServerHealth(serve.url, 400))?.tabs === 1);
 
       const toggles: Record<string, () => Promise<void>> = {
-        toolbar: () => studio.click('[role="toolbar"] button[data-tip*="Space"]'),
+        toolbar: () => studio.click('[aria-label="Quick toggles"] button[data-tip*="Space"]'),
         Space: () => browser.press(" "),
         "context menu": async () => {
           await studio.openMenu("canvas[data-mode]");
@@ -185,7 +185,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
         expect(phase, name).toBeLessThan(TURN);
         expect(phases.at(-1), name).toBe(phase);
 
-        await studio.click('[role="toolbar"] button[data-tip*="Space"]');
+        await studio.click('[aria-label="Quick toggles"] button[data-tip*="Space"]');
         await waitFor(async () => (await spied<number>("phases.length")) > phases.length + 2);
         const resumed = (await spied<number[]>("phases")).slice(phases.length - 1);
         const steps = resumed.slice(1).map((value, i) => travelled(resumed[i] ?? 0, value));
@@ -273,7 +273,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     expect(before.vtile).toBe(8);
 
     await studio.slide("Speed", 3);
-    await studio.click('[role="toolbar"] button[data-tip*="Space"]');
+    await studio.click('[aria-label="Quick toggles"] button[data-tip*="Space"]');
     await studio.click('fieldset[aria-label="Driven by"] button', "Scroll");
     await studio.click("details button", "Swirl");
     for (const label of ["Radius", "Strength", "Smoothing"]) {

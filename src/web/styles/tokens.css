@@ -126,6 +126,7 @@
   --color-accent-fg: light-dark(var(--light-accent-fg), var(--dark-accent-fg));
   --color-scenario: light-dark(var(--light-scenario), var(--dark-scenario));
   --color-focus: light-dark(var(--light-focus), var(--dark-focus));
+  --color-focus-inverse: light-dark(var(--dark-focus), var(--light-focus));
   --color-ok: light-dark(var(--light-ok), var(--dark-ok));
   --color-warn: light-dark(var(--light-warn), var(--dark-warn));
   --color-danger: light-dark(var(--light-danger), var(--dark-danger));
@@ -165,12 +166,12 @@
   --radius-lg: 12px;
   --radius-xl: 16px;
 
-  --breakpoint-sm: 640px;
-  --breakpoint-md: 900px;
-  --breakpoint-lg: 1101px;
-  --width-rail: 252px;
-  --width-inspector: 316px;
-  --width-inspector-compact: 300px;
+  --breakpoint-sm: 40em;
+  --breakpoint-md: 56.25em;
+  --breakpoint-lg: 68.8125em;
+  --width-rail: 15.75rem;
+  --width-inspector: 19.75rem;
+  --width-inspector-compact: 18.75rem;
   --spacing-control: 28px;
   --spacing-control-sm: 24px;
   --spacing-thumb: 14px;
@@ -262,7 +263,7 @@
 }
 
 @layer theme {
-  @media (pointer: coarse), (width <= 768px) {
+  @media (pointer: coarse), (width <= 48em) {
     :root {
       --spacing-control: 40px;
       --spacing-control-sm: 40px;
@@ -314,6 +315,7 @@
       --color-accent-soft: Canvas;
       --color-accent-fg: CanvasText;
       --color-focus: Highlight;
+      --color-focus-inverse: Highlight;
       --color-ok: CanvasText;
       --color-warn: CanvasText;
       --color-danger: CanvasText;

@@ -3,7 +3,7 @@ import { blendWithPattern, FIRST_MIX, imageOnly, isImageAlone } from "../../core
 import { COLOR_MAPS, FITS, IMAGE_BLENDS, type Mode, type Params } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
 import { Ic, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
-import { Hint } from "../components/field.tsx";
+import { Group, Hint } from "../components/field.tsx";
 import { UrlImport } from "../components/media-field.tsx";
 import { tip } from "../components/tooltip.tsx";
 import type { LoadedImage } from "../image.ts";
@@ -44,6 +44,25 @@ function LoadedMedia({
   );
 }
 
+function MediaPicker({
+  kind,
+  onPick,
+}: {
+  kind: "image" | "logo";
+  onPick: () => void;
+}): ReactElement {
+  return (
+    <button
+      type="button"
+      className="flex min-h-16 items-center justify-center gap-1.5 rounded-sm border border-border-strong border-dashed bg-surface px-3 py-2 font-medium hover:border-accent hover:text-accent-fg"
+      data-drop-target={kind}
+      onClick={onPick}
+    >
+      <Ic name="upload" /> Drop {kind === "image" ? "an image" : "a logo"}, or choose…
+    </button>
+  );
+}
+
 export function ImagePanel({
   image,
   mode,
@@ -68,9 +87,7 @@ export function ImagePanel({
       {image ? (
         <LoadedMedia kind="image" name={image.name} onPick={onPick} onClear={onClear} />
       ) : (
-        <Button variant="ghost" onClick={onPick}>
-          <Ic name="upload" /> Choose image…
-        </Button>
+        <MediaPicker kind="image" onPick={onPick} />
       )}
       <UrlImport label="Image URL" onImport={onImport} />
       {image ? (
@@ -151,9 +168,7 @@ export function LogoPanel({
       {logo ? (
         <LoadedMedia kind="logo" name={logo.name} onPick={onPick} onClear={onClear} />
       ) : (
-        <Button variant="ghost" className="h-16" onClick={onPick} data-drop-target="logo">
-          <Ic name="upload" /> Drop a logo, or choose…
-        </Button>
+        <MediaPicker kind="logo" onPick={onPick} />
       )}
       <UrlImport label="Logo URL" onImport={onImport} />
       {logo ? (
@@ -163,71 +178,73 @@ export function LogoPanel({
             checked={params.logo}
             onChange={(value) => set("logo", value)}
           />
-          <Slider
-            label="Size"
-            value={params.logoSize}
-            min={0.1}
-            max={1.4}
-            step={0.01}
-            reset={0.55}
-            format={formatPercent}
-            onChange={(value) => set("logoSize", value)}
-          />
-          <Slider
-            label="Tone"
-            value={params.logoTone}
-            min={0}
-            max={1}
-            step={0.01}
-            reset={1}
-            format={(value) => (value > 0.66 ? "Light" : value < 0.34 ? "Dark" : "Mid")}
-            onChange={(value) => set("logoTone", value)}
-          />
-          <Slider
-            label="Solid"
-            value={params.logoMix}
-            min={0}
-            max={1}
-            step={0.01}
-            reset={1}
-            format={formatPercent}
-            onChange={(value) => set("logoMix", value)}
-          />
-          <Slider
-            label="Halo"
-            value={params.logoHalo}
-            min={0}
-            max={1}
-            step={0.01}
-            reset={0.5}
-            format={formatPercent}
-            onChange={(value) => set("logoHalo", value)}
-          />
-          <div className="grid grid-cols-2 gap-3">
+          <Group disabled={!params.logo}>
             <Slider
-              label="X"
-              value={params.logoX}
-              min={-reach.x}
-              max={reach.x}
+              label="Size"
+              value={params.logoSize}
+              min={0.1}
+              max={1.4}
               step={0.01}
-              reset={0}
-              onChange={(value) => set("logoX", value)}
+              reset={0.55}
+              format={formatPercent}
+              onChange={(value) => set("logoSize", value)}
             />
             <Slider
-              label="Y"
-              value={params.logoY}
-              min={-reach.y}
-              max={reach.y}
+              label="Tone"
+              value={params.logoTone}
+              min={0}
+              max={1}
               step={0.01}
-              reset={0}
-              onChange={(value) => set("logoY", value)}
+              reset={1}
+              format={(value) => (value > 0.66 ? "Light" : value < 0.34 ? "Dark" : "Mid")}
+              onChange={(value) => set("logoTone", value)}
             />
-          </div>
-          <Switch
-            label="Keep the logo's own shading"
-            checked={params.logoColors}
-            onChange={(value) => set("logoColors", value)}
-          />
+            <Slider
+              label="Solid"
+              value={params.logoMix}
+              min={0}
+              max={1}
+              step={0.01}
+              reset={1}
+              format={formatPercent}
+              onChange={(value) => set("logoMix", value)}
+            />
+            <Slider
+              label="Halo"
+              value={params.logoHalo}
+              min={0}
+              max={1}
+              step={0.01}
+              reset={0.5}
+              format={formatPercent}
+              onChange={(value) => set("logoHalo", value)}
+            />
+            <div className="grid grid-cols-2 gap-3">
+              <Slider
+                label="X"
+                value={params.logoX}
+                min={-reach.x}
+                max={reach.x}
+                step={0.01}
+                reset={0}
+                onChange={(value) => set("logoX", value)}
+              />
+              <Slider
+                label="Y"
+                value={params.logoY}
+                min={-reach.y}
+                max={reach.y}
+                step={0.01}
+                reset={0}
+                onChange={(value) => set("logoY", value)}
+              />
+            </div>
+            <Switch
+              label="Keep the logo's own shading"
+              checked={params.logoColors}
+              onChange={(value) => set("logoColors", value)}
+            />
+          </Group>
         </>
       ) : null}
     </Section>
