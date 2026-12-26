@@ -5,6 +5,9 @@ files carry zero comments of any kind, except parser-required `#!/usr/bin/env no
 executable entry files (`src/cli/index.ts`, `scripts/guards.ts`); put explanations in names, types,
 tests, or commit messages.
 
+The browser suites in `tests/e2e/` are skipped without a warning when no Chrome or Chromium is found.
+Set `DITHERED_CHROME` to its path, and do not count a run that skipped them as a passing check.
+
 Follow these repository constraints:
 
 - Delete orphaned files, symbols, CSS, types, dependencies, and tests before adding replacements.
@@ -24,6 +27,13 @@ Follow these repository constraints:
 - Style the studio with Tailwind utilities in components. Keep every colour, size, radius, shadow,
   and duration token in `src/web/styles/tokens.css`, put other custom CSS in a layer or `@utility`,
   and never select elements by a styling class in runtime code or tests.
+- Support Baseline 2025 in the studio: a feature that every major browser shipped by the end of 2025
+  needs no fallback. A newer or non-Baseline feature needs detection (`@supports`, `CSS.supports`, or
+  a property check) with a light fallback, a plain final state where it is ignored, or a clear
+  message. Add no polyfills and never infer support from the user agent.
+- Keep the layers one-way: `src/core/` imports no other layer, `src/web/` and `src/server/` import
+  only `src/core/`, `src/mcp/` imports `src/core/` and `src/server/`, and `src/cli/` may import those
+  three. The one exception is `src/server/http.ts`, which imports `src/mcp/http.ts` to mount `/mcp`.
 - Preserve full surface parity across the CLI (`src/cli/`), MCP (`src/mcp/`), REST (`src/server/`),
   and the browser studio (`src/web/`, two modes only: Avatar and Background).
 - Keep prose factual and plain: no em dashes, no exclamation marks, no marketing vocabulary, no

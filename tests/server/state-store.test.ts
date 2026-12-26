@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_DESIGN } from "../../src/core/params.ts";
 import { setDesign, setMedia, undo } from "../../src/core/studio-state.ts";
 import { resolveStateFilePath, StudioStateStore } from "../../src/server/state-store.ts";
@@ -17,7 +17,10 @@ async function makeTempDir(): Promise<string> {
   return dir;
 }
 
+const warnings = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+
 afterEach(async () => {
+  warnings.mockClear();
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop();
     if (dir) {
@@ -170,6 +173,47 @@ describe("StudioStateStore", () => {
       { ...DEFAULT_DESIGN, mode: "background" },
     ]);
     expect(state.revision).toBe(0);
+    expect(warnings).toHaveBeenCalledOnce();
+  });
+
+  test.each([
+    ["image", { image: { dataUrl: "data:text/html;base64,AAAA" } }],
+    ["image", { image: "photo.png", logo: null }],
+    ["logo", { image: null, logo: { data: "not base64!", mime: "image/png" } }],
+    ["logo", { logo: { data: PNG_1X1_BASE64 } }],
+    ["media", [1]],
+  ])("warns once that a malformed %s was dropped: %j", async (part, media) => {
+    const stateFile = join(await makeTempDir(), "state.json");
+    const malformed = JSON.stringify({ media });
+    await writeFile(stateFile, malformed);
+
+    const store = await StudioStateStore.open(stateFile);
+    await store.reload();
+    expect(store.getState().media).toEqual({ image: null, logo: null });
+    expect(warnings).toHaveBeenCalledOnce();
+    expect(warnings).toHaveBeenLastCalledWith(
+      expect.stringContaining(`State file ${stateFile}: ignored the malformed ${part} (`),
+    );
+
+    await store.mutate((state) => setDesign(state, { params: { seed: 7 } }));
+    await store.reload();
+    expect(warnings).toHaveBeenCalledOnce();
+
+    await writeFile(stateFile, malformed);
+    await store.reload();
+    expect(warnings).toHaveBeenCalledTimes(2);
+  });
+
+  test("gives no warning for valid, null, or missing media", async () => {
+    const stateFile = join(await makeTempDir(), "state.json");
+    const store = await StudioStateStore.open(stateFile);
+    const logo = { data: PNG_1X1_BASE64, mime: "image/png", name: "mark.png" };
+
+    for (const media of [{ logo }, { image: null, logo: null }, {}, null, undefined]) {
+      await writeFile(stateFile, JSON.stringify({ media }));
+      await store.reload();
+    }
+    expect(warnings).not.toHaveBeenCalled();
   });
 
   test("throws a clear error on corrupt JSON state files", async () => {

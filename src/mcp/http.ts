@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
-import { errorMessage } from "../core/errors.ts";
+import { errorMessage, InvalidInput } from "../core/errors.ts";
 import type { DitheredBackend } from "../server/backend.ts";
 import type { McpRequestHandler } from "../server/http.ts";
 import { type CreateMcpServerOptions, createMcpServer } from "./tools.ts";
@@ -50,7 +50,7 @@ async function readMcpBody(req: IncomingMessage): Promise<unknown> {
     const buffer = typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer);
     total += buffer.byteLength;
     if (total > MAX_MCP_BODY_BYTES) {
-      throw new Error("MCP request body exceeds 64 MB limit.");
+      throw new InvalidInput({ message: "MCP request body exceeds 64 MB limit." });
     }
 
     chunks.push(buffer);

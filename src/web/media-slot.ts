@@ -69,6 +69,10 @@ export function createMediaSlot(options: {
         }
       },
       (error: unknown) => {
+        if (isCurrent(request)) {
+          wantedUrl = shownUrl;
+        }
+
         console.debug(`media sync: ${asset.name} skipped`, error);
       },
     );

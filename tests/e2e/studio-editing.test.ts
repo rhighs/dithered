@@ -138,6 +138,19 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
 
   test("undo steps follow the edited parameter and active options add none", async () => {
     await openStudio();
+    const undoDisabled = await onElement<(string | null)[]>(
+      '[data-region="toolbar"] input[type="number"]',
+      null,
+      `return ["43", "42"].map((value) => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, value);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        return document.querySelector('button[aria-label="Undo"]').ariaDisabled;
+      });`,
+    );
+    expect(undoDisabled).toEqual([null, "true"]);
+    expect(await settled()).toEqual(DEFAULT_DESIGN);
+    expect(await history()).toEqual({ undo: false, redo: false });
+
     await browser.press("]", { times: 3 });
     await browser.press("i");
     expect((await settled()).avatar).toMatchObject({ seed: 45, invert: true });
