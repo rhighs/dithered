@@ -21,6 +21,7 @@ const TIPS = `(() => {
   };
   const shows = (text) => tooltip.matches(":popover-open") && tooltip.textContent === text;
   window.tips = {
+    shows,
     find: (root) =>
       Array.from(document.querySelectorAll(root + " [data-tip]"))
         .filter((el) => !el.disabled && el.checkVisibility({ visibilityProperty: true })),
@@ -181,6 +182,37 @@ describe.runIf(findChromeBinary() !== null)("studio tooltips (headless Chromium)
       }
     });
   }, 60_000);
+
+  test.each([
+    { name: "shown by the browser", sources: [] },
+    { name: "shown and placed by script", sources: [WITHOUT_INTEREST, WITHOUT_ANCHORS] },
+  ])(
+    "a tooltip, $name, passes hover and clicks to the control under it",
+    async ({ sources }) => {
+      await withPlatform(browser, sources, async () => {
+        await open(1440, 900, "avatar");
+        const above = '#controls [aria-label="Midnight"]';
+        const below = '#controls [aria-label="Lagoon"]';
+        await browser.hoverAt(above);
+        await waitFor(() => browser.evaluate(`tips.shows("Midnight")`));
+        const target = await studio.pointAt(below);
+        expect(
+          await browser.evaluate(`(({ left, top, right, bottom }) =>
+            left < ${target.x} && right > ${target.x} && top < ${target.y} && bottom > ${target.y}
+          )(overlay.box(document.querySelector('[role="tooltip"]')))`),
+        ).toBe(true);
+
+        await studio.tap(target);
+        await waitFor(() => overlay.holds(`${below}[aria-pressed="true"]`));
+
+        await browser.hoverAt(above);
+        await waitFor(() => browser.evaluate(`tips.shows("Midnight")`));
+        await browser.moveTo(target.x, target.y);
+        await waitFor(() => browser.evaluate(`tips.shows("Lagoon")`));
+      });
+    },
+    60_000,
+  );
 
   test("Escape and leaving the control hide a tooltip and a menu button shows none while open", async () => {
     await withPlatform(browser, [WITHOUT_DELAYS], async () => {

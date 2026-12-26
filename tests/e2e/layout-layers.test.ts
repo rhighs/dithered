@@ -310,6 +310,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     const hit = await browser.evaluate<string>(`(() => {
       const feed = document.querySelector('${feed}');
       feed.style.cssText = "top: -40px; left: 0; width: 100%";
+      document.querySelector("[role=tooltip]").style.pointerEvents = "auto";
       const box = document.querySelector('${randomize}').getBoundingClientRect();
       const under = document.querySelector('[data-region="toolbar"]').getBoundingClientRect().bottom - 2;
       return [box.bottom + 12, under].map((y) =>

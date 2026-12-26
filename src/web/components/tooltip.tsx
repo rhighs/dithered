@@ -63,12 +63,9 @@ export function Tooltip(): ReactElement {
       document.activeElement?.matches(":focus-visible") ? tipOf(document.activeElement) : null;
 
     const onPointerOver = ({ target, pointerType }: PointerEvent): void => {
-      if (pointerType === "touch") {
-        return;
+      if (pointerType !== "touch") {
+        want(tipOf(target) ?? focusedTip());
       }
-
-      const isOverTip = target instanceof Node && el.contains(target);
-      want((isOverTip ? tipOf(shown) : tipOf(target)) ?? focusedTip());
     };
 
     const onFocusIn = (): void => want(focusedTip());
@@ -123,7 +120,7 @@ export function Tooltip(): ReactElement {
       id={TOOLTIP_ID}
       popover="hint"
       role="tooltip"
-      className="tip-centered wrap-anywhere m-1.5 w-max max-w-60 animate-fade-fast rounded-xs bg-inverse px-1.75 py-0.75 font-medium text-on-inverse text-xs shadow-sm forced-colors:border"
+      className="tip-centered wrap-anywhere pointer-events-none m-1.5 w-max max-w-60 animate-fade-fast rounded-xs bg-inverse px-1.75 py-0.75 font-medium text-on-inverse text-xs shadow-sm forced-colors:border"
     />
   );
 }
