@@ -1,4 +1,5 @@
 import type { Params } from "./params.ts";
+import { ValidationError } from "./safety.ts";
 import { FRAG, VERT } from "./shader-source.ts";
 import { designUniforms, stepPhase } from "./shader-uniforms.ts";
 
@@ -135,8 +136,17 @@ const STYLES: Record<Placement, (width: number, height: number) => string> = {
 function escapeInlineJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, "\\u003c")
+    .replace(/-->/g, "--\\u003e")
     .replace(/\u2028/g, "\\u2028")
     .replace(/\u2029/g, "\\u2029");
+}
+
+function pixelSize(name: "width" | "height", size: number): number {
+  if (!Number.isFinite(size)) {
+    throw new ValidationError(`${name} must be a finite number.`);
+  }
+
+  return Math.max(1, Math.round(size));
 }
 
 function escapeAttribute(value: string): string {
@@ -144,6 +154,9 @@ function escapeAttribute(value: string): string {
 }
 
 export function buildEmbed(params: Params, options: EmbedOptions): string {
+  const width = pixelSize("width", options.width);
+  const height = pixelSize("height", options.height);
+
   const data = {
     vs: VERT,
     fs: FRAG,
@@ -162,7 +175,7 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
   };
 
   const json = escapeInlineJson(data);
-  const style = STYLES[options.placement](options.width, options.height);
+  const style = STYLES[options.placement](width, height);
 
   return `<canvas aria-hidden="true" style="${style}"></canvas>
 <script>${RUNTIME.replace("__DATA__", () => json)}</script>
@@ -193,8 +206,8 @@ ${body}
 }
 
 export function buildRenderPage(params: Params, options: RenderPageOptions): string {
-  const width = Math.max(1, Math.round(options.width));
-  const height = Math.max(1, Math.round(options.height));
+  const width = pixelSize("width", options.width);
+  const height = pixelSize("height", options.height);
   const phase = stepPhase(options.phase ?? params.phase, params.steps);
   const imageSrc = params.pattern === "image" ? (options.image ?? null) : null;
   const logoSrc = params.logo ? (options.logo ?? null) : null;
