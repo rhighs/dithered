@@ -138,9 +138,13 @@ describe("unified HTTP server and WebSocket hub", () => {
     expect(loadedLogo.name).toBe("sample.png");
     expect(loadedLogo.design.background.logo).toBe(true);
 
+    await client.loadLogo({ path: imagePath, mode: "avatar" });
     await client.clearMedia("image");
-    await client.clearMedia("logo");
+    const clearedLogo = await client.clearMedia("logo");
+    expect(clearedLogo.design.avatar.logo).toBe(false);
+    expect(clearedLogo.design.background.logo).toBe(false);
     const stateAfterClear = await client.getState();
+    expect(stateAfterClear.design).toEqual(clearedLogo.design);
     expect(stateAfterClear.media.image).toBeNull();
     expect(stateAfterClear.media.logo).toBeNull();
 

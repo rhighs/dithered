@@ -211,8 +211,17 @@ export function clearMedia(
   what: MediaKind,
   context: OperationContext = {},
 ): OperationOutput<DesignResult> {
+  const { design } = state;
   const nextState: StudioState = {
     ...state,
+    design:
+      what === "image"
+        ? design
+        : {
+            ...design,
+            avatar: { ...design.avatar, logo: false },
+            background: { ...design.background, logo: false },
+          },
     media: what === "image" ? { ...state.media, image: null } : { ...state.media, logo: null },
     revision: state.revision + 1,
   };
