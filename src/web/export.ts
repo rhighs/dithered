@@ -83,6 +83,8 @@ export async function renderVideo(
 
   try {
     renderer.renderExact(params, evenWidth, evenHeight, params.phase);
+    renderer.holdMedia(true);
+
     const source = new CanvasSource(renderer.canvas, {
       codec,
       quality: QUALITY_HIGH,
@@ -109,6 +111,7 @@ export async function renderVideo(
 
     await output.finalize();
   } finally {
+    renderer.holdMedia(false);
     releaseCanvas(renderer);
   }
 
