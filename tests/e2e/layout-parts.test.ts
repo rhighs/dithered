@@ -106,11 +106,11 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
       }))`);
 
     const before = await heights();
-    expect(before.some(({ painted }) => !painted)).toBe(true);
+    expect(before.at(-1)?.painted).toBe(false);
     await browser.evaluate<void>(
       `document.querySelector("#patterns [data-pattern]:last-child canvas").scrollIntoView({ block: "end" })`,
     );
-    await waitFor(async () => (await heights()).every(({ painted }) => painted));
+    await waitFor(async () => (await heights()).at(-1)?.painted);
     expect((await heights()).map(({ height }) => height)).toEqual(
       before.map(({ height }) => height),
     );

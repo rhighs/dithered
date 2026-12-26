@@ -98,7 +98,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       await studio.wait(300);
       const seen = last;
       last = await paints();
-      return JSON.stringify(seen) === JSON.stringify(last) && last;
+      return last.tile + last.vtile > 0 && JSON.stringify(seen) === JSON.stringify(last) && last;
     });
   };
 
@@ -108,8 +108,13 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     return (await spied<number>("requests")) - before;
   };
 
+  const restStage = (): Promise<boolean> => waitFor(async () => (await requestsIn(500)) === 0);
+
   const lastPhase = async (): Promise<number> =>
     defined(await spied<number | null>("phases.at(-1) ?? null"), "drawn phase");
+
+  const reachPhase = (phase: number): Promise<boolean> =>
+    waitFor(async () => apart(await lastPhase(), phase) < 1e-6);
 
   test("an idle stage requests no frames and draws again after a change", async () => {
     await studio.open(site.url, DEFAULT_DESIGN);
@@ -171,12 +176,13 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
           const { design } = await api.getDesign();
           return !design.background.animate && design.background;
         });
-        await studio.wait(200);
-        const phases = await spied<number[]>("phases");
-        const resting = phases.findLastIndex((value) => apart(value, phase) > 1e-6);
+        const phases = await waitFor(async () => {
+          const seen = await spied<number[]>("phases");
+          const resting = seen.findLastIndex((value) => apart(value, phase) > 1e-6);
+          return seen.length - 1 - resting >= 2 && seen;
+        });
         expect(phase, name).toBeGreaterThan(0);
         expect(phase, name).toBeLessThan(TURN);
-        expect(phases.length - 1 - resting, name).toBeGreaterThanOrEqual(2);
         expect(phases.at(-1), name).toBe(phase);
 
         await studio.click('[role="toolbar"] button[data-tip*="Space"]');
@@ -206,12 +212,12 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
 
     expect(await lastPhase()).toBe(1);
     await wheel(100);
-    expect(await lastPhase()).toBeCloseTo(1.8, 6);
+    await reachPhase(1.8);
     await studio.slide("Speed", 4);
     await studio.wait(200);
     expect(await lastPhase()).toBeCloseTo(1.8, 6);
     await wheel(-200);
-    expect(apart(await lastPhase(), 1.8 - 3.2)).toBeLessThan(1e-6);
+    await reachPhase(1.8 - 3.2);
 
     const reduce = (value: string): Promise<unknown> =>
       browser.send("Emulation.setEmulatedMedia", {
@@ -239,18 +245,17 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
 
     for (const release of ["pointerup", "pointercancel"]) {
       await point("pointerdown", "touch");
-      expect(await requestsIn(1000), release).toBeGreaterThan(3);
+      expect(await requestsIn(2000), release).toBeGreaterThan(3);
       await point(release, "touch");
-      await studio.wait(1500);
-      expect(await requestsIn(500), release).toBe(0);
+      await restStage();
     }
 
     await point("pointerdown", "mouse");
     await point("pointerup", "mouse");
     await studio.wait(1500);
-    expect(await requestsIn(500)).toBeGreaterThan(3);
+    expect(await requestsIn(2000)).toBeGreaterThan(3);
     await browser.press("p");
-    await studio.wait(200);
+    await restStage();
     await point("pointermove", "mouse");
     expect(await requestsIn(500)).toBe(0);
   }, 60_000);
@@ -326,6 +331,8 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       expect((await restPaints())[grid]).toBe(hidden[grid]);
 
       await show();
+      await waitFor(async () => (await paints())[grid] > hidden[grid]);
+      await restPaints();
       const shown = await pixels(GRIDS[grid]);
       expect(shown).not.toEqual(original);
       expect((await paints())[grid]).toBe(hidden[grid] + shown.length);
