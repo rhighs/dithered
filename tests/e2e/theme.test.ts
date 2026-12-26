@@ -3,26 +3,7 @@ import { DEFAULT_DESIGN, type Design } from "../../src/core/params.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
 import { type CdpBrowserSession, openCdpBrowser } from "./cdp-browser.ts";
 import { type StaticSpaServer, startStaticSpaServer, waitFor } from "./harness.ts";
-import { type StudioPage, studioPage } from "./studio-page.ts";
-
-const AGENT = `(() => {
-  const { fetch } = window;
-  window.fetch = (...args) =>
-    args[0] === "/__health"
-      ? Promise.resolve(Response.json({ app: "dithered", ok: true }))
-      : fetch(...args);
-  window.WebSocket = class {
-    static OPEN = 1;
-    readyState = 1;
-    constructor() {
-      window.ask = (message) => this.onmessage({ data: JSON.stringify(message) });
-      setTimeout(() => this.onopen());
-    }
-    send() {}
-    close() {}
-  };
-  HTMLCanvasElement.prototype.toBlob = () => {};
-})()`;
+import { AGENT, type StudioPage, studioPage } from "./studio-page.ts";
 
 const COLORS = `(() => {
   const probe = document.createElement("canvas");
@@ -142,20 +123,6 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
     );
   };
 
-  const addLogo = async (): Promise<void> => {
-    await browser.evaluate<void>(`(() => {
-      const logo = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>';
-      const files = new DataTransfer();
-      files.items.add(new File([logo], "logo.svg", { type: "image/svg+xml" }));
-      const picker = document.querySelector('input[type="file"]');
-      picker.files = files.files;
-      picker.dispatchEvent(new Event("change", { bubbles: true }));
-    })()`);
-    await waitFor(() =>
-      browser.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Remove logo"]'))`),
-    );
-  };
-
   const sliderTrack = async (): Promise<number> => {
     const clip = await browser.evaluate(`(() => {
       const slider = document.querySelector('input[type="range"]');
@@ -225,7 +192,7 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
         "Transparent outside shape",
       ]);
 
-      await addLogo();
+      await studio.addLogo("logo.svg");
       await studio.openMenu("canvas[data-mode]");
       await studio.onElement("[role=menuitem]", "Remove logo", "el.focus();");
       await expectReadable("context menu", ["Remove logo", "Space", "›", "✓"]);

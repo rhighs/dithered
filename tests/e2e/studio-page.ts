@@ -3,6 +3,25 @@ import { defined } from "../../src/core/safety.ts";
 import type { CdpBrowserSession } from "./cdp-browser.ts";
 import { waitFor } from "./harness.ts";
 
+export const AGENT = `(() => {
+  const { fetch } = window;
+  window.fetch = (...args) =>
+    args[0] === "/__health"
+      ? Promise.resolve(Response.json({ app: "dithered", ok: true }))
+      : fetch(...args);
+  window.WebSocket = class {
+    static OPEN = 1;
+    readyState = 1;
+    constructor() {
+      window.ask = (message) => this.onmessage({ data: JSON.stringify(message) });
+      setTimeout(() => this.onopen());
+    }
+    send() {}
+    close() {}
+  };
+  HTMLCanvasElement.prototype.toBlob = () => {};
+})()`;
+
 export type StudioPage = {
   readonly open: (url: string, design?: Design) => Promise<void>;
   readonly settled: () => Promise<Design>;
@@ -12,7 +31,13 @@ export type StudioPage = {
   readonly openMenu: (selector: string) => Promise<void>;
   readonly toast: () => Promise<string | null>;
   readonly resize: (width: number, height: number) => Promise<void>;
+  readonly touch: (enabled: boolean) => Promise<void>;
+  readonly safeArea: (insets: { top?: number; bottom?: number }) => Promise<void>;
+  readonly pointAt: (selector: string) => Promise<{ x: number; y: number }>;
+  readonly tap: (at: string | { x: number; y: number }) => Promise<void>;
+  readonly addLogo: (name: string) => Promise<void>;
   readonly wait: (ms: number) => Promise<void>;
+  readonly frames: (count: number) => Promise<void>;
 };
 
 export const SET_SLIDER = `window.setSlider = (label, value) => {
@@ -35,9 +60,24 @@ export function studioPage(browser: CdpBrowserSession): StudioPage {
       ${body}
     })()`);
 
+  const pointAt = (selector: string): Promise<{ x: number; y: number }> =>
+    onElement(
+      selector,
+      null,
+      `el.scrollIntoView({ block: "nearest" });
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return { x: x + width / 2, y: y + height / 2 };`,
+    );
+
   return {
     wait,
     onElement,
+    pointAt,
+
+    frames: (count) =>
+      browser.evaluate<void>(`(async () => {
+        for (let i = 0; i < ${count}; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+      })()`),
 
     open: async (url, design) => {
       await browser.navigate("about:blank");
@@ -88,6 +128,41 @@ export function studioPage(browser: CdpBrowserSession): StudioPage {
         screenWidth: width,
         screenHeight: height,
       });
+    },
+
+    touch: async (enabled) => {
+      await browser.send("Emulation.setTouchEmulationEnabled", { enabled });
+    },
+
+    safeArea: async (insets) => {
+      await browser.send("Emulation.setSafeAreaInsetsOverride", { insets });
+    },
+
+    tap: async (at) => {
+      const { x, y } = typeof at === "string" ? await pointAt(at) : at;
+      for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) {
+        await browser.send("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button: type === "mouseMoved" ? "none" : "left",
+          clickCount: 1,
+        });
+      }
+    },
+
+    addLogo: async (name) => {
+      await browser.evaluate<void>(`(() => {
+        const logo = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><circle cx="12" cy="12" r="10"/></svg>';
+        const files = new DataTransfer();
+        files.items.add(new File([logo], ${JSON.stringify(name)}, { type: "image/svg+xml" }));
+        const picker = document.querySelector('input[type="file"]');
+        picker.files = files.files;
+        picker.dispatchEvent(new Event("change", { bubbles: true }));
+      })()`);
+      await waitFor(() =>
+        browser.evaluate<boolean>(`Boolean(document.querySelector('[aria-label="Remove logo"]'))`),
+      );
     },
   };
 }
