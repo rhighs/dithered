@@ -138,7 +138,10 @@ float threshold(vec2 cell) {
 
 float ditherAt(vec2 cell) {
   float loopPos = fract(uTime / TAU);
-  if (uDMotion == 1) return threshold(cell + floor(loopPos * 48.0 * uDSpeed));
+  if (uDMotion == 1) {
+    vec2 moved = cell + floor(loopPos * 48.0 * uDSpeed);
+    return threshold(moved - 48.0 * floor(moved.y / 48.0));
+  }
   if (uDMotion == 2) return fract(threshold(cell) + loopPos * uDSpeed);
   if (uDMotion == 3) {
     float frame = floor(loopPos * 12.0 * uDSpeed);
