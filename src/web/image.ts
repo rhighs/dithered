@@ -12,10 +12,16 @@ const MAX_SIDE = 2048;
 
 const SVG_SIDE = 1024;
 
+const SVG_MIME = "image/svg+xml";
+
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
 function isImage(file: Blob, name: string): boolean {
   return file.type.startsWith("image/") || (file.type === "" && IMAGE_EXT.test(name));
+}
+
+function isSvg(file: Blob, name: string): boolean {
+  return file.type === SVG_MIME || (file.type === "" && /\.svg$/i.test(name));
 }
 
 function decodeViaElement(blob: Blob, name: string): Promise<HTMLImageElement> {
@@ -55,17 +61,19 @@ async function decodeBitmap(blob: Blob, name: string): Promise<ImageBitmap> {
     });
   };
 
-  const isSvg = blob.type === "image/svg+xml" || /\.svg$/i.test(name);
-  if (!isSvg) {
+  if (!isSvg(blob, name)) {
     try {
       const bitmap = await createImageBitmap(blob, options);
-      if (Math.max(bitmap.width, bitmap.height) <= MAX_SIDE) {
+      const { width, height } = bitmap;
+      if (Math.max(width, height) <= MAX_SIDE) {
         return bitmap;
       }
 
-      const { width, height } = bitmap;
-      bitmap.close();
-      return await resize(blob, width, height);
+      try {
+        return await resize(bitmap, width, height);
+      } finally {
+        bitmap.close();
+      }
     } catch {
       const fallback = await decodeViaElement(blob, name);
       return resize(
@@ -76,7 +84,8 @@ async function decodeBitmap(blob: Blob, name: string): Promise<ImageBitmap> {
     }
   }
 
-  const img = await decodeViaElement(blob, name);
+  const sized = normalizeMediaAsset({ data: await blobToBase64(blob), mime: SVG_MIME, name });
+  const img = await decodeViaElement(base64ToBlob(sized.data, sized.mime), name);
   return resize(img, img.naturalWidth || SVG_SIDE, img.naturalHeight || SVG_SIDE);
 }
 
@@ -103,6 +112,15 @@ export function paletteFromImage(bitmap: ImageBitmap, count: number): string[] {
 export function base64ToBlob(data: string, mime: string): Blob {
   const bytes = Uint8Array.from(atob(data), (char) => char.charCodeAt(0));
   return new Blob([bytes], { type: mime });
+}
+
+export function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
 }
 
 export function firstImage(files: FileList | null | undefined): File | null {
