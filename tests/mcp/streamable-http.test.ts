@@ -291,4 +291,22 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
     const missingGet = await fetch(`${server.url}/mcp`, { method: "GET" });
     expect(missingGet.status).toBe(400);
   });
+
+  test("answers a body over 64 MB with a parse error that names the limit", async () => {
+    const dir = await makeTempDir();
+    const server = await startDitheredServer({ port: 0, stateFile: join(dir, "state.json") });
+    runningServers.push(server);
+
+    const oversized = await fetch(`${server.url}/mcp`, {
+      method: "POST",
+      headers: { "content-type": "application/json", connection: "close" },
+      body: Buffer.alloc(64 * 1024 * 1024 + 1, " "),
+    });
+    expect(oversized.status).toBe(400);
+    expect(await oversized.json()).toEqual({
+      jsonrpc: "2.0",
+      error: { code: -32700, message: "Parse error: MCP request body exceeds 64 MB limit." },
+      id: null,
+    });
+  });
 });

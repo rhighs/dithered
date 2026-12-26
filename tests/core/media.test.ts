@@ -260,13 +260,23 @@ describe("HTTP image import boundary", () => {
     );
   });
 
-  test("rejects byte limits that cannot bound a download", async () => {
-    for (const maxBytes of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+  test.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "rejects %d as a byte limit or timeout before downloading",
+    async (bound) => {
       await expect(
-        fetchImageSource(url("/extensionless"), maxBytes, ALLOW_LOOPBACK),
-      ).rejects.toThrow(/byte limit/i);
-    }
-  });
+        fetchImageSource(url("/extensionless"), bound, ALLOW_LOOPBACK),
+      ).rejects.toMatchObject({
+        _tag: "InvalidInput",
+        message: "The image byte limit must be a positive integer.",
+      });
+      await expect(
+        fetchImageSource(url("/extensionless"), 4096, { ...ALLOW_LOOPBACK, timeoutMs: bound }),
+      ).rejects.toMatchObject({
+        _tag: "InvalidInput",
+        message: "The image timeout must be a positive number.",
+      });
+    },
+  );
 
   test("rejects declared oversize bytes before accepting an asset", async () => {
     await expect(fetchImageSource(url("/too-large"), 16, ALLOW_LOOPBACK)).rejects.toThrow(

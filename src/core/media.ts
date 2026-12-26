@@ -1,4 +1,4 @@
-import { MediaError } from "./errors.ts";
+import { InvalidInput, MediaError } from "./errors.ts";
 import {
   isIpLiteral,
   isPrivateOrReservedHost,
@@ -175,12 +175,12 @@ export async function fetchImageSource(
   const url = validateImageUrl(source, options);
 
   if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
-    throw new Error("The image byte limit must be a positive integer.");
+    throw new InvalidInput({ message: "The image byte limit must be a positive integer." });
   }
 
   const timeoutMs = options.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
-    throw new Error("The image timeout must be a positive number.");
+    throw new InvalidInput({ message: "The image timeout must be a positive number." });
   }
 
   const limit =
