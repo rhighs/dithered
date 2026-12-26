@@ -71,6 +71,7 @@ export function ImagePanel({
 export function LogoPanel({
   logo,
   params,
+  reach,
   set,
   onPick,
   onDropFile,
@@ -79,6 +80,7 @@ export function LogoPanel({
 }: {
   logo: LoadedImage | null;
   params: Params;
+  reach: { x: number; y: number };
   set: SetParam;
   onPick: () => void;
   onDropFile: (file: File) => void;
@@ -182,8 +184,8 @@ export function LogoPanel({
             <Slider
               label="X"
               value={params.logoX}
-              min={-1}
-              max={1}
+              min={-reach.x}
+              max={reach.x}
               step={0.01}
               reset={0}
               onChange={(value) => set("logoX", value)}
@@ -191,8 +193,8 @@ export function LogoPanel({
             <Slider
               label="Y"
               value={params.logoY}
-              min={-1}
-              max={1}
+              min={-reach.y}
+              max={reach.y}
               step={0.01}
               reset={0}
               onChange={(value) => set("logoY", value)}

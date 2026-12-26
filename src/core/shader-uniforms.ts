@@ -78,7 +78,7 @@ export function designUniforms(params: Params): DesignUniforms {
       uPattern: indexOfId(PATTERNS, params.pattern),
       uDitherMode: indexOfId(DITHERS, params.ditherMode),
       uShape: indexOfId(SHAPES, params.shape),
-      uCount: colors.length,
+      uCount: Math.max(1, colors.length),
       uInvert: params.invert ? 1 : 0,
       uTransparent: params.transparent ? 1 : 0,
       uFit: indexOfId(FITS, params.fit),
@@ -109,6 +109,13 @@ export function pointerIn(
     x: (clientX - rect.left - rect.width / 2) / half,
     y: -(clientY - rect.top - rect.height / 2) / half,
   };
+}
+
+export function logoReach(width: number, height: number): { x: number; y: number } {
+  const shorter = Math.min(width, height);
+  const reach = (side: number): number => Math.min(4, Math.ceil((side * 100) / shorter) / 100);
+
+  return { x: reach(width), y: reach(height) };
 }
 
 export function stepPhase(phase: number, steps: number): number {

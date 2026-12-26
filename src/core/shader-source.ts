@@ -95,11 +95,14 @@ vec3 sampleMark(vec2 p) {
   float a = markAlpha(uv, mipLevel);
   float grown = a;
   if (uMarkHalo > 0.0) {
-    float r = uMarkHalo * 0.12 * uMarkScale;
-    for (int i = 0; i < 16; i++) {
-      float t = float(i) * 0.3927;
-      vec2 d = vec2(cos(t), sin(t)) * r * (i % 2 == 0 ? 1.0 : 0.55);
-      grown = max(grown, markAlpha(uv + vec2(d.x / (2.0 * half_.x), -d.y / (2.0 * half_.y)), mipLevel));
+    float reach = uMarkHalo * 0.12 * uMarkScale;
+    float widen = max(reach * 0.35 * uCells * 0.5, 1.0);
+    float haloMip = mipLevel + log2(widen);
+    for (int i = 0; i < 24; i++) {
+      float t = float(i) * 2.39996;
+      vec2 d = vec2(cos(t), sin(t)) * reach * sqrt((float(i) + 0.5) / 24.0);
+      vec2 tap = uv + vec2(d.x / (2.0 * half_.x), -d.y / (2.0 * half_.y));
+      grown = max(grown, markAlpha(tap, haloMip) * widen);
     }
   }
   vec4 c = a > 0.0 ? textureLod(uMark, uv, mipLevel) : vec4(0.0);
@@ -108,8 +111,8 @@ vec3 sampleMark(vec2 p) {
 }
 
 float bayer2(vec2 a) {
-  a = floor(a);
-  return fract(a.x / 2.0 + a.y * a.y * 0.75);
+  a = mod(floor(a), 2.0);
+  return fract(a.x * 0.5 + a.y * 0.75);
 }
 
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
@@ -119,24 +122,29 @@ float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 float bayer16(vec2 a) { return bayer8(0.5 * a) * 0.25 + bayer2(a); }
 
 float threshold(vec2 cell) {
-  if (uDitherMode == 1) return bayer2(cell);
-  if (uDitherMode == 2) return bayer4(cell);
-  if (uDitherMode == 3) return bayer8(cell);
-  if (uDitherMode == 4) return bayer16(cell);
+  if (uDitherMode == 1) return bayer2(cell) + 0.125;
+  if (uDitherMode == 2) return bayer4(cell) + 0.03125;
+  if (uDitherMode == 3) return bayer8(cell) + 0.0078125;
+  if (uDitherMode == 4) return bayer16(cell) + 0.001953125;
   if (uDitherMode == 5) return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
   if (uDitherMode == 6) return fract(sin(dot(cell + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
   if (uDitherMode == 7) {
     vec2 f = fract(cell / 4.0) - 0.375;
-    return clamp(length(f) * 1.6, 0.0, 1.0);
+    return length(f) * 1.335;
   }
-  if (uDitherMode == 8) return fract((cell.x + cell.y) / 4.0);
-  if (uDitherMode == 9) return max(fract((cell.x + cell.y) / 6.0), fract((cell.x - cell.y) / 6.0));
+  if (uDitherMode == 8) return fract((cell.x + cell.y) / 4.0) + 0.125;
+  if (uDitherMode == 9) {
+    return max(fract((cell.x + cell.y) / 6.0), fract((cell.x - cell.y) / 6.0)) * (54.0 / 61.0);
+  }
   return 0.5;
 }
 
 float ditherAt(vec2 cell) {
   float loopPos = fract(uTime / TAU);
-  if (uDMotion == 1) return threshold(cell + floor(loopPos * 48.0 * uDSpeed));
+  if (uDMotion == 1) {
+    vec2 moved = cell + floor(loopPos * 48.0 * uDSpeed);
+    return threshold(moved - 48.0 * floor(moved.y / 48.0));
+  }
   if (uDMotion == 2) return fract(threshold(cell) + loopPos * uDSpeed);
   if (uDMotion == 3) {
     float frame = floor(loopPos * 12.0 * uDSpeed);
@@ -148,8 +156,8 @@ float ditherAt(vec2 cell) {
 float shapeMask(vec2 p) {
   if (uShape == 1) return step(length(p), 1.0);
   if (uShape == 2) {
-    vec2 a = abs(p);
-    return step(pow(a.x, 4.0) + pow(a.y, 4.0), 1.0);
+    vec2 s = p * p;
+    return step(dot(s, s), 1.0);
   }
   if (uShape == 3) {
     vec2 a = abs(p);
@@ -253,13 +261,14 @@ void main() {
     rgb = vec3(pattern(q, pp));
   }
   rgb = (rgb - 0.5) * uContrast + 0.5 + uBias;
-  rgb = pow(clamp(rgb, 0.0, 1.0), vec3(uGamma));
+  rgb = clamp(rgb, 0.0, 1.0);
+  rgb = vec3(powPos(rgb.r, uGamma), powPos(rgb.g, uGamma), powPos(rgb.b, uGamma));
   rgb *= 1.0 - uVignette * smoothstep(0.35, 1.45, length(p));
   if (uInvert == 1) rgb = 1.0 - rgb;
   if (uHasMark == 1) {
     vec3 m = sampleMark(markPoint);
-    float tone = uMarkOwn == 1 ? mix(1.0 - uMarkTone, uMarkTone, m.z) : uMarkTone;
-    rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x));
+    float tone = uMarkOwn == 1 ? m.z * mix(0.5, 1.0, uMarkTone) : uMarkTone;
+    rgb = mix(rgb, vec3(1.0 - uMarkTone), smoothstep(0.2, 0.5, m.y) * (1.0 - m.x) * uMarkMix);
     rgb = mix(rgb, vec3(tone), m.x * uMarkMix);
   }
   if (uInteract == 2 && cleared > 0.0) rgb = mix(rgb, vec3(0.03), cleared);
@@ -269,7 +278,8 @@ void main() {
   } else if (uInteract == 5 && r < 1.0 && power > 0.0) rgb += wave * min(power, 1.5) * 0.24;
   rgb += (hash2(cell + 17.0).x - 0.5) * uGrain;
 
-  float n = float(uCount);
+  int count = max(uCount, 1);
+  float n = float(count);
   float t = ditherAt(cell) - 0.5;
   if (uCellStyle == 3 && !asciiInk(local, dot(rgb, vec3(0.2126, 0.7152, 0.0722)), t)) {
     outColor = uTransparent == 1 ? vec4(0.0) : vec4(uBg, 1.0);
@@ -281,7 +291,7 @@ void main() {
     float best = 1e9;
     idx = 0.0;
     for (int i = 0; i < 8; i++) {
-      if (i >= uCount) break;
+      if (i >= count) break;
       vec3 d = c - uPal[i];
       float e = dot(d * d, vec3(0.299, 0.587, 0.114));
       if (e < best) {
@@ -293,8 +303,7 @@ void main() {
     float v = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     idx = clamp(floor(v * (n - 1.0) + t * uDither + 0.5), 0.0, n - 1.0);
   }
-  idx = mod(idx + uShift, n);
-  outColor = vec4(uPal[int(idx)], 1.0);
+  outColor = vec4(uPal[clamp(int(mod(idx + uShift, n)), 0, count - 1)], 1.0);
 }
 `;
 

@@ -129,12 +129,14 @@ export const paramsSchema = exactPartial({
     .number()
     .min(0)
     .max(1)
-    .describe("Logo position on palette ramp: 0 darkest, 1 lightest"),
+    .describe(
+      "Logo position on palette ramp: 0 darkest, 1 lightest; scales own shading when logoColors is on",
+    ),
   logoMix: z.number().min(0).max(1).describe("Logo solidity; below 1 the pattern dithers through"),
   logoHalo: z.number().min(0).max(1).describe("Ring of opposite tone around the logo"),
   logoColors: z.boolean().describe("Keep the logo's own light and dark instead of flat tone"),
-  logoX: z.number().min(-2).max(2).describe("Logo centre X, frame units"),
-  logoY: z.number().min(-2).max(2).describe("Logo centre Y, frame units"),
+  logoX: z.number().min(-4).max(4).describe("Logo centre X, frame units"),
+  logoY: z.number().min(-4).max(4).describe("Logo centre Y, frame units"),
 });
 
 export const formatInputSchema = z
