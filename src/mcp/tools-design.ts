@@ -5,6 +5,7 @@ import { z } from "zod";
 import { PLACEMENTS } from "../core/embed.ts";
 import { COLOR_MAPS, FITS, type Params } from "../core/params.ts";
 import { PRESETS } from "../core/presets.ts";
+import { DEFAULT_AVATAR_EXPORT_SIZE } from "../core/studio-state.ts";
 import type { DitheredBackend } from "../server/backend.ts";
 import {
   designSummary,
@@ -156,7 +157,7 @@ export function registerDesignTools(
     {
       title: "Load logo",
       description:
-        "Overlay a supplied logo from a local file or explicit HTTP(S) URL (20 MB maximum), dithered in the same cells and palette.",
+        "Overlay a supplied logo from a local file or explicit HTTP(S) URL (20 MB maximum), dithered in the same cells and palette. Tune it afterwards with set_design (logoSize, logoTone, logoMix, logoHalo, logoX, logoY).",
       inputSchema: {
         path: z.string().min(1).describe("Local logo file path or explicit HTTP(S) image URL"),
         mode: modeSchema,
@@ -239,11 +240,10 @@ export function registerDesignTools(
           const currentDesign = (await backend.getDesign()).design;
           const targetMode = mode ?? currentDesign.mode;
           const fullW =
-            targetMode === "background" ? (width ?? currentDesign.format.width) : (width ?? 512);
+            width ??
+            (targetMode === "background" ? currentDesign.format.width : DEFAULT_AVATAR_EXPORT_SIZE);
           const fullH =
-            targetMode === "background"
-              ? (height ?? currentDesign.format.height)
-              : (height ?? width ?? 512);
+            height ?? (targetMode === "background" ? currentDesign.format.height : fullW);
           const scale = Math.min(1, 768 / Math.max(fullW, fullH));
           const preview = await backend.renderImage(
             omitUndefined({

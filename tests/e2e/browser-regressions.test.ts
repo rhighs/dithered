@@ -2,8 +2,10 @@ import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { HttpBackend, probeServerHealth } from "../../src/server/backend.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
+import { startDitheredServer } from "../../src/server/http.ts";
 import { type CdpBrowserSession, openCdpBrowser } from "./cdp-browser.ts";
 import {
+  DIST_DIR,
   makeTempDir,
   removeTempDirs,
   type SpawnedServe,
@@ -366,6 +368,53 @@ describe.runIf(findChromeBinary() !== null)(
       const { consoleErrors, pageErrors } = browser.errors();
       expect(consoleErrors).toEqual([]);
       expect(pageErrors).toEqual([]);
+    }, 90_000);
+
+    test("opens one socket when resume events overlap", async () => {
+      const dir = await makeTempDir("dithered-e2e-resume-");
+      tempDirs.push(dir);
+      const stateFile = join(dir, "state.json");
+
+      let server = await startDitheredServer({ port: 0, stateFile, distDir: DIST_DIR });
+      cleanups.push(() => server.close());
+
+      const browser = await openCdpBrowser({ width: 1120, height: 800 });
+      cleanups.push(() => browser.close());
+
+      await browser.navigate(server.url);
+      expect(await waitFor(() => server.bridge.tabCount() === 1)).toBe(true);
+
+      await browser.evaluate<void>(`(() => {
+        const realFetch = window.fetch.bind(window);
+        window.heldProbes = [];
+        window.fetch = async (...args) => {
+          if (args[0] === "/__health") {
+            await new Promise((resolve) => window.heldProbes.push(resolve));
+          }
+          return await realFetch(...args);
+        };
+      })()`);
+      await server.close();
+      server = await startDitheredServer({ port: server.port, stateFile, distDir: DIST_DIR });
+      await waitFor(
+        async () =>
+          await browser.evaluate<boolean>(`!document.querySelector("button.agent.connected")`),
+      );
+
+      const held = await browser.evaluate<number>(`(() => {
+        window.dispatchEvent(new Event("online"));
+        window.dispatchEvent(new Event("online"));
+        return window.heldProbes.length;
+      })()`);
+      expect(held).toBeGreaterThanOrEqual(2);
+
+      await browser.evaluate<void>(`window.heldProbes.shift()()`);
+      expect(await waitFor(() => server.bridge.tabCount() === 1)).toBe(true);
+      await browser.evaluate<void>(`(async () => {
+        window.heldProbes.forEach((release) => release());
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      })()`);
+      expect((await probeServerHealth(server.url))?.tabs).toBe(1);
     }, 90_000);
   },
 );

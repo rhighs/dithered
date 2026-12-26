@@ -136,6 +136,7 @@ export class StudioBridge {
 
           if (fallback && this.sendRaw(fallback, entry.envelope)) {
             entry.ws = fallback;
+            entry.timer.refresh();
           } else {
             clearTimeout(entry.timer);
             this.pending.delete(id);

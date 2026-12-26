@@ -99,6 +99,8 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
       const listed = await client.listTools();
       const names = listed.tools.map((tool) => tool.name).sort();
       expect(names).toEqual([...MCP_TOOL_NAMES].sort());
+      const logoTool = listed.tools.find((tool) => tool.name === "load_logo");
+      expect(logoTool?.description).toContain("set_design");
       const undoTool = listed.tools.find((tool) => tool.name === "undo");
       expect(Object.keys(undoTool?.inputSchema.properties ?? {}).sort()).toEqual(["note", "steps"]);
 
@@ -214,6 +216,46 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
         expect(await readFile(htmlOut, "utf8")).toContain("<canvas");
       } finally {
         tab.ws.close();
+      }
+
+      await transport.terminateSession();
+    } finally {
+      await client.close();
+    }
+  });
+
+  test("previews renders at the aspect of the saved file without capturing small files twice", async () => {
+    const dir = await makeTempDir();
+    const captures: string[] = [];
+    const server = await startDitheredServer({
+      port: 0,
+      stateFile: join(dir, "state.json"),
+      outDir: join(dir, "out"),
+      capture: async (_html, width, height) => {
+        captures.push(`${width}x${height}`);
+        return Buffer.from(PNG_1X1_BASE64, "base64");
+      },
+    });
+    runningServers.push(server);
+
+    const client = new Client({ name: "dithered-preview-test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL(`${server.url}/mcp`));
+    await client.connect(transport);
+
+    try {
+      for (const [args, expected] of [
+        [{ mode: "background", width: 4096, height: 8 }, ["768x8"]],
+        [{ mode: "avatar" }, ["768x768"]],
+        [{ mode: "avatar", save_to: "full.png" }, ["1024x1024", "768x768"]],
+        [{ mode: "avatar", height: 300, save_to: "wide.png" }, ["1024x300", "768x225"]],
+        [{ mode: "avatar", width: 768, save_to: "small.png" }, ["768x768"]],
+      ] as const) {
+        captures.length = 0;
+        const rendered = await client.callTool({ name: "render_image", arguments: args });
+        const content = rendered.content as { type: string }[];
+        expect(rendered.isError).not.toBe(true);
+        expect(content.filter((item) => item.type === "image")).toHaveLength(1);
+        expect(captures).toEqual(expected);
       }
 
       await transport.terminateSession();

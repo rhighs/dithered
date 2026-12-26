@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -7,10 +7,14 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { afterEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
 import type { ServerToTabMessage, StateSyncMessage } from "../../src/core/protocol.ts";
+import { resolveOutPath } from "../../src/mcp/schemas.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
 import { type RunningDitheredServer, startDitheredServer } from "../../src/server/http.ts";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
+
+const PNG_1X1_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
 const STDIO_ENTRY = resolve(REPO_ROOT, "src", "mcp", "stdio.ts");
 
@@ -101,6 +105,70 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
       await client.close();
     }
   }, 30_000);
+
+  test("keeps relative saves inside the output directory and loads media from ~/", async () => {
+    const dir = await makeTempDir();
+    const outDir = join(dir, "out");
+    const stateFile = join(dir, "state.json");
+    await writeFile(join(dir, "fixture.png"), Buffer.from(PNG_1X1_BASE64, "base64"));
+
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [STDIO_ENTRY],
+      env: cleanEnv({
+        HOME: dir,
+        DITHERED_URL: "http://127.0.0.1:1",
+        DITHERED_STATE_FILE: stateFile,
+        DITHERED_OUT_DIR: outDir,
+      }),
+      stderr: "pipe",
+    });
+
+    const client = new Client({ name: "stdio-paths-test", version: "1.0.0" });
+    await client.connect(transport);
+
+    try {
+      const escaped = await client.callTool({
+        name: "export_html",
+        arguments: { save_to: "../escape.html" },
+      });
+      expect(escaped.isError).toBe(true);
+      expect(JSON.stringify(escaped.content)).toContain(`must stay inside ${outDir}`);
+      await expect(access(join(dir, "escape.html"))).rejects.toThrow("ENOENT");
+
+      for (const [target, file] of [
+        ["nested/ok.html", join(outDir, "nested", "ok.html")],
+        [join(dir, "absolute.html"), join(dir, "absolute.html")],
+        ["~/home.html", join(dir, "home.html")],
+      ] as const) {
+        const saved = await client.callTool({
+          name: "export_html",
+          arguments: { save_to: target },
+        });
+        expect(saved.isError).not.toBe(true);
+        expect(await readFile(file, "utf8")).toContain("<canvas");
+      }
+
+      for (const name of ["load_image", "load_logo"]) {
+        const loaded = await client.callTool({ name, arguments: { path: "~/fixture.png" } });
+        expect(loaded.isError).not.toBe(true);
+      }
+
+      const persisted = JSON.parse(await readFile(stateFile, "utf8")) as {
+        media: { image: { name: string } | null; logo: { name: string } | null };
+      };
+      expect(persisted.media.image?.name).toBe("fixture.png");
+      expect(persisted.media.logo?.name).toBe("fixture.png");
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
+  test("resolves saves when the output directory is the filesystem root", () => {
+    expect(resolveOutPath("nested/ok.html", "", "/")).toBe("/nested/ok.html");
+    expect(resolveOutPath("ok.html", "", "/", { confineToOutDir: true })).toBe("/ok.html");
+    expect(() => resolveOutPath("..", "", "/")).toThrow("must stay inside /");
+  });
 
   test("auto-attaches to running dithered server and broadcasts live edits to connected tabs", async () => {
     const dir = await makeTempDir();
