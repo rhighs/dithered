@@ -179,6 +179,28 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(applied.drive).toBe(BACKGROUND_DEFAULTS.drive);
   });
 
+  test("applyPreset keeps the logo of the current design, and its fit when it shows an image", () => {
+    const preset = defined(PRESETS[0], "first preset");
+    const logo = {
+      logo: true,
+      logoSize: 0.8,
+      logoTone: 0.2,
+      logoMix: 0.7,
+      logoHalo: 0.1,
+      logoColors: true,
+      logoX: 0.4,
+      logoY: -0.3,
+    };
+    const current = { ...DEFAULTS, ...logo, fit: "contain" as const };
+
+    expect(applyPreset(preset, current)).toEqual({ ...applyPreset(preset), ...logo });
+    expect(applyPreset(preset, { ...current, pattern: "image" })).toEqual({
+      ...applyPreset(preset),
+      ...logo,
+      fit: "contain",
+    });
+  });
+
   test("shader source exports WebGL2 GLSL without comments", () => {
     expect(VERT).toContain("#version 300 es");
     expect(FRAG).toContain("#version 300 es");

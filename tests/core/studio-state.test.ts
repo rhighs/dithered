@@ -63,6 +63,33 @@ describe("design operations and undo history", () => {
     expect(() => setDesign(initial, { preset: "nonexistent" })).toThrow(/Unknown preset/);
   });
 
+  test("setDesign keeps the logo settings of the target mode with a preset unless reset is set", () => {
+    const withLogo = setDesign(createStudioState(), {
+      mode: "background",
+      params: { logo: true, logoSize: 0.9, logoX: 0.5 },
+    }).state;
+
+    const kept = setDesign(withLogo, { mode: "background", preset: "badge-grid" }).state.design;
+    expect(kept.background).toMatchObject({
+      pattern: "checker",
+      logo: true,
+      logoSize: 0.9,
+      logoX: 0.5,
+    });
+
+    const cleared = setDesign(withLogo, {
+      mode: "background",
+      preset: "badge-grid",
+      reset: true,
+    }).state.design;
+    expect(cleared.background).toMatchObject({
+      pattern: "checker",
+      logo: false,
+      logoSize: DEFAULTS.logoSize,
+      logoX: 0,
+    });
+  });
+
   test("randomizeDesign is deterministic for both explicit and implicit seeds and honors keep", () => {
     const initial = createStudioState();
     const seededA = randomizeDesign(initial, {

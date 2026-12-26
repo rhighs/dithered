@@ -198,7 +198,7 @@ export type Params = {
   logoY: number;
 };
 
-export const LOGO_KEYS = [
+const LOGO_KEYS = [
   "logo",
   "logoSize",
   "logoTone",
@@ -208,6 +208,13 @@ export const LOGO_KEYS = [
   "logoX",
   "logoY",
 ] as const;
+
+export function carriedParams(params: Params): Partial<Params> {
+  const keys: readonly (keyof Params)[] =
+    params.pattern === "image" ? [...LOGO_KEYS, "fit"] : LOGO_KEYS;
+
+  return Object.fromEntries(keys.map((key) => [key, params[key]]));
+}
 
 export type Design = {
   mode: Mode;

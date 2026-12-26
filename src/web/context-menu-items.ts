@@ -1,7 +1,7 @@
 import {
+  carriedParams,
   type Design,
   encode,
-  LOGO_KEYS,
   type Mode,
   PATTERNS,
   type Params,
@@ -69,11 +69,7 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       {
         label: `Randomize with ${label}`,
         run: () => {
-          const current = deps.design[deps.mode];
-          const keep = {
-            pattern,
-            ...Object.fromEntries(LOGO_KEYS.map((key) => [key, current[key]])),
-          } as Partial<Params>;
+          const keep = { pattern, ...carriedParams(deps.params) };
           deps.commitDesign({
             ...deps.design,
             [deps.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, deps.mode),

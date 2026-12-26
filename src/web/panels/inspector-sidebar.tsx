@@ -101,7 +101,9 @@ export function InspectorSidebar({
               format={design.format}
               current={params}
               version={imageVersion}
-              onApply={(preset) => onCommitDesign({ ...design, background: applyPreset(preset) })}
+              onApply={(preset) =>
+                onCommitDesign({ ...design, background: applyPreset(preset, params) })
+              }
             />
             <FormatPanel format={design.format} onChange={onSetFormat} />
           </>

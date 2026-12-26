@@ -76,7 +76,9 @@ export function registerDesignTools(
         preset: z
           .enum(PRESETS.map((entry) => entry.id) as [string, ...string[]])
           .optional()
-          .describe("Start from a curated art recipe"),
+          .describe(
+            "Start from a curated art recipe, keeping the logo settings unless reset is set",
+          ),
         format: formatInputSchema,
         note: noteSchema,
       },

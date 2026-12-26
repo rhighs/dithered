@@ -1,4 +1,5 @@
 import {
+  carriedParams,
   DEFAULT_DESIGN,
   type Design,
   decode,
@@ -179,6 +180,7 @@ export function buildVariations(params: Params, mode: Mode, variationSeed: numbe
         transparent: params.transparent,
         cells: params.cells,
         ...(random() < 0.5 ? { pattern: params.pattern } : {}),
+        ...carriedParams(params),
       },
       mode,
     ),

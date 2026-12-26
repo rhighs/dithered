@@ -2,10 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { Placement } from "../core/embed.ts";
 import {
   BACKGROUND_DEFAULTS,
+  carriedParams,
   DEFAULTS,
   type Design,
   type Format,
-  LOGO_KEYS,
   type Mode,
   type Params,
   randomize,
@@ -199,8 +199,8 @@ export function useStudioState() {
     const current = stateRef.current.design;
     const active = current[current.mode];
     const keep: Partial<Params> = {
-      ...(active.pattern === "image" ? { pattern: "image", fit: active.fit } : {}),
-      ...Object.fromEntries(LOGO_KEYS.map((key) => [key, active[key]])),
+      ...(active.pattern === "image" ? { pattern: "image" } : {}),
+      ...carriedParams(active),
     };
     commitDesign({
       ...current,

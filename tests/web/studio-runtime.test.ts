@@ -88,6 +88,18 @@ describe("studio persistence and art derivation helpers", () => {
     expect(buildVariations(DEFAULTS, "avatar", 1)).toHaveLength(8);
   });
 
+  test("keeps the logo in every variation and the fit in variations of an image", () => {
+    const logo = { logo: true, logoSize: 0.8, logoTone: 0.2, logoX: 0.4 };
+    const image = { ...DEFAULTS, ...logo, pattern: "image" as const, fit: "contain" as const };
+    const variations = buildVariations(image, "avatar", 1);
+
+    expect(variations).toHaveLength(8);
+    for (const variation of variations) {
+      expect(variation).toMatchObject({ ...logo, fit: "contain" });
+    }
+    expect(variations.some((variation) => variation.pattern === "image")).toBe(true);
+  });
+
   test("awaits media readiness barrier in handleBridgeRequest before rendering", async () => {
     let mediaReadyAwaited = false;
     const state = createStudioState();
