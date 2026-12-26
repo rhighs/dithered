@@ -21,14 +21,12 @@ export function PatternRail({
   hasImage,
   imageVersion,
   onSelectPattern,
-  onPickImage,
 }: {
   tiles: readonly PatternTile[];
   activePattern: PatternId;
   hasImage: boolean;
   imageVersion: number;
   onSelectPattern: (pattern: PatternId) => void;
-  onPickImage: () => void;
 }): ReactElement {
   return (
     <aside className="pane left">
@@ -52,12 +50,7 @@ export function PatternRail({
               aria-selected={tile.id === activePattern}
               data-pattern={tile.id}
               className="tile"
-              onClick={() => {
-                onSelectPattern(tile.id);
-                if (tile.id === "image" && !hasImage) {
-                  onPickImage();
-                }
-              }}
+              onClick={() => onSelectPattern(tile.id)}
             >
               <span className="tthumb">
                 <Thumb params={tile.params} width={96} height={96} version={imageVersion} />

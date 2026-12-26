@@ -6,6 +6,7 @@ import {
   type InteractionId,
   type Mode,
   PATTERNS,
+  type PatternId,
 } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { PatternRail, StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
@@ -82,10 +83,26 @@ export function App(): ReactElement {
     }
   }, [studio]);
 
+  const selectPattern = useCallback(
+    (pattern: PatternId) => {
+      if (pattern === "image" && !studio.media.image) {
+        pickImage();
+        return;
+      }
+
+      studio.setParam("pattern", pattern);
+    },
+    [studio, pickImage],
+  );
+
   const stepPattern = useCallback(
     (dir: number) => {
       const index = PATTERNS.findIndex((entry) => entry.id === params.pattern);
-      const next = PATTERNS[(index + dir + PATTERNS.length) % PATTERNS.length];
+      const patternAt = (offset: number) =>
+        PATTERNS[(index + offset + PATTERNS.length) % PATTERNS.length];
+      const neighbour = patternAt(dir);
+      const next =
+        neighbour?.id === "image" && !studio.media.image ? patternAt(dir * 2) : neighbour;
       if (next) {
         studio.setParam("pattern", next.id);
       }
@@ -116,6 +133,7 @@ export function App(): ReactElement {
         focus: studio.focus,
         setMode: studio.setMode,
         commitDesign: studio.commitDesign,
+        selectPattern,
         setParam: studio.setParam,
         shuffle: studio.shuffle,
         undo: studio.undoDesign,
@@ -176,8 +194,7 @@ export function App(): ReactElement {
         activePattern={params.pattern}
         hasImage={studio.media.image !== null}
         imageVersion={studio.media.imageVersion}
-        onSelectPattern={(pattern) => studio.setParam("pattern", pattern)}
-        onPickImage={pickImage}
+        onSelectPattern={selectPattern}
       />
 
       <main className="stage">
@@ -259,6 +276,7 @@ export function App(): ReactElement {
         onResetDesign={studio.resetDesign}
         onCommitDesign={studio.commitDesign}
         onSetParam={studio.setParam}
+        onSelectPattern={selectPattern}
         onSetFormat={studio.setFormat}
         onPickImage={pickImage}
         onClearImage={studio.clearImage}

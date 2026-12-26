@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { FORMATS, type Format, formatOf, type Params } from "../../core/params.ts";
 import { applyPreset, PRESETS, type Preset } from "../../core/presets.ts";
 import { Ic, Section } from "../components/controls.tsx";
@@ -63,6 +63,44 @@ export function PresetsPanel({
   );
 }
 
+function SizeInput({
+  label,
+  value,
+  onCommit,
+}: {
+  label: string;
+  value: number;
+  onCommit: (next: number) => void;
+}): ReactElement {
+  const [draft, setDraft] = useState<string | null>(null);
+
+  const commit = (): void => {
+    setDraft(null);
+    if (draft && Number(draft) !== value) {
+      onCommit(Number(draft));
+    }
+  };
+
+  return (
+    <input
+      type="number"
+      aria-label={label}
+      value={draft ?? value}
+      min={16}
+      max={4096}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          commit();
+        } else if (event.key === "Escape") {
+          setDraft(null);
+        }
+      }}
+    />
+  );
+}
+
 export function FormatPanel({
   format,
   onChange,
@@ -97,36 +135,16 @@ export function FormatPanel({
       <div className="fgroup">
         <span className="fcap">Custom</span>
         <div className="custom">
-          <input
-            type="number"
-            aria-label="Width"
+          <SizeInput
+            label="Width"
             value={format.width}
-            min={16}
-            max={4096}
-            onChange={(event) =>
-              onChange(
-                formatOf("custom", {
-                  width: Number(event.target.value) || 16,
-                  height: format.height,
-                }),
-              )
-            }
+            onCommit={(width) => onChange(formatOf("custom", { width, height: format.height }))}
           />
           <span>×</span>
-          <input
-            type="number"
-            aria-label="Height"
+          <SizeInput
+            label="Height"
             value={format.height}
-            min={16}
-            max={4096}
-            onChange={(event) =>
-              onChange(
-                formatOf("custom", {
-                  width: format.width,
-                  height: Number(event.target.value) || 16,
-                }),
-              )
-            }
+            onCommit={(height) => onChange(formatOf("custom", { width: format.width, height }))}
           />
           <button
             type="button"

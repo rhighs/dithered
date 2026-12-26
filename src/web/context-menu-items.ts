@@ -25,6 +25,7 @@ export type ContextMenuDeps = {
   focus: boolean;
   setMode: (mode: Mode) => void;
   commitDesign: (next: Design) => void;
+  selectPattern: (pattern: PatternId) => void;
   setParam: <K extends keyof Params>(key: K, value: Params[K]) => void;
   shuffle: () => void;
   undo: () => void;
@@ -67,10 +68,11 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       {
         label: `Use ${label}`,
         checked: deps.params.pattern === pattern,
-        run: () => deps.setParam("pattern", pattern),
+        run: () => deps.selectPattern(pattern),
       },
       {
         label: `Randomize with ${label}`,
+        disabled: pattern === "image" && !deps.image,
         run: () => {
           const keep = { pattern, ...carriedParams(deps.params) };
           deps.commitDesign({
@@ -138,7 +140,7 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       items: PATTERNS.map((entry) => ({
         label: entry.label,
         checked: deps.params.pattern === entry.id,
-        run: () => deps.setParam("pattern", entry.id),
+        run: () => deps.selectPattern(entry.id),
       })),
     },
     {

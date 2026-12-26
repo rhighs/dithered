@@ -47,23 +47,27 @@ export function ImagePanel({
         </button>
       )}
       <UrlImport label="Image URL" onImport={onImport} />
-      <Segmented
-        label="Colour mapping"
-        value={params.colorMap}
-        onChange={(value) => set("colorMap", value)}
-        options={COLOR_MAPS.map((entry) => ({ value: entry.id, label: entry.label }))}
-      />
-      <p className="hint">
-        {params.colorMap === "nearest"
-          ? "Each pixel takes the closest palette colour; dither blends between neighbours. Try “From image” in Palette."
-          : "Brightness runs along the palette, dark to light: a gradient map. Order the swatches to taste."}
-      </p>
-      <Segmented
-        label="Fit"
-        value={params.fit}
-        onChange={(value) => set("fit", value)}
-        options={FITS.map((entry) => ({ value: entry.id, label: entry.label }))}
-      />
+      {params.pattern === "image" ? (
+        <>
+          <Segmented
+            label="Colour mapping"
+            value={params.colorMap}
+            onChange={(value) => set("colorMap", value)}
+            options={COLOR_MAPS.map((entry) => ({ value: entry.id, label: entry.label }))}
+          />
+          <p className="hint">
+            {params.colorMap === "nearest"
+              ? "Each pixel takes the closest palette colour; dither blends between neighbours. Try “From image” in Palette."
+              : "Brightness runs along the palette, dark to light: a gradient map. Order the swatches to taste."}
+          </p>
+          <Segmented
+            label="Fit"
+            value={params.fit}
+            onChange={(value) => set("fit", value)}
+            options={FITS.map((entry) => ({ value: entry.id, label: entry.label }))}
+          />
+        </>
+      ) : null}
     </Section>
   );
 }

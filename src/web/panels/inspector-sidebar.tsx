@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import type { Placement } from "../../core/embed.ts";
-import type { Design, Format, Mode, Params } from "../../core/params.ts";
+import type { Design, Format, Mode, Params, PatternId } from "../../core/params.ts";
 import { applyPreset } from "../../core/presets.ts";
 import { logoReach } from "../../core/shader-uniforms.ts";
 import type { VideoOptions } from "../export.ts";
@@ -23,6 +23,7 @@ export function InspectorSidebar({
   onResetDesign,
   onCommitDesign,
   onSetParam,
+  onSelectPattern,
   onSetFormat,
   onPickImage,
   onClearImage,
@@ -48,6 +49,7 @@ export function InspectorSidebar({
   onResetDesign: () => void;
   onCommitDesign: (next: Design) => void;
   onSetParam: SetParam;
+  onSelectPattern: (pattern: PatternId) => void;
   onSetFormat: (format: Format) => void;
   onPickImage: () => void;
   onClearImage: () => void;
@@ -72,16 +74,14 @@ export function InspectorSidebar({
         </button>
       </header>
       <div className="scroll">
-        {params.pattern === "image" ? (
-          <ImagePanel
-            image={image}
-            params={params}
-            set={onSetParam}
-            onPick={onPickImage}
-            onClear={onClearImage}
-            onImport={onImportImage}
-          />
-        ) : null}
+        <ImagePanel
+          image={image}
+          params={params}
+          set={onSetParam}
+          onPick={onPickImage}
+          onClear={onClearImage}
+          onImport={onImportImage}
+        />
         <LogoPanel
           logo={logo}
           params={params}
@@ -113,6 +113,7 @@ export function InspectorSidebar({
           mode={mode}
           params={params}
           set={onSetParam}
+          onSelectPattern={onSelectPattern}
           {...(image ? { onExtract: onExtractPalette } : {})}
         />
         <InteractionPanel params={params} set={onSetParam} />

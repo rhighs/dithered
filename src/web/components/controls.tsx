@@ -206,7 +206,7 @@ export function Slider({
   onChange: (next: number) => void;
 }): ReactElement {
   const id = useId();
-  const pct = ((value - min) / (max - min)) * 100;
+  const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
   const shown = format ? format(value) : step >= 1 ? String(Math.round(value)) : value.toFixed(2);
 
   return (
