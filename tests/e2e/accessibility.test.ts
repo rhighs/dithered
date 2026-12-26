@@ -158,6 +158,7 @@ describe.runIf(findChromeBinary() !== null)("studio accessibility (headless Chro
       [768, 1024],
     ] as const) {
       await studio.resize(width, height);
+      await studio.frames(3);
       for (const [id, names] of [
         ["patterns", ["Close"]],
         ["controls", ["Reset", "Close"]],
