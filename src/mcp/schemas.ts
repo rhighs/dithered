@@ -162,6 +162,10 @@ export function defaultOutDir(override?: string): string {
   );
 }
 
+function isInside(dir: string, path: string): boolean {
+  return path !== dir && path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
+}
+
 export function resolveOutPath(
   path: string | undefined,
   fallback: string,
@@ -177,11 +181,11 @@ export function resolveOutPath(
   const expanded = raw.replace(/^~(?=\/)/, homedir());
   const target = isAbsolute(expanded) ? resolve(expanded) : resolve(root, expanded);
 
-  if (options.confineToOutDir) {
-    if (!target.startsWith(root + sep)) {
-      throw new Error(`Output path must stay inside ${root}.`);
-    }
+  if ((options.confineToOutDir || !isAbsolute(expanded)) && !isInside(root, target)) {
+    throw new Error(`Output path must stay inside ${root}.`);
+  }
 
+  if (options.confineToOutDir) {
     if (existsSync(root)) {
       const realRoot = realpathSync(root);
       let cursor = dirname(target);
@@ -197,7 +201,7 @@ export function resolveOutPath(
 
       if (existsSync(cursor)) {
         const realCursor = realpathSync(cursor);
-        if (realCursor !== realRoot && !realCursor.startsWith(realRoot + sep)) {
+        if (realCursor !== realRoot && !isInside(realRoot, realCursor)) {
           throw new Error(`Output path must stay inside ${root}.`);
         }
       }
