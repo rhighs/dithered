@@ -283,7 +283,6 @@ export function App(): ReactElement {
         onImportImage={studio.importImage}
         onExtractPalette={studio.extractPaletteFromImage}
         onPickLogo={pickLogo}
-        onDropLogo={studio.onLogoFile}
         onClearLogo={studio.clearLogo}
         onImportLogo={studio.importLogo}
         onPlacementChange={(next) =>
@@ -307,7 +306,7 @@ export function App(): ReactElement {
       <input
         ref={pickerRef}
         type="file"
-        accept="image/*"
+        accept="image/*,.svg"
         hidden
         onChange={(event) => {
           studio.onImageFile(firstImage(event.target.files));

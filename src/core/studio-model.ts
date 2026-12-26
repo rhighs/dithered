@@ -14,7 +14,8 @@ import {
   type Params,
   sanitize,
 } from "./params.ts";
-import { defined } from "./safety.ts";
+import { bestEffort, defined } from "./safety.ts";
+import { sizeSvg } from "./svg.ts";
 
 export const MAX_HISTORY = 50;
 
@@ -118,6 +119,22 @@ export function designShareUrl(design: Design, baseUrl?: string): string {
   return `${baseUrl.replace(/#.*$/, "")}${hash}`;
 }
 
+function sizeSvgData(data: string): string {
+  const source = atob(data);
+  const sized = sizeSvg(source);
+  return sized === source ? data : btoa(sized);
+}
+
+function mediaAsset(mime: string, payload: string, name: string): MediaAsset {
+  const sized =
+    mime === "image/svg+xml"
+      ? bestEffort("the SVG payload may not decode", () => sizeSvgData(payload))
+      : undefined;
+  const data = sized ?? payload;
+
+  return { data, mime, name, dataUrl: `data:${mime};base64,${data}` };
+}
+
 export function normalizeMediaAsset(input: MediaSourceInput): MediaAsset {
   const name = input.name.trim() || "image";
 
@@ -134,7 +151,7 @@ export function normalizeMediaAsset(input: MediaSourceInput): MediaAsset {
       throw new Error("Media image data cannot be empty.");
     }
 
-    return { data, mime, name, dataUrl: `data:${mime};base64,${data}` };
+    return mediaAsset(mime, data, name);
   }
 
   const mime = input.mime.trim().toLowerCase();
@@ -147,7 +164,7 @@ export function normalizeMediaAsset(input: MediaSourceInput): MediaAsset {
     throw new Error("Media image payload must be non-empty base64 data.");
   }
 
-  return { data, mime, name, dataUrl: `data:${mime};base64,${data}` };
+  return mediaAsset(mime, data, name);
 }
 
 function sanitizeInitialDesign(raw?: Partial<Design>): Design {

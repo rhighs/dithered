@@ -191,6 +191,31 @@ describe("media lifecycle and HTML export", () => {
     expect(clearedLogo.state.media.logo).toBeNull();
   });
 
+  test("clearing the logo switches it off in both modes without an undo step", () => {
+    const logo = {
+      kind: "logo" as const,
+      data: ONE_PIXEL_PNG_BASE64,
+      mime: "image/png",
+      name: "mark.png",
+    };
+    const inAvatar = setMedia(createStudioState(), { ...logo, mode: "avatar" });
+    const inBoth = setMedia(inAvatar.state, { ...logo, mode: "background" }).state;
+    expect([inBoth.design.avatar.logo, inBoth.design.background.logo]).toEqual([true, true]);
+
+    const { state, result } = clearMedia(inBoth, "logo");
+    expect(state.media.logo).toBeNull();
+    expect(state.design).toEqual({
+      ...inBoth.design,
+      avatar: { ...inBoth.design.avatar, logo: false },
+      background: { ...inBoth.design.background, logo: false },
+    });
+    expect(result.design).toEqual(state.design);
+    expect(state.history).toEqual(inBoth.history);
+    expect(state.revision).toBe(inBoth.revision + 1);
+
+    expect(clearMedia(inBoth, "image").state.design).toEqual(inBoth.design);
+  });
+
   test("setMedia rejects invalid MIME types and malformed data URLs", () => {
     const state = createStudioState();
 

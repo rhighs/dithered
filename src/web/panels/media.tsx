@@ -78,7 +78,6 @@ export function LogoPanel({
   reach,
   set,
   onPick,
-  onDropFile,
   onClear,
   onImport,
 }: {
@@ -87,7 +86,6 @@ export function LogoPanel({
   reach: { x: number; y: number };
   set: SetParam;
   onPick: () => void;
-  onDropFile: (file: File) => void;
   onClear: () => void;
   onImport: (source: string) => Promise<void>;
 }): ReactElement {
@@ -115,24 +113,7 @@ export function LogoPanel({
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          className="go ghost logodrop"
-          onClick={onPick}
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => {
-            const file = [...event.dataTransfer.files].find(
-              (entry) => entry.type.startsWith("image/") || /\.svg$/i.test(entry.name),
-            );
-            if (!file) {
-              return;
-            }
-
-            event.preventDefault();
-            event.stopPropagation();
-            onDropFile(file);
-          }}
-        >
+        <button type="button" className="go ghost logodrop" onClick={onPick}>
           <Ic name="upload" /> Drop a logo, or choose…
         </button>
       )}

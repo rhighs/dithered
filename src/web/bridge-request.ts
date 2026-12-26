@@ -8,10 +8,10 @@ import {
   setDesign,
   undo as undoStudioState,
 } from "../core/studio-state.ts";
-import { blobToBase64, type Job } from "./bridge.ts";
+import type { Job } from "./bridge.ts";
 import { describeDesignChanges } from "./bridge-describe.ts";
 import { exclusive, exportRenderer, renderPng, renderVideo } from "./export.ts";
-import { base64ToBlob } from "./image.ts";
+import { base64ToBlob, blobToBase64 } from "./image.ts";
 
 export type BridgeRequestContext = {
   getState: () => StudioState;

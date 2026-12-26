@@ -4,7 +4,13 @@ import { type Design, IMAGE_NEUTRAL, type Mode, type Params, sanitize } from "..
 import type { StatePushMessage } from "../core/protocol.ts";
 import { clearMedia, type StudioState, setMedia } from "../core/studio-state.ts";
 import { paletteFromImage } from "./image.ts";
-import type { StudioMediaHandles } from "./use-studio-media.ts";
+import {
+  decodeImageUpload,
+  decodeLogoUpload,
+  type StudioMediaHandles,
+} from "./use-studio-media.ts";
+
+const NOT_AN_IMAGE = "Use a PNG, JPG, WebP, GIF, AVIF, BMP or SVG file";
 
 export function useMediaActions(options: {
   media: StudioMediaHandles;
@@ -33,12 +39,11 @@ export function useMediaActions(options: {
       const initial = getState().design;
       const targetMode = opts.mode ?? initial.mode;
       const targetParams = initial[targetMode];
-      const request = opts.request ?? media.invalidateImageRequest();
-      const decoded = await media.decodeImageUpload(blob, name, opts.extract);
+      const request = opts.request ?? media.imageSlot.begin();
+      const decoded = await decodeImageUpload(blob, name, opts.extract);
 
       if (
-        !media.isMounted() ||
-        !media.isCurrentImageRequest(request) ||
+        !media.imageSlot.isCurrent(request) ||
         getState().design[targetMode] !== targetParams ||
         opts.isCurrent?.() === false
       ) {
@@ -48,7 +53,7 @@ export function useMediaActions(options: {
         );
       }
 
-      media.applyImageBitmap(decoded.loaded, decoded.asset.dataUrl);
+      media.imageSlot.show(decoded.loaded, decoded.asset.dataUrl);
       const output = setMedia(getState(), {
         kind: "image",
         mode: targetMode,
@@ -92,12 +97,11 @@ export function useMediaActions(options: {
       const initial = getState().design;
       const targetMode = opts.mode ?? initial.mode;
       const targetParams = initial[targetMode];
-      const request = opts.request ?? media.invalidateLogoRequest();
-      const decoded = await media.decodeLogoUpload(blob, name);
+      const request = opts.request ?? media.logoSlot.begin();
+      const decoded = await decodeLogoUpload(blob, name);
 
       if (
-        !media.isMounted() ||
-        !media.isCurrentLogoRequest(request) ||
+        !media.logoSlot.isCurrent(request) ||
         getState().design[targetMode] !== targetParams ||
         opts.isCurrent?.() === false
       ) {
@@ -107,7 +111,7 @@ export function useMediaActions(options: {
         );
       }
 
-      media.applyLogoBitmap(decoded.loaded, decoded.asset.dataUrl);
+      media.logoSlot.show(decoded.loaded, decoded.asset.dataUrl);
       const output = setMedia(getState(), {
         kind: "logo",
         mode: targetMode,
@@ -126,19 +130,17 @@ export function useMediaActions(options: {
   );
 
   const clearImage = useCallback(() => {
-    media.invalidateImageRequest();
-    media.applyImageBitmap(null, null);
+    media.imageSlot.show(null, null);
     const output = clearMedia(getState(), "image");
     updateState(output.state);
     queueServerPush({ media: { image: null } }, true);
   }, [media, getState, updateState, queueServerPush]);
 
   const clearLogo = useCallback(() => {
-    media.invalidateLogoRequest();
-    media.applyLogoBitmap(null, null);
+    media.logoSlot.show(null, null);
     const output = clearMedia(getState(), "logo");
     updateState(output.state);
-    queueServerPush({ media: { logo: null } }, true);
+    queueServerPush({ design: output.state.design, media: { logo: null } }, true);
   }, [media, getState, updateState, queueServerPush]);
 
   const importImage = useCallback(
@@ -146,12 +148,12 @@ export function useMediaActions(options: {
       const current = getState().design;
       const targetMode = current.mode;
       const targetParams = current[targetMode];
-      const request = media.invalidateImageRequest();
+      const request = media.imageSlot.begin();
       const isCurrent = (): boolean =>
         getState().design.mode === targetMode && getState().design[targetMode] === targetParams;
 
       const { blob, name } = await fetchImageSource(source);
-      if (!media.isMounted() || !media.isCurrentImageRequest(request) || !isCurrent()) {
+      if (!media.imageSlot.isCurrent(request) || !isCurrent()) {
         throw new Error(
           "The image target changed while loading. Load it again for the current selection.",
         );
@@ -167,12 +169,12 @@ export function useMediaActions(options: {
       const current = getState().design;
       const targetMode = current.mode;
       const targetParams = current[targetMode];
-      const request = media.invalidateLogoRequest();
+      const request = media.logoSlot.begin();
       const isCurrent = (): boolean =>
         getState().design.mode === targetMode && getState().design[targetMode] === targetParams;
 
       const { blob, name } = await fetchImageSource(source, 20 * 1024 * 1024);
-      if (!media.isMounted() || !media.isCurrentLogoRequest(request) || !isCurrent()) {
+      if (!media.logoSlot.isCurrent(request) || !isCurrent()) {
         throw new Error(
           "The logo target changed while loading. Load it again for the current selection.",
         );
@@ -186,6 +188,7 @@ export function useMediaActions(options: {
   const onImageFile = useCallback(
     (file: File | null) => {
       if (!file) {
+        notify(NOT_AN_IMAGE);
         return;
       }
 
@@ -201,6 +204,7 @@ export function useMediaActions(options: {
   const onLogoFile = useCallback(
     (file: File | null) => {
       if (!file) {
+        notify(NOT_AN_IMAGE);
         return;
       }
 
@@ -214,19 +218,20 @@ export function useMediaActions(options: {
   );
 
   const extractPaletteFromImage = useCallback(() => {
-    if (!media.image) {
+    const image = media.imageSlot.current();
+    if (!image) {
       return;
     }
 
     const active = getState().design[getState().design.mode];
-    const palette = paletteFromImage(media.image.bitmap, active.palette.length);
+    const palette = paletteFromImage(image.bitmap, active.palette.length);
     if (palette.length < 2) {
       notify("Palette kept: this image has fewer than two colours");
       return;
     }
 
     setParam("palette", palette);
-  }, [media.image, getState, setParam, notify]);
+  }, [media, getState, setParam, notify]);
 
   return {
     acceptImageBlob,

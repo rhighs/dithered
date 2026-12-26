@@ -42,6 +42,7 @@ type GpuState = {
   readonly slots: readonly TextureSlot[];
   readonly locations: Map<string, WebGLUniformLocation | null>;
   params: Params | null;
+  mediaHeld: boolean;
 };
 
 function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
@@ -107,6 +108,7 @@ function createGpuState(gl: WebGL2RenderingContext): GpuState {
     slots: [source, logo].map((media) => ({ media, texture: null, version: -1 })),
     locations: new Map(),
     params: null,
+    mediaHeld: false,
   };
 }
 
@@ -270,7 +272,9 @@ export class Renderer {
       canvas.height = height;
     }
 
-    syncTextures(gl, gpu);
+    if (!gpu.mediaHeld) {
+      syncTextures(gl, gpu);
+    }
 
     if (gpu.params !== params) {
       this.uploadDesign(gpu, params);
@@ -288,6 +292,12 @@ export class Renderer {
     gl.uniform1f(this.uniformLocation(gpu, "uMouseOn"), pointer.on);
 
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  holdMedia(held: boolean): void {
+    if (this.gpu) {
+      this.gpu.mediaHeld = held;
+    }
   }
 
   renderExact(params: Params, width: number, height: number, phase: number): void {

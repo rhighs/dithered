@@ -16,6 +16,21 @@ export function useDropAndPaste(options: {
     const hasFiles = (event: DragEvent): boolean =>
       [...(event.dataTransfer?.types ?? [])].includes("Files");
 
+    const isOverLogo = (event: DragEvent): boolean => {
+      const rect = logoZoneRef.current?.getBoundingClientRect();
+      const inZone =
+        rect !== undefined &&
+        event.clientX >= rect.left &&
+        event.clientX <= rect.right &&
+        event.clientY >= rect.top &&
+        event.clientY <= rect.bottom;
+      return (
+        inZone || (event.target instanceof Element && event.target.closest(".logodrop") !== null)
+      );
+    };
+
+    const stopDragging = (): void => onDraggingChange(false);
+
     const onDragOver = (event: DragEvent): void => {
       if (!hasFiles(event)) {
         return;
@@ -23,39 +38,29 @@ export function useDropAndPaste(options: {
 
       event.preventDefault();
       onDraggingChange(true);
-      const zone = logoZoneRef.current;
-      if (zone) {
-        const rect = zone.getBoundingClientRect();
-        const inside =
-          event.clientX >= rect.left &&
-          event.clientX <= rect.right &&
-          event.clientY >= rect.top &&
-          event.clientY <= rect.bottom;
-        zone.classList.toggle("hot", inside);
-      }
+      logoZoneRef.current?.classList.toggle("hot", isOverLogo(event));
     };
 
     const onDragLeave = (event: DragEvent): void => {
       if (event.relatedTarget === null) {
-        onDraggingChange(false);
+        stopDragging();
       }
     };
 
     const onDrop = (event: DragEvent): void => {
+      stopDragging();
       if (!hasFiles(event)) {
         return;
       }
 
       event.preventDefault();
-      onDraggingChange(false);
-      const rect = logoZoneRef.current?.getBoundingClientRect();
-      const onLogo =
-        rect !== undefined &&
-        event.clientX >= rect.left &&
-        event.clientX <= rect.right &&
-        event.clientY >= rect.top &&
-        event.clientY <= rect.bottom;
-      (onLogo ? onLogoFile : onImageFile)(firstImage(event.dataTransfer?.files));
+      (isOverLogo(event) ? onLogoFile : onImageFile)(firstImage(event.dataTransfer?.files));
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        stopDragging();
+      }
     };
 
     const onPaste = (event: ClipboardEvent): void => {
@@ -71,12 +76,18 @@ export function useDropAndPaste(options: {
     window.addEventListener("dragover", onDragOver);
     window.addEventListener("dragleave", onDragLeave);
     window.addEventListener("drop", onDrop);
+    window.addEventListener("dragend", stopDragging);
+    window.addEventListener("blur", stopDragging);
+    window.addEventListener("keydown", onKeyDown);
     window.addEventListener("paste", onPaste);
 
     return () => {
       window.removeEventListener("dragover", onDragOver);
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
+      window.removeEventListener("dragend", stopDragging);
+      window.removeEventListener("blur", stopDragging);
+      window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("paste", onPaste);
     };
   }, [logoZoneRef, onDraggingChange, onImageFile, onLogoFile]);

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { DEFAULT_DESIGN, DEFAULTS } from "../../src/core/params.ts";
 import { createStudioState } from "../../src/core/studio-state.ts";
 import {
@@ -14,8 +14,10 @@ import {
   buildPatternTiles,
   buildVariations,
   isDeepEqual,
+  LOGO_KEY,
   nativeAvatarSide,
   outputSizeFor,
+  readStoredLogo,
 } from "../../src/web/studio-persistence.ts";
 
 describe("same-origin bridge probe and URL helpers", () => {
@@ -157,5 +159,54 @@ describe("studio persistence and art derivation helpers", () => {
     expect(isDeepEqual({ a: 1, b: undefined }, { a: 1 })).toBe(true);
     expect(isDeepEqual([1, { x: 2 }], [1, { x: 2 }])).toBe(true);
     expect(isDeepEqual([1, { x: 2 }], [1, { x: 3 }])).toBe(false);
+  });
+});
+
+describe("saved logo", () => {
+  const store = (text: string | null): void => {
+    vi.stubGlobal("localStorage", {
+      getItem: (key: string) => (key === LOGO_KEY ? text : null),
+    });
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  test("reads a base64 image data URL as a media asset", () => {
+    const url = "data:image/webp;base64,AAAA";
+    store(JSON.stringify({ name: "mark.png", url }));
+    expect(readStoredLogo()).toEqual({
+      data: "AAAA",
+      mime: "image/webp",
+      name: "mark.png",
+      dataUrl: url,
+    });
+
+    store(JSON.stringify({ url }));
+    expect(readStoredLogo()?.name).toBe("logo");
+  });
+
+  test.each([
+    ["an http URL", JSON.stringify({ name: "x", url: "http://example.com/logo.png" })],
+    ["a relative path", JSON.stringify({ name: "x", url: "/logo.png" })],
+    ["a data URL that is not an image", JSON.stringify({ url: "data:text/html;base64,AAAA" })],
+    ["a data URL without base64", JSON.stringify({ url: "data:image/svg+xml,<svg/>" })],
+    ["a missing URL", JSON.stringify({ name: "x" })],
+    ["malformed JSON", "{"],
+    ["a JSON null", "null"],
+    ["nothing", null],
+  ])("ignores %s", (_name, text) => {
+    store(text);
+    expect(readStoredLogo()).toBeNull();
+  });
+
+  test("ignores blocked storage", () => {
+    vi.stubGlobal("localStorage", {
+      getItem: () => {
+        throw new Error("blocked");
+      },
+    });
+    expect(readStoredLogo()).toBeNull();
   });
 });

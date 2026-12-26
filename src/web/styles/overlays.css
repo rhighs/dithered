@@ -195,7 +195,7 @@
   padding: var(--ca-space-6);
   background: var(--ca-scrim);
   pointer-events: none;
-  animation: toast-in var(--ca-dur) var(--ca-ease);
+  animation: ctx-in var(--ca-dur) var(--ca-ease);
 }
 
 .drop > div {
