@@ -108,8 +108,8 @@ vec3 sampleMark(vec2 p) {
 }
 
 float bayer2(vec2 a) {
-  a = floor(a);
-  return fract(a.x / 2.0 + a.y * a.y * 0.75);
+  a = mod(floor(a), 2.0);
+  return fract(a.x * 0.5 + a.y * 0.75);
 }
 
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
@@ -119,18 +119,20 @@ float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
 float bayer16(vec2 a) { return bayer8(0.5 * a) * 0.25 + bayer2(a); }
 
 float threshold(vec2 cell) {
-  if (uDitherMode == 1) return bayer2(cell);
-  if (uDitherMode == 2) return bayer4(cell);
-  if (uDitherMode == 3) return bayer8(cell);
-  if (uDitherMode == 4) return bayer16(cell);
+  if (uDitherMode == 1) return bayer2(cell) + 0.125;
+  if (uDitherMode == 2) return bayer4(cell) + 0.03125;
+  if (uDitherMode == 3) return bayer8(cell) + 0.0078125;
+  if (uDitherMode == 4) return bayer16(cell) + 0.001953125;
   if (uDitherMode == 5) return fract(52.9829189 * fract(dot(cell, vec2(0.06711056, 0.00583715))));
   if (uDitherMode == 6) return fract(sin(dot(cell + uSeed, vec2(12.9898, 78.233))) * 43758.5453);
   if (uDitherMode == 7) {
     vec2 f = fract(cell / 4.0) - 0.375;
-    return clamp(length(f) * 1.6, 0.0, 1.0);
+    return length(f) * 1.335;
   }
-  if (uDitherMode == 8) return fract((cell.x + cell.y) / 4.0);
-  if (uDitherMode == 9) return max(fract((cell.x + cell.y) / 6.0), fract((cell.x - cell.y) / 6.0));
+  if (uDitherMode == 8) return fract((cell.x + cell.y) / 4.0) + 0.125;
+  if (uDitherMode == 9) {
+    return max(fract((cell.x + cell.y) / 6.0), fract((cell.x - cell.y) / 6.0)) * (54.0 / 61.0);
+  }
   return 0.5;
 }
 
@@ -148,8 +150,8 @@ float ditherAt(vec2 cell) {
 float shapeMask(vec2 p) {
   if (uShape == 1) return step(length(p), 1.0);
   if (uShape == 2) {
-    vec2 a = abs(p);
-    return step(pow(a.x, 4.0) + pow(a.y, 4.0), 1.0);
+    vec2 s = p * p;
+    return step(dot(s, s), 1.0);
   }
   if (uShape == 3) {
     vec2 a = abs(p);
@@ -253,7 +255,8 @@ void main() {
     rgb = vec3(pattern(q, pp));
   }
   rgb = (rgb - 0.5) * uContrast + 0.5 + uBias;
-  rgb = pow(clamp(rgb, 0.0, 1.0), vec3(uGamma));
+  rgb = clamp(rgb, 0.0, 1.0);
+  rgb = vec3(powPos(rgb.r, uGamma), powPos(rgb.g, uGamma), powPos(rgb.b, uGamma));
   rgb *= 1.0 - uVignette * smoothstep(0.35, 1.45, length(p));
   if (uInvert == 1) rgb = 1.0 - rgb;
   if (uHasMark == 1) {

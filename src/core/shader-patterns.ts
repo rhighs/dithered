@@ -1,4 +1,8 @@
 export const SHADER_PATTERNS = `
+float angleOf(vec2 v) { return v == vec2(0.0) ? 0.0 : atan(v.y, v.x); }
+
+float powPos(float x, float e) { return x > 0.0 ? pow(x, e) : 0.0; }
+
 vec2 dr(float r) { return r * vec2(cos(uTime), sin(uTime)); }
 
 float hash1(float n) { return fract(sin(n * 127.1 + uSeed * 0.731) * 43758.5453); }
@@ -23,9 +27,9 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   float norm = 0.0;
-  int oct = int(clamp(uDetail, 1.0, 7.0));
+  int oct = int(clamp(uDetail, 1.0, 8.0));
   mat2 m = mat2(1.6, 1.2, -1.2, 1.6);
-  for (int i = 0; i < 7; i++) {
+  for (int i = 0; i < 8; i++) {
     if (i >= oct) break;
     v += a * noise(p);
     norm += a;
@@ -83,7 +87,7 @@ float folds(vec2 q, float t, vec2 so, float k) {
   vec3 normal = normalize(vec3(slope, slope * (0.18 + cos(f.y * 0.9 + sin(t)) * 0.315), 1.0));
   float light = max(dot(normal, normalize(vec3(-0.55, 0.65, 1.0))), 0.0);
   float crease = 1.0 - smoothstep(0.0, 0.09, min(facet, 1.0 - facet));
-  float sheen = pow(ridge, 8.0) * 0.16;
+  float sheen = powPos(ridge, 8.0) * 0.16;
   float grain = (fbm(f * 2.0 + so + dr(0.15)) - 0.5) * 0.06;
   return clamp(0.08 + light * 0.68 + ridge * 0.12 + sheen - crease * 0.18 + grain, 0.0, 1.0);
 }
@@ -96,9 +100,9 @@ float galaxy(vec2 q, float t, vec2 so, float k) {
   vec2 g = rot(0.45) * q;
   g.y /= 0.45;
   float r = length(g);
-  float a = atan(g.y, g.x);
+  float a = angleOf(g);
   float arms = max(2.0, floor(k * 0.5));
-  float spiral = pow(0.5 + 0.5 * cos(arms * (a - t) + log(r + 0.04) * arms * 2.4), 2.5);
+  float spiral = powPos(0.5 + 0.5 * cos(arms * (a - t) + log(r + 0.04) * arms * 2.4), 2.5);
   float dust = fbm(rot(-t) * g * 2.2 + so);
   float disc = exp(-r * 1.5);
   float lum = disc * (0.15 + 0.85 * spiral) * (0.45 + 0.8 * dust) + exp(-r * r * 40.0) + exp(-r * 5.0) * 0.3;
@@ -119,14 +123,14 @@ float horizon(vec2 q, float t, vec2 so) {
     v = max(v, 0.85 * glow);
     return clamp(v, 0.0, 1.0);
   }
-  vec3 n = vec3(d, sqrt(1.0 - r * r));
+  vec3 n = vec3(d, sqrt(max(1.0 - r * r, 0.0)));
   vec2 xz = rot(t) * n.xz;
   vec3 sp = vec3(xz.x, n.y, xz.y);
   float tex = 0.5 * (fbm(sp.xy * 3.0 + so) + fbm(sp.zy * 3.0 + so + 3.1));
   float bands = 0.5 + 0.5 * sin(n.y * 40.0 + tex * 7.0);
   vec3 L = normalize(vec3(0.75, 0.55, 0.2));
   float lam = max(dot(n, L), 0.0);
-  float rim = pow(1.0 - n.z, 4.0) * lam;
+  float rim = powPos(1.0 - n.z, 4.0) * lam;
   return clamp(mix(0.02, 0.8, lam * lam) * (0.55 + 0.45 * bands) + rim * 0.35, 0.0, 1.0);
 }
 
@@ -137,7 +141,7 @@ float pattern(vec2 q, vec2 p) {
 
   if (uPattern == 0) return q.x * 0.3 + 0.5;
   if (uPattern == 1) return length(q) * 0.55;
-  if (uPattern == 2) return fract(atan(q.y, q.x) / TAU * floor(k * 0.5 + 1.0) + t / TAU);
+  if (uPattern == 2) return fract(angleOf(q) / TAU * floor(k * 0.5 + 1.0) + t / TAU);
   if (uPattern == 3) return fbm(q + so + dr(0.6));
   if (uPattern == 4) {
     vec2 w = vec2(fbm(q + so), fbm(q + so + 5.2));
@@ -167,7 +171,7 @@ float pattern(vec2 q, vec2 p) {
   if (uPattern == 9) return 0.5 + 0.5 * sin(length(q) * k * 2.5 - t * 2.0);
   if (uPattern == 10) {
     float arms = floor(k * 0.5 + 1.0);
-    return fract(atan(q.y, q.x) / TAU * arms + length(q) * 0.8 - t / TAU);
+    return fract(angleOf(q) / TAU * arms + length(q) * 0.8 - t / TAU);
   }
   if (uPattern == 11) {
     vec2 g = q * 1.5 + so;
@@ -199,7 +203,7 @@ float pattern(vec2 q, vec2 p) {
     if (r > rad) return 0.12 - (p.y + 1.0) * 0.04;
     vec3 n = normalize(vec3(p / rad, sqrt(max(1.0 - r * r / (rad * rad), 0.0))));
     float diff = max(dot(n, l), 0.0);
-    float spec = pow(max(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 0.0), 24.0);
+    float spec = powPos(dot(reflect(-l, n), vec3(0.0, 0.0, 1.0)), 24.0);
     float tex = fbm(q * 0.8 + so) * uWarp * 0.6;
     return clamp(0.08 + diff * 0.75 + spec * 0.4 + tex, 0.0, 1.0);
   }
@@ -208,8 +212,8 @@ float pattern(vec2 q, vec2 p) {
     float v = 0.0;
     float a = 0.5;
     vec2 g = q + so;
-    int oct = int(clamp(uDetail, 1.0, 7.0));
-    for (int i = 0; i < 7; i++) {
+    int oct = int(clamp(uDetail, 1.0, 8.0));
+    for (int i = 0; i < 8; i++) {
       if (i >= oct) break;
       float n = 1.0 - abs(noise(g + dr(0.3)) * 2.0 - 1.0);
       v += a * n * n;
@@ -224,7 +228,7 @@ float pattern(vec2 q, vec2 p) {
   }
   if (uPattern == 18) {
     float n = floor(k) + 2.0;
-    float a = atan(q.y, q.x);
+    float a = angleOf(q);
     float seg = TAU / n;
     a = abs(mod(a, seg) - seg * 0.5);
     vec2 kq = vec2(cos(a), sin(a)) * length(q);
