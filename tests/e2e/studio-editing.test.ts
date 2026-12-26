@@ -411,7 +411,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
       const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
       const transfer = new DataTransfer();
       transfer.items.add(new File([blob], "chosen.png", { type: "image/png" }));
-      const input = document.querySelector('input[type="file"][accept="image/*"]');
+      const input = document.querySelectorAll('input[type="file"]')[1];
       input.files = transfer.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     })()`);

@@ -30,7 +30,6 @@ export function InspectorSidebar({
   onImportImage,
   onExtractPalette,
   onPickLogo,
-  onDropLogo,
   onClearLogo,
   onImportLogo,
   onPlacementChange,
@@ -56,7 +55,6 @@ export function InspectorSidebar({
   onImportImage: (source: string) => Promise<void>;
   onExtractPalette: () => void;
   onPickLogo: () => void;
-  onDropLogo: (file: File) => void;
   onClearLogo: () => void;
   onImportLogo: (source: string) => Promise<void>;
   onPlacementChange: (next: Placement) => void;
@@ -92,7 +90,6 @@ export function InspectorSidebar({
           }
           set={onSetParam}
           onPick={onPickLogo}
-          onDropFile={onDropLogo}
           onClear={onClearLogo}
           onImport={onImportLogo}
         />
