@@ -1,15 +1,15 @@
 import type { Params } from "../core/params.ts";
 import { FRAG, VERT } from "../core/shader-source.ts";
 import {
+  advancePhase,
   designUniforms,
   NO_POINTER,
   type Pointer,
-  phaseAt,
   pointerIn,
   stepPhase,
 } from "../core/shader-uniforms.ts";
 
-export { NO_POINTER, phaseAt, pointerIn };
+export { advancePhase, NO_POINTER, pointerIn };
 
 type Media = {
   bitmap: ImageBitmap | null;

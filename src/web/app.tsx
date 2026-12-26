@@ -224,6 +224,7 @@ export function App(): ReactElement {
         <ArtStage
           mode={mode}
           params={params}
+          phaseOffsetRef={studio.phaseOffsetRef}
           outputSize={out}
           imageVersion={studio.media.imageVersion}
           hasImage={studio.media.image !== null}

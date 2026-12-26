@@ -17,9 +17,9 @@ import { applyPreset, PRESETS } from "../../src/core/presets.ts";
 import { bestEffort, defined, ValidationError } from "../../src/core/safety.ts";
 import { FRAG, VERT } from "../../src/core/shader-source.ts";
 import {
+  advancePhase,
   designUniforms,
   logoReach,
-  phaseAt,
   pointerIn,
   stepPhase,
 } from "../../src/core/shader-uniforms.ts";
@@ -209,7 +209,7 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(FRAG).not.toContain("/*");
   });
 
-  test("designUniforms, stepPhase, and phaseAt compute expected values", () => {
+  test("designUniforms and stepPhase compute expected values", () => {
     const uniforms = designUniforms({
       ...DEFAULTS,
       ditherMode: "none",
@@ -222,12 +222,25 @@ describe("presets, shader uniforms, and embed builders", () => {
 
     expect(stepPhase(1.23, 0)).toBe(1.23);
     expect(stepPhase(Math.PI, 4)).toBeCloseTo(Math.PI, 6);
-    expect(phaseAt({ ...DEFAULTS, animate: true, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
-      6.5,
-    );
-    expect(phaseAt({ ...DEFAULTS, animate: false, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
-      0.5,
-    );
+  });
+
+  test("advancePhase adds travel in either direction and wraps at one turn", () => {
+    const turn = Math.PI * 2;
+    expect(advancePhase(1, 0.5)).toBe(1.5);
+    expect(advancePhase(0.25, 0)).toBe(0.25);
+    expect(advancePhase(6, 1)).toBeCloseTo(7 - turn, 12);
+    expect(advancePhase(1, 3 * turn)).toBeCloseTo(1, 12);
+    expect(advancePhase(0.5, -1)).toBeCloseTo(turn - 0.5, 12);
+    expect(advancePhase(0.5, -1 - 2 * turn)).toBeCloseTo(turn - 0.5, 12);
+
+    let phase = 0;
+    for (let frame = 0; frame < 1000; frame++) {
+      const next = advancePhase(phase, 0.1 * 4);
+      expect(next).toBeGreaterThanOrEqual(0);
+      expect(next).toBeLessThan(turn);
+      expect(Math.sin(next)).toBeCloseTo(Math.sin(phase + 0.4), 9);
+      phase = next;
+    }
   });
 
   test("pointerIn maps a point to half-frames and switches the pointer off in an unusable frame", () => {
