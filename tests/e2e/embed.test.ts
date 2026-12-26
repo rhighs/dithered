@@ -95,7 +95,8 @@ describe.runIf(findChromeBinary() !== null)("embed runtimes (headless Chromium)"
     for (const [name, html] of Object.entries(pages)) {
       await open(html.replace("<body>", () => `<body>${CAPPED_GPU}`));
       const seen = await uniformsWhen(
-        ({ uImgSize, uMarkSize }) => uImgSize[0] !== 1 && uMarkSize[1] !== 1 && uMarkSize[1] !== 0,
+        ({ uRes, uImgSize, uMarkSize }) =>
+          uRes[0] !== 0 && uImgSize[0] !== 1 && uMarkSize[1] !== 1 && uMarkSize[1] !== 0,
       );
       expect(seen, name).toMatchObject({
         viewport: [40, 128],

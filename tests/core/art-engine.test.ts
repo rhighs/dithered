@@ -13,7 +13,7 @@ import {
   sanitize,
 } from "../../src/core/params.ts";
 import { applyPreset, PRESETS } from "../../src/core/presets.ts";
-import { bestEffort, defined } from "../../src/core/safety.ts";
+import { bestEffort, defined, ValidationError } from "../../src/core/safety.ts";
 import { FRAG, VERT } from "../../src/core/shader-source.ts";
 import {
   designUniforms,
@@ -193,7 +193,7 @@ describe("presets, shader uniforms, and embed builders", () => {
       height: 512,
       image: null,
     });
-    expect(snippet).toContain("<canvas");
+    expect(snippet).toMatch(/^<canvas data-dithered /);
     expect(snippet).toContain("<script>");
     expect(snippet).not.toContain("<!--");
 
@@ -212,5 +212,43 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(staticPage).toContain('id="dither-logo"');
     expect(staticPage).toContain('"phase":1.5');
     expect(staticPage).not.toContain("requestAnimationFrame");
+  });
+
+  test("buildEmbed and buildRenderPage round sizes and reject sizes that are not finite", () => {
+    const build = {
+      embed: (width: number, height: number) =>
+        buildEmbed(DEFAULTS, { placement: "inline", width, height, image: null }),
+      static: (width: number, height: number) => buildRenderPage(DEFAULTS, { width, height }),
+    };
+
+    expect(build.embed(320.4, 0)).toContain("max-width:320px;aspect-ratio:320/1;");
+    expect(build.static(320.4, 0)).toContain('width="320" height="1"');
+
+    for (const [name, html] of Object.entries(build)) {
+      for (const size of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+        expect(() => html(size, 64), `${name} width ${size}`).toThrow(ValidationError);
+        expect(() => html(64, size), `${name} height ${size}`).toThrow(ValidationError);
+      }
+    }
+  });
+
+  test("inline data cannot close its script or open a comment", () => {
+    const hostile = "</script><!-- --> \u2028 \u2029";
+    const html = buildEmbed(
+      { ...DEFAULTS, pattern: "image", palette: [hostile], logo: true },
+      { placement: "inline", width: 64, height: 64, image: hostile, logo: hostile },
+    );
+    const page = buildRenderPage({ ...DEFAULTS, palette: [hostile] }, { width: 64, height: 64 });
+
+    for (const [output, copies] of [
+      [html, 3],
+      [page, 1],
+    ] as const) {
+      expect(output.split("\\u003c/script>\\u003c!-- --\\u003e \\u2028 \\u2029")).toHaveLength(
+        copies + 1,
+      );
+      expect(output.match(/<\/script/g)).toHaveLength(1);
+      expect(output).not.toMatch(/<!--|-->|\u2028|\u2029/);
+    }
   });
 });

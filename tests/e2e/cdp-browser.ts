@@ -20,6 +20,10 @@ export type CdpBrowserSession = {
   readonly navigate: (url: string) => Promise<void>;
   readonly evaluate: <T>(expression: string) => Promise<T>;
   readonly moveTo: (x: number, y: number) => Promise<void>;
+  readonly send: (
+    method: string,
+    params?: Record<string, unknown>,
+  ) => Promise<Record<string, unknown>>;
   readonly errors: () => CdpBrowserErrors;
   readonly close: () => Promise<void>;
 };
@@ -297,6 +301,7 @@ export async function openCdpBrowser(
       navigate,
       evaluate,
       moveTo,
+      send: request,
       errors: () => ({
         consoleErrors: [...consoleErrors],
         pageErrors: [...pageErrors],
