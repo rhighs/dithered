@@ -236,6 +236,10 @@
   image-rendering: pixelated;
 }
 
+.watch .screen:has(> span) canvas {
+  display: none;
+}
+
 .watch .cap-line {
   display: flex;
   align-items: center;
