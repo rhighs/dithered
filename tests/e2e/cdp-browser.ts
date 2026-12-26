@@ -26,6 +26,8 @@ export type CdpBrowserSession = {
   readonly navigate: (url: string) => Promise<void>;
   readonly evaluate: <T>(expression: string) => Promise<T>;
   readonly moveTo: (x: number, y: number) => Promise<void>;
+  readonly hoverAt: (selector: string) => Promise<void>;
+  readonly emulateMedia: (features: Readonly<Record<string, string>>) => Promise<void>;
   readonly press: (key: string, options?: KeyPressOptions) => Promise<void>;
   readonly send: (
     method: string,
@@ -335,6 +337,22 @@ export async function openCdpBrowser(
       await request("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
     };
 
+    const hoverAt = async (selector: string): Promise<void> => {
+      const { x, y } = await evaluate<{ x: number; y: number }>(`(() => {
+        const el = document.querySelector(${JSON.stringify(selector)});
+        el.scrollIntoView({ block: "center" });
+        const box = el.getBoundingClientRect();
+        return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      })()`);
+      await moveTo(x, y);
+    };
+
+    const emulateMedia = async (features: Readonly<Record<string, string>>): Promise<void> => {
+      await request("Emulation.setEmulatedMedia", {
+        features: Object.entries(features).map(([name, value]) => ({ name, value })),
+      });
+    };
+
     const press = async (key: string, options: KeyPressOptions = {}): Promise<void> => {
       const { code, keyCode, text } = keyDefinition(key);
       const event = {
@@ -360,6 +378,8 @@ export async function openCdpBrowser(
       navigate,
       evaluate,
       moveTo,
+      hoverAt,
+      emulateMedia,
       press,
       send: request,
       errors: () => ({
