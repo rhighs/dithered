@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buildPage, type Placement } from "../core/embed.ts";
 import type { Mode } from "../core/params.ts";
 import type { HtmlResult, VideoOptions } from "../core/protocol.ts";
@@ -30,6 +30,30 @@ export function useStudioExports(options: {
   const [progress, setProgress] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const attempt = useCallback(
+    async (run: () => Promise<void> | void) => {
+      try {
+        await run();
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          notify(error instanceof Error ? error.message : String(error));
+        }
+      }
+    },
+    [notify],
+  );
+
+  const reportCopy = useCallback(
+    (copied: Promise<void>, message: string) =>
+      copied.then(
+        () => notify(message),
+        () => notify("Clipboard unavailable"),
+      ),
+    [notify],
+  );
+
   const buildEmbedResult = useCallback(
     (where: Placement, modeOverride?: Mode): HtmlResult => {
       const state = getState();
@@ -50,84 +74,87 @@ export function useStudioExports(options: {
     return { blob, params, width, height };
   }, [getState, avatarSize]);
 
-  const savePng = useCallback(async () => {
-    try {
-      const { blob, params, width, height } = await renderCurrentPng();
-      if (await download(blob, fileName(params, width, height, "png"))) {
+  const savePng = useCallback(
+    () =>
+      attempt(async () => {
+        const { blob, params, width, height } = await renderCurrentPng();
+        download(blob, fileName(params, width, height, "png"));
         notify(`Saved ${width}×${height} PNG`);
-      }
-    } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
-    }
-  }, [renderCurrentPng, notify]);
+      }),
+    [attempt, renderCurrentPng, notify],
+  );
 
-  const copyPng = useCallback(async () => {
-    try {
-      const { blob, width, height } = await renderCurrentPng();
-      await clipboardPng(blob).then(
-        () => notify(`Copied ${width}×${height} PNG`),
-        () => notify("Clipboard unavailable"),
-      );
-    } catch (error) {
-      notify(error instanceof Error ? error.message : String(error));
-    }
-  }, [renderCurrentPng, notify]);
+  const copyPng = useCallback(
+    () =>
+      attempt(async () => {
+        const { blob, width, height } = await renderCurrentPng();
+        await reportCopy(clipboardPng(blob), `Copied ${width}×${height} PNG`);
+      }),
+    [attempt, renderCurrentPng, reportCopy],
+  );
 
   const saveVideo = useCallback(async () => {
+    if (abortRef.current) {
+      return;
+    }
+
     const { design } = getState();
-    const { width, height } = outputSizeFor(design, avatarSize);
+    const size = outputSizeFor(design, avatarSize);
     const params = design[design.mode];
     const controller = new AbortController();
     abortRef.current = controller;
     setProgress(0);
 
-    try {
-      const blob = await exclusive(() =>
-        renderVideo(exportRenderer(), params, width, height, video, setProgress, controller.signal),
+    await attempt(async () => {
+      const { blob, width, height } = await exclusive(() =>
+        renderVideo(
+          exportRenderer(),
+          params,
+          size.width,
+          size.height,
+          video,
+          setProgress,
+          controller.signal,
+        ),
       );
-      if (await download(blob, fileName(params, width, height, video.format))) {
-        notify(`Saved ${width}×${height} ${video.format.toUpperCase()}`);
-      }
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) {
-        notify(error instanceof Error ? error.message : String(error));
-      }
-    } finally {
-      setProgress(null);
-      abortRef.current = null;
-    }
-  }, [getState, avatarSize, video, notify]);
+      download(blob, fileName(params, width, height, video.format));
+      notify(`Saved ${width}×${height} ${video.format.toUpperCase()}`);
+    });
+
+    setProgress(null);
+    abortRef.current = null;
+  }, [attempt, getState, avatarSize, video, notify]);
 
   const cancelVideo = useCallback(() => {
     abortRef.current?.abort();
   }, []);
 
-  const copyHtml = useCallback(async () => {
-    const { design } = getState();
-    const { html } = buildEmbedResult(placement[design.mode]);
-    copyText(html).then(
-      () => notify("HTML copied"),
-      () => notify("Clipboard unavailable"),
-    );
-  }, [getState, buildEmbedResult, placement, notify]);
+  const copyHtml = useCallback(
+    () =>
+      attempt(async () => {
+        const { html } = buildEmbedResult(placement[getState().design.mode]);
+        await reportCopy(copyText(html), "HTML copied");
+      }),
+    [attempt, getState, buildEmbedResult, placement, reportCopy],
+  );
 
-  const downloadHtml = useCallback(async () => {
-    const { design } = getState();
-    const where = placement[design.mode];
-    const { html } = buildEmbedResult(where);
-    const params = design[design.mode];
-    await download(
-      new Blob([buildPage(html, where)], { type: "text/html" }),
-      `dither-${params.pattern}-${params.seed}.html`,
-    );
-  }, [getState, buildEmbedResult, placement]);
+  const downloadHtml = useCallback(
+    () =>
+      attempt(() => {
+        const { design } = getState();
+        const where = placement[design.mode];
+        const { pattern, seed } = design[design.mode];
+        const name = `dither-${pattern}-${seed}.html`;
+        const page = buildPage(buildEmbedResult(where).html, where);
+        download(new Blob([page], { type: "text/html" }), name);
+        notify(`Saved ${name}`);
+      }),
+    [attempt, getState, buildEmbedResult, placement, notify],
+  );
 
   const copyLink = useCallback(() => {
-    copyText(shareUrl(getState().design)).then(
-      () => notify("Link copied"),
-      () => notify("Clipboard unavailable"),
-    );
-  }, [getState, notify]);
+    void reportCopy(copyText(shareUrl(getState().design)), "Link copied");
+  }, [getState, reportCopy]);
 
   return {
     progress,

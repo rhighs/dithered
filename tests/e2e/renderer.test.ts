@@ -174,7 +174,7 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
 
       const results = {};
       results.png = [(await png()).type, size()];
-      results.video = [(await film()).type, size()];
+      results.video = [(await film()).blob.type, size()];
 
       const uncap = lab.capParameter("MAX_VIEWPORT_DIMS", new Int32Array([40, 40]));
       results.viewportPng = [await failure(png), size()];

@@ -1,5 +1,5 @@
 import type { Design, Mode, Params } from "../core/params.ts";
-import type { DesignResult, Request, Result } from "../core/protocol.ts";
+import type { DesignResult, FileResult, Request, Result } from "../core/protocol.ts";
 import {
   exportHtml,
   getDesign,
@@ -10,7 +10,14 @@ import {
 } from "../core/studio-state.ts";
 import type { Job } from "./bridge.ts";
 import { describeDesignChanges } from "./bridge-describe.ts";
-import { exclusive, exportRenderer, renderPng, renderVideo } from "./export.ts";
+import {
+  exclusive,
+  exportRenderer,
+  type RenderedFile,
+  renderPng,
+  renderVideo,
+  videoSize,
+} from "./export.ts";
 import { base64ToBlob, blobToBase64 } from "./image.ts";
 
 export type BridgeRequestContext = {
@@ -32,6 +39,10 @@ export type BridgeRequestContext = {
   clearLogo: () => void;
   whenMediaReady?: () => Promise<void>;
 };
+
+async function fileResult({ blob, width, height }: RenderedFile): Promise<FileResult> {
+  return { mime: blob.type, data: await blobToBase64(blob), width, height, bytes: blob.size };
+}
 
 export async function handleBridgeRequest(
   req: Request,
@@ -170,33 +181,32 @@ export async function handleBridgeRequest(
       await ctx.whenMediaReady?.();
       const latestState = ctx.getState();
       const params = latestState.design[mode];
+
+      if (req.type === "render_image") {
+        job.detail(`${width}×${height}`);
+        const blob = await exclusive(() =>
+          renderPng(exportRenderer(), params, width, height, params.phase),
+        );
+        return await fileResult({ blob, width, height });
+      }
+
+      const { format, seconds, fps, cycles } = req;
+      const encoded = videoSize(width, height);
       job.detail(
-        req.type === "render_image"
-          ? `${width}×${height}`
-          : `${width}×${height}, ${req.seconds}s at ${req.fps}fps${req.cycles > 1 ? `, ${req.cycles} loops` : ""}`,
+        `${encoded.width}×${encoded.height}, ${seconds}s at ${fps}fps${cycles > 1 ? `, ${cycles} loops` : ""}`,
       );
-
-      const blob =
-        req.type === "render_image"
-          ? await exclusive(() => renderPng(exportRenderer(), params, width, height, params.phase))
-          : await exclusive(() =>
-              renderVideo(
-                exportRenderer(),
-                params,
-                width,
-                height,
-                { format: req.format, seconds: req.seconds, fps: req.fps, cycles: req.cycles },
-                job.progress,
-              ),
-            );
-
-      return {
-        mime: blob.type,
-        data: await blobToBase64(blob),
-        width,
-        height,
-        bytes: blob.size,
-      };
+      return await fileResult(
+        await exclusive(() =>
+          renderVideo(
+            exportRenderer(),
+            params,
+            width,
+            height,
+            { format, seconds, fps, cycles },
+            job.progress,
+          ),
+        ),
+      );
     }
   }
 }
