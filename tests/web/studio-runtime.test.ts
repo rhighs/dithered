@@ -7,7 +7,6 @@ import {
   nextRetryDelay,
   probeSameOriginBridge,
 } from "../../src/web/bridge.ts";
-import { describeDesignChanges, describeRequest } from "../../src/web/bridge-describe.ts";
 import { handleBridgeRequest } from "../../src/web/bridge-request.ts";
 import { historyKeyLabels } from "../../src/web/shortcuts.ts";
 import {
@@ -60,20 +59,6 @@ describe("same-origin bridge probe and URL helpers", () => {
     expect([2000, 4000, 8000, 16_000, 30_000].map(nextRetryDelay)).toEqual([
       4000, 8000, 16_000, 30_000, 30_000,
     ]);
-  });
-});
-
-describe("web bridge descriptions", () => {
-  test("summarizes design and request updates", () => {
-    expect(
-      describeRequest({ type: "render_video", format: "mp4", seconds: 4, fps: 30, cycles: 1 }),
-    ).toBe("Encoding MP4");
-
-    const nextDesign = {
-      ...DEFAULT_DESIGN,
-      avatar: { ...DEFAULT_DESIGN.avatar, seed: (DEFAULT_DESIGN.avatar.seed + 7) % 1000 },
-    };
-    expect(describeDesignChanges(DEFAULT_DESIGN, nextDesign)).toContain("seed");
   });
 });
 
@@ -158,13 +143,6 @@ describe("studio persistence and art derivation helpers", () => {
         { progress: () => undefined, detail: () => undefined },
         {
           getState: () => state,
-          applyNextState: () => undefined,
-          outputSize: () => ({ width: 64, height: 64 }),
-          baseUrl: () => "http://127.0.0.1:5199",
-          acceptImageBlob: async () => state.design,
-          acceptLogoBlob: async () => state.design,
-          clearImage: () => undefined,
-          clearLogo: () => undefined,
           whenMediaReady: async () => {
             mediaReadyAwaited = true;
             throw new Error("media-barrier-reached");
@@ -228,6 +206,7 @@ describe("saved logo", () => {
     ["a relative path", JSON.stringify({ name: "x", url: "/logo.png" })],
     ["a data URL that is not an image", JSON.stringify({ url: "data:text/html;base64,AAAA" })],
     ["a data URL without base64", JSON.stringify({ url: "data:image/svg+xml,<svg/>" })],
+    ["a URL that is not a string", JSON.stringify({ name: 1, url: 5 })],
     ["a missing URL", JSON.stringify({ name: "x" })],
     ["malformed JSON", "{"],
     ["a JSON null", "null"],

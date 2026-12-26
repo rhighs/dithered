@@ -1,18 +1,8 @@
+import * as Schema from "effect/Schema";
 import type { FetchImageOptions } from "../core/media.ts";
-import {
-  BACKGROUND_DEFAULTS,
-  type ColorMapId,
-  DEFAULTS,
-  type Design,
-  type FitId,
-  FORMATS,
-  formatOf,
-  type Mode,
-  type Params,
-  sanitize,
-} from "../core/params.ts";
-import type { DesignResult, VideoFormat } from "../core/protocol.ts";
-import type { StudioState } from "../core/studio-state.ts";
+import { DesignSchema } from "../core/params.ts";
+import { DesignResultSchema } from "../core/protocol.ts";
+import { StudioMediaSchema } from "../core/studio-model.ts";
 import type { StudioBridge } from "./bridge.ts";
 import type { ScreenshotOptions } from "./capture.ts";
 import { ServerError } from "./errors.ts";
@@ -28,52 +18,20 @@ export type StatusResult = {
   readonly url: string;
 };
 
-export type StateResult = {
-  readonly design: Design;
-  readonly media: StudioState["media"];
-  readonly revision: number;
-};
+export const StateResultSchema = Schema.Struct({
+  design: DesignSchema,
+  media: StudioMediaSchema,
+  revision: Schema.Finite,
+});
 
-export type MediaSourceSpec =
-  | { path: string; data?: undefined; mime?: undefined; dataUrl?: undefined; name?: string }
-  | { data: string; mime: string; name?: string; path?: undefined; dataUrl?: undefined }
-  | { dataUrl: string; name?: string; path?: undefined; data?: undefined; mime?: undefined };
+export type StateResult = typeof StateResultSchema.Type;
 
-export type LoadImageInput = MediaSourceSpec & {
-  mode?: Mode;
-  extractPalette?: number;
-  fit?: FitId;
-  colorMap?: ColorMapId;
-  note?: string;
-};
+export const MediaDesignResultSchema = Schema.Struct({
+  ...DesignResultSchema.fields,
+  name: Schema.String,
+});
 
-export type LoadLogoInput = MediaSourceSpec & {
-  mode?: Mode;
-  size?: number;
-  tone?: number;
-  patch?: Partial<Params>;
-  note?: string;
-};
-
-export type MediaDesignResult = DesignResult & { readonly name: string };
-
-export type RenderImageInput = {
-  mode?: Mode;
-  width?: number;
-  height?: number;
-  scale?: number;
-};
-
-export type RenderVideoInput = {
-  mode?: Mode;
-  width?: number;
-  height?: number;
-  format?: VideoFormat;
-  seconds?: number;
-  fps?: number;
-  cycles?: number;
-  note?: string;
-};
+export type MediaDesignResult = typeof MediaDesignResultSchema.Type;
 
 export type CaptureFn = (
   html: string,
@@ -116,16 +74,4 @@ export function assertPositiveScale(scale: number): void {
   if (!Number.isFinite(scale) || scale <= 0 || scale > 4) {
     throw new ServerError(400, "invalid-scale", "scale must be a finite number between 0 and 4.");
   }
-}
-
-export function sanitizePushedDesign(current: Design, incoming: Design): Design {
-  const matched = FORMATS.find((entry) => entry.id === incoming.format.id);
-  const format = matched ? formatOf(matched.id, incoming.format) : current.format;
-
-  return {
-    mode: incoming.mode === "background" ? "background" : "avatar",
-    avatar: sanitize(incoming.avatar, DEFAULTS),
-    background: sanitize(incoming.background, BACKGROUND_DEFAULTS),
-    format,
-  };
 }

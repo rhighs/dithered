@@ -1,22 +1,26 @@
 import type { IncomingMessage } from "node:http";
 import type { Duplex } from "node:stream";
+import * as Schema from "effect/Schema";
 import { type WebSocket, WebSocketServer } from "ws";
-import type {
-  Envelope,
-  Notice,
-  Reply,
-  Request,
-  Result,
-  StatePushMessage,
-  StateSyncMessage,
-  TabToServerMessage,
+import { decodeInput, decodeOrNull, JsonObject } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
+import {
+  type Envelope,
+  type FileResult,
+  type Notice,
+  type RenderVideoRequest,
+  type Reply,
+  ReplySchema,
+  type StatePush,
+  StatePushSchema,
+  type StateSyncMessage,
 } from "../core/protocol.ts";
 import type { StudioState } from "../core/studio-model.ts";
 import { ServerError } from "./errors.ts";
 
 export type BridgeCallbacks = {
   getState: () => StudioState;
-  onStatePush: (message: StatePushMessage, sender: WebSocket) => Promise<void>;
+  onStatePush: (message: StatePush, sender: WebSocket) => Promise<void>;
   baseUrl?: () => string;
 };
 
@@ -41,33 +45,7 @@ function stateSyncPayload(state: StudioState, note?: string): StateSyncMessage {
   };
 }
 
-function parseTabMessage(raw: string): TabToServerMessage | null {
-  let parsed: unknown;
-
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    return null;
-  }
-
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-    return null;
-  }
-
-  if ("hello" in parsed && (parsed as { hello?: unknown }).hello === "dither") {
-    return parsed as TabToServerMessage;
-  }
-
-  if ("type" in parsed && (parsed as { type?: unknown }).type === "state_push") {
-    return parsed as StatePushMessage;
-  }
-
-  if ("id" in parsed && typeof (parsed as { id?: unknown }).id === "number" && "ok" in parsed) {
-    return parsed as Reply;
-  }
-
-  return null;
-}
+const TabFrame = Schema.fromJsonString(JsonObject);
 
 export class StudioBridge {
   private readonly wss = new WebSocketServer({ noServer: true, maxPayload: MAX_WS_PAYLOAD });
@@ -91,33 +69,14 @@ export class StudioBridge {
       });
 
       ws.on("message", (raw) => {
-        const message = parseTabMessage(String(raw));
-        if (!message) {
-          return;
-        }
+        const frame = decodeOrNull(TabFrame, String(raw));
 
-        if ("hello" in message) {
+        if (frame?.["hello"] === "dither") {
           this.sendJson(ws, stateSyncPayload(this.callbacks.getState()));
-          return;
-        }
-
-        if ("type" in message && message.type === "state_push") {
-          void this.callbacks.onStatePush(message, ws).catch((error) => {
-            const detail = error instanceof Error ? error.message : String(error);
-            this.sendJson(ws, { notice: `Sync error: ${detail}`, level: "error" } satisfies Notice);
-          });
-          return;
-        }
-
-        if ("id" in message) {
-          const entry = this.pending.get(message.id);
-          if (!entry) {
-            return;
-          }
-
-          clearTimeout(entry.timer);
-          this.pending.delete(message.id);
-          entry.resolve(message);
+        } else if (frame?.["type"] === "state_push") {
+          void this.receivePush(ws, frame);
+        } else if (typeof frame?.["id"] === "number") {
+          this.receiveReply(frame["id"], frame);
         }
       });
 
@@ -149,6 +108,37 @@ export class StudioBridge {
         }
       });
     });
+  }
+
+  private async receivePush(ws: WebSocket, frame: unknown): Promise<void> {
+    try {
+      await this.callbacks.onStatePush(decodeInput(StatePushSchema, frame), ws);
+    } catch (error) {
+      this.sendJson(ws, {
+        notice: `Sync error: ${errorMessage(error)}`,
+        level: "error",
+      } satisfies Notice);
+    }
+  }
+
+  private receiveReply(id: number, frame: unknown): void {
+    const entry = this.pending.get(id);
+    if (!entry) {
+      return;
+    }
+
+    clearTimeout(entry.timer);
+    this.pending.delete(id);
+
+    try {
+      entry.resolve(decodeInput(ReplySchema, frame));
+    } catch (error) {
+      entry.resolve({
+        id,
+        ok: false,
+        error: `The browser tab sent an invalid reply: ${errorMessage(error)}`,
+      });
+    }
   }
 
   private currentTab(): WebSocket | null {
@@ -218,10 +208,10 @@ export class StudioBridge {
     }
   }
 
-  async requestTab<T extends Result>(
-    request: Request,
+  async requestTab(
+    request: RenderVideoRequest,
     options: { timeoutMs?: number; note?: string } = {},
-  ): Promise<T> {
+  ): Promise<FileResult> {
     const tab = this.currentTab();
 
     if (!tab) {
@@ -269,7 +259,7 @@ export class StudioBridge {
       throw new ServerError(500, "tab-error", reply.error);
     }
 
-    return reply.result as T;
+    return reply.result;
   }
 
   async close(): Promise<void> {

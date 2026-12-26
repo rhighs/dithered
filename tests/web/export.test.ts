@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { EncodeError, RenderError } from "../../src/core/errors.ts";
 import { DEFAULTS } from "../../src/core/params.ts";
 import type { VideoOptions } from "../../src/core/protocol.ts";
 import { download, renderVideo } from "../../src/web/export.ts";
@@ -113,15 +114,34 @@ describe("renderVideo", () => {
     ["start", encoder.start],
     ["add", encoder.add],
     ["finalize", encoder.finalize],
-  ])("cancels the output and keeps the original error when %s fails", async (name, step) => {
-    const failure = new Error(`${name} failed`);
-    step.mockRejectedValueOnce(failure);
+  ])(
+    "cancels the output and reports an encode error with its cause when %s fails",
+    async (name, step) => {
+      const failure = new Error(`${name} failed`);
+      step.mockRejectedValueOnce(failure);
+      const renderer = fakeRenderer();
+
+      const rejected = renderVideo(renderer, DEFAULTS, 64, 64, WEBM);
+      await expect(rejected).rejects.toBeInstanceOf(EncodeError);
+      await expect(rejected).rejects.toMatchObject({
+        message: `Could not encode the video: ${name} failed`,
+        cause: failure,
+      });
+      expect(encoder.cancel).toHaveBeenCalledOnce();
+      expect(renderer.holdMedia).toHaveBeenLastCalledWith(false);
+      expect(renderer.canvas).toEqual({ width: 1, height: 1 });
+    },
+  );
+
+  test("keeps a render error raised while drawing a frame", async () => {
+    const failure = new RenderError({ message: "lost context" });
     const renderer = fakeRenderer();
+    renderer.renderExact.mockImplementation(() => {
+      throw failure;
+    });
 
     await expect(renderVideo(renderer, DEFAULTS, 64, 64, WEBM)).rejects.toBe(failure);
     expect(encoder.cancel).toHaveBeenCalledOnce();
-    expect(renderer.holdMedia).toHaveBeenLastCalledWith(false);
-    expect(renderer.canvas).toEqual({ width: 1, height: 1 });
   });
 
   test("an abort during the last frame cancels the output instead of finalizing it", async () => {

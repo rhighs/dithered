@@ -113,9 +113,9 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
 
   const startWork = async (): Promise<void> => {
     await browser.evaluate<void>(`(() => {
-      ask({ id: 1, request: { type: "set_design", params: { seed: 7 } }, note: "calmer" });
-      ask({ id: 2, request: { type: "set_design", preset: "missing" } });
-      ask({ id: 3, request: { type: "render_image" }, note: "preview" });
+      ask({ notice: "calmer", level: "ok" });
+      ask({ notice: 1 });
+      work(1, "preview");
     })()`);
     await waitFor(
       async () =>
@@ -201,8 +201,8 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
       await startWork();
       await expectReadable("activity feed", [
         "calmer",
-        "Unknown preset",
-        "Rendering PNG",
+        "Refused an invalid server message",
+        "Encoding WEBM",
         "status dot",
       ]);
 

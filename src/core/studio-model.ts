@@ -1,18 +1,13 @@
-import type { Placement } from "./embed.ts";
+import * as Schema from "effect/Schema";
+import { MediaError } from "./errors.ts";
 import {
-  BACKGROUND_DEFAULTS,
   type ColorMapId,
-  DEFAULT_DESIGN,
-  DEFAULTS,
   type Design,
+  designFrom,
   encode,
   type FitId,
-  FORMATS,
-  type FormatId,
-  formatOf,
   type Mode,
   type Params,
-  sanitize,
 } from "./params.ts";
 import { bestEffort, defined } from "./safety.ts";
 import { sizeSvg } from "./svg.ts";
@@ -21,17 +16,21 @@ export const MAX_HISTORY = 50;
 
 export const DEFAULT_AVATAR_EXPORT_SIZE = 1024;
 
-export type MediaAsset = {
-  readonly data: string;
-  readonly mime: string;
-  readonly name: string;
-  readonly dataUrl: string;
-};
+export const MediaAssetSchema = Schema.Struct({
+  data: Schema.String,
+  mime: Schema.String,
+  name: Schema.String,
+  dataUrl: Schema.String,
+});
 
-export type StudioMedia = {
-  readonly image: MediaAsset | null;
-  readonly logo: MediaAsset | null;
-};
+export type MediaAsset = typeof MediaAssetSchema.Type;
+
+export const StudioMediaSchema = Schema.Struct({
+  image: Schema.NullOr(MediaAssetSchema),
+  logo: Schema.NullOr(MediaAssetSchema),
+});
+
+export type StudioMedia = typeof StudioMediaSchema.Type;
 
 export type StudioHistory = {
   readonly design: readonly Design[];
@@ -58,20 +57,6 @@ export type OperationOutput<T> = {
   readonly result: T;
 };
 
-export type SetDesignInput = {
-  mode?: Mode;
-  params?: Partial<Params>;
-  reset?: boolean;
-  preset?: string;
-  format?: { id: FormatId; width?: number; height?: number };
-};
-
-export type RandomizeDesignInput = {
-  mode?: Mode;
-  seed?: number;
-  keep?: readonly (keyof Params)[];
-};
-
 export type MediaSourceInput =
   | { data: string; mime: string; dataUrl?: undefined; name: string }
   | { dataUrl: string; data?: undefined; mime?: undefined; name: string };
@@ -89,18 +74,6 @@ export type SetMediaInput =
       mode?: Mode;
       patch?: Partial<Params>;
     } & MediaSourceInput);
-
-export type ExportHtmlInput = {
-  mode?: Mode;
-  placement?: Placement;
-  page?: boolean;
-  width?: number;
-  height?: number;
-};
-
-export type UndoInput = {
-  steps?: number;
-};
 
 const IMAGE_MIME = /^image\/[a-z0-9.+-]+$/i;
 
@@ -142,13 +115,15 @@ export function normalizeMediaAsset(input: MediaSourceInput): MediaAsset {
     const trimmed = input.dataUrl.trim();
     const match = DATA_URL_BASE64.exec(trimmed);
     if (!match) {
-      throw new Error("Media data URL must be a valid base64-encoded image data URL.");
+      throw new MediaError({
+        message: "Media data URL must be a valid base64-encoded image data URL.",
+      });
     }
 
     const mime = defined(match[1], "media data URL mime").toLowerCase();
     const data = defined(match[2], "media data URL payload").replace(/\s+/g, "");
     if (!data) {
-      throw new Error("Media image data cannot be empty.");
+      throw new MediaError({ message: "Media image data cannot be empty." });
     }
 
     return mediaAsset(mime, data, name);
@@ -156,38 +131,20 @@ export function normalizeMediaAsset(input: MediaSourceInput): MediaAsset {
 
   const mime = input.mime.trim().toLowerCase();
   if (!IMAGE_MIME.test(mime)) {
-    throw new Error(`Unsupported media MIME type: ${input.mime || "(empty)"}.`);
+    throw new MediaError({ message: `Unsupported media MIME type: ${input.mime || "(empty)"}.` });
   }
 
   const data = input.data.replace(/\s+/g, "");
   if (!data || !/^[A-Za-z0-9+/=]+$/.test(data)) {
-    throw new Error("Media image payload must be non-empty base64 data.");
+    throw new MediaError({ message: "Media image payload must be non-empty base64 data." });
   }
 
   return mediaAsset(mime, data, name);
 }
 
-function sanitizeInitialDesign(raw?: Partial<Design>): Design {
-  if (!raw) {
-    return DEFAULT_DESIGN;
-  }
-
-  const format =
-    raw.format && FORMATS.some((entry) => entry.id === raw.format?.id)
-      ? formatOf(raw.format.id, raw.format)
-      : DEFAULT_DESIGN.format;
-
-  return {
-    mode: raw.mode === "background" ? "background" : "avatar",
-    avatar: sanitize(raw.avatar ?? {}, DEFAULTS),
-    background: sanitize(raw.background ?? {}, BACKGROUND_DEFAULTS),
-    format,
-  };
-}
-
 export function createStudioState(initial: CreateStudioStateInput = {}): StudioState {
   return {
-    design: sanitizeInitialDesign(initial.design),
+    design: designFrom(initial.design),
     media: {
       image: initial.media?.image ?? null,
       logo: initial.media?.logo ?? null,

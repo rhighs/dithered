@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+import { JsonObject } from "./decode.ts";
 import { PLACEMENTS } from "./embed.ts";
 import {
   CELL_STYLES,
@@ -11,11 +13,12 @@ import {
   MIRRORS,
   PALETTES,
   PATTERNS,
-  type PalettePreset,
+  ParamKeySchema,
   type Params,
+  ParamsPatchSchema,
   SHAPES,
 } from "./params.ts";
-import { PRESETS, type Preset } from "./presets.ts";
+import { PRESETS } from "./presets.ts";
 
 export const PARAM_DESCRIPTIONS: Readonly<Record<keyof Params, string>> = {
   pattern: "Procedural pattern or uploaded image source",
@@ -77,35 +80,57 @@ export type DescribeOptionsContext = {
   appUrl?: string;
 };
 
-export type StudioOptions = {
-  patterns: typeof PATTERNS;
-  dithers: typeof DITHERS;
-  shapes: typeof SHAPES;
-  fits: typeof FITS;
-  presets: Preset[];
-  interactions: typeof INTERACTIONS;
-  drives: typeof DRIVES;
-  ditherMotions: typeof DITHER_MOTIONS;
-  mirrors: typeof MIRRORS;
-  cellStyles: typeof CELL_STYLES;
-  placements: typeof PLACEMENTS;
-  componentWorkflow: {
-    source: string;
-    dimensions: string;
-    grid: string;
-    transparency: string;
-    embed: string;
-    accessibility: string;
-    assets: string;
-    examples: readonly { tool: string; arguments: Record<string, unknown> }[];
-  };
-  colorMaps: typeof COLOR_MAPS;
-  palettes: PalettePreset[];
-  formats: typeof FORMATS;
-  params: Readonly<Record<keyof Params, string>>;
-  appConnected?: boolean;
-  appUrl?: string;
-};
+const ChoicesSchema = Schema.Array(
+  Schema.Struct({
+    id: Schema.String,
+    label: Schema.String,
+    hint: Schema.optionalKey(Schema.String),
+  }),
+);
+
+export const StudioOptionsSchema = Schema.Struct({
+  patterns: ChoicesSchema,
+  dithers: ChoicesSchema,
+  shapes: ChoicesSchema,
+  fits: ChoicesSchema,
+  presets: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String, params: ParamsPatchSchema }),
+  ),
+  interactions: ChoicesSchema,
+  drives: ChoicesSchema,
+  ditherMotions: ChoicesSchema,
+  mirrors: ChoicesSchema,
+  cellStyles: ChoicesSchema,
+  placements: ChoicesSchema,
+  componentWorkflow: Schema.Struct({
+    source: Schema.String,
+    dimensions: Schema.String,
+    grid: Schema.String,
+    transparency: Schema.String,
+    embed: Schema.String,
+    accessibility: Schema.String,
+    assets: Schema.String,
+    examples: Schema.Array(Schema.Struct({ tool: Schema.String, arguments: JsonObject })),
+  }),
+  colorMaps: ChoicesSchema,
+  palettes: Schema.Array(
+    Schema.Struct({ name: Schema.String, colors: Schema.Array(Schema.String) }),
+  ),
+  formats: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      group: Schema.String,
+      label: Schema.String,
+      width: Schema.Finite,
+      height: Schema.Finite,
+    }),
+  ),
+  params: Schema.Record(ParamKeySchema, Schema.String),
+  appConnected: Schema.optionalKey(Schema.Boolean),
+  appUrl: Schema.optionalKey(Schema.String),
+});
+
+export type StudioOptions = typeof StudioOptionsSchema.Type;
 
 const COMPONENT_WORKFLOW: StudioOptions["componentWorkflow"] = {
   source:

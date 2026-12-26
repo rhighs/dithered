@@ -1,3 +1,4 @@
+import { EncodeError, errorMessage, RenderError } from "../core/errors.ts";
 import type { Params } from "../core/params.ts";
 import { VIDEO_DEFAULTS, type VideoFormat, type VideoOptions } from "../core/protocol.ts";
 import { Renderer } from "./renderer.ts";
@@ -36,7 +37,10 @@ export async function renderPng(
 
     return await new Promise((resolve, reject) => {
       renderer.canvas.toBlob(
-        (blob) => (blob ? resolve(blob) : reject(new Error("png: canvas produced no data"))),
+        (blob) =>
+          blob
+            ? resolve(blob)
+            : reject(new RenderError({ message: "png: canvas produced no data" })),
         "image/png",
       );
     });
@@ -51,7 +55,7 @@ export function videoSize(width: number, height: number): { width: number; heigh
   return { width: width - (width % 2), height: height - (height % 2) };
 }
 
-export async function renderVideo(
+async function encodeVideo(
   renderer: Pick<Renderer, "canvas" | "renderExact" | "holdMedia">,
   params: Params,
   requestedWidth: number,
@@ -61,9 +65,10 @@ export async function renderVideo(
   signal?: AbortSignal,
 ): Promise<RenderedFile> {
   if (typeof VideoEncoder === "undefined") {
-    throw new Error(
-      "Video export needs WebCodecs, which is not available here. Open the studio over HTTPS or on localhost in a current browser.",
-    );
+    throw new EncodeError({
+      message:
+        "Video export needs WebCodecs, which is not available here. Open the studio over HTTPS or on localhost in a current browser.",
+    });
   }
 
   const { width, height } = videoSize(requestedWidth, requestedHeight);
@@ -81,9 +86,9 @@ export async function renderVideo(
   const codec = format === "mp4" ? "avc" : "vp9";
   const encoding = { width, height, quality: QUALITY_HIGH, frameRate: fps };
   if (!(await canEncodeVideo(codec, encoding))) {
-    throw new Error(
-      `This browser can't encode ${format.toUpperCase()} at ${width}×${height} and ${fps} fps. Try ${format === "mp4" ? "WebM or " : ""}a smaller size.`,
-    );
+    throw new EncodeError({
+      message: `This browser can't encode ${format.toUpperCase()} at ${width}×${height} and ${fps} fps. Try ${format === "mp4" ? "WebM or " : ""}a smaller size.`,
+    });
   }
 
   const output = new Output({
@@ -127,11 +132,34 @@ export async function renderVideo(
   signal?.throwIfAborted();
   const { buffer } = output.target;
   if (!buffer) {
-    throw new Error("video: encoder produced no data");
+    throw new EncodeError({ message: "video: encoder produced no data" });
   }
 
   const type = format === "mp4" ? "video/mp4" : "video/webm";
   return { blob: new Blob([buffer], { type }), width, height };
+}
+
+export async function renderVideo(
+  renderer: Pick<Renderer, "canvas" | "renderExact" | "holdMedia">,
+  params: Params,
+  width: number,
+  height: number,
+  options: VideoOptions,
+  onProgress?: (done: number) => void,
+  signal?: AbortSignal,
+): Promise<RenderedFile> {
+  try {
+    return await encodeVideo(renderer, params, width, height, options, onProgress, signal);
+  } catch (error) {
+    if (signal?.aborted || error instanceof EncodeError || error instanceof RenderError) {
+      throw error;
+    }
+
+    throw new EncodeError({
+      message: `Could not encode the video: ${errorMessage(error)}`,
+      cause: error,
+    });
+  }
 }
 
 const DOWNLOAD_URL_MS = 60_000;

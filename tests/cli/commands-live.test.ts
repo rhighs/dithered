@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
-import { EXIT_OK, EXIT_USAGE } from "../../src/cli/config.ts";
+import { EXIT_ERROR, EXIT_OK, EXIT_USAGE } from "../../src/cli/config.ts";
 import { runCli } from "../../src/cli/index.ts";
 import type { Envelope, ServerToTabMessage } from "../../src/core/protocol.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
@@ -269,6 +269,31 @@ describe("dithered CLI live server, MCP parity, and validation", () => {
 
     const serverUndo = await runCli(["design", "undo", "--url", server.url], { isTTY: false });
     expect(serverUndo.exitCode).toBe(EXIT_USAGE);
+
+    await writeFile(badFile, JSON.stringify({ params: { cells: "x" } }));
+    const missing = join(dir, "missing.png");
+    for (const target of [
+      ["--state", stateFile],
+      ["--url", server.url],
+    ]) {
+      for (const [args, message] of [
+        [["design", "set", "--file", badFile], "params.cells"],
+        [["design", "set", "--params", '{"cells":"x"}'], "params.cells"],
+        [["design", "randomize", "--keep", "palette,colour"], "keep.1"],
+        [["media", "load-image", missing], missing],
+      ] as const) {
+        const refused = await runCli([...args, ...target], { isTTY: false });
+        expect(refused.exitCode, args.join(" ")).toBe(EXIT_USAGE);
+        expect(refused.stderr, args.join(" ")).toContain(message);
+      }
+    }
+
+    const out = join(badFile, "art.html");
+    const unwritable = await runCli(["export", "html", "--state", stateFile, "--out", out], {
+      isTTY: false,
+    });
+    expect(unwritable.exitCode).toBe(EXIT_ERROR);
+    expect(unwritable.stderr).toContain(`Could not write ${out}`);
   });
 
   test("executes built dist-node/cli/index.js binary for CLI and stdio MCP", async () => {

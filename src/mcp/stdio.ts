@@ -106,7 +106,7 @@ export async function runStdioMcp(options: RunStdioMcpOptions = {}): Promise<voi
     process.stdin.once("close", onStreamEnd);
     process.once("SIGINT", onSigint);
     process.once("SIGTERM", onSigterm);
-    server.server.onclose = onStreamEnd;
+    server.onclose = onStreamEnd;
   });
 
   cleanupCaptureResources();

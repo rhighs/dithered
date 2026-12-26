@@ -6,9 +6,8 @@ import { DEFAULT_DESIGN, encode } from "../../src/core/params.ts";
 import { defined } from "../../src/core/safety.ts";
 import type { MediaAsset } from "../../src/core/studio-state.ts";
 import { HttpBackend } from "../../src/server/backend.ts";
-import { cdpRecord } from "../../src/server/capture-cdp.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
-import { type CdpBrowserSession, openCdpBrowser } from "./cdp-browser.ts";
+import { type CdpBrowserSession, cdpRecord, openCdpBrowser } from "./cdp-browser.ts";
 import {
   makeTempDir,
   REPO_ROOT,

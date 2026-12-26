@@ -1,13 +1,24 @@
 import type { WebSocket } from "ws";
+import { errorMessage } from "../core/errors.ts";
 import type { FetchImageOptions } from "../core/media.ts";
-import { extractPalette, type Params } from "../core/params.ts";
+import { designFrom, extractPalette, type Params } from "../core/params.ts";
 import type {
   DesignResult,
   FileResult,
   HtmlResult,
   MediaKind,
-  StatePushMessage,
+  StatePush,
 } from "../core/protocol.ts";
+import type {
+  ExportHtmlInput,
+  LoadImageInput,
+  LoadLogoInput,
+  RandomizeInput,
+  RenderImageInput,
+  RenderVideoInput,
+  SetDesignInput,
+  UndoInput,
+} from "../core/studio-inputs.ts";
 import { normalizeMediaAsset, pushHistory } from "../core/studio-model.ts";
 import {
   clearMedia as applyClearMedia,
@@ -17,45 +28,30 @@ import {
   undo as applyUndo,
   exportHtml as buildExportHtml,
   describeOptions as buildStudioOptions,
-  type ExportHtmlInput,
   type MediaAsset,
-  type RandomizeDesignInput,
   getDesign as readDesign,
-  type SetDesignInput,
   type StudioOptions,
   type StudioState,
-  type UndoInput,
 } from "../core/studio-state.ts";
 import { loadImageAsset, MAX_IMAGE_BYTES, MAX_LOGO_BYTES } from "./assets.ts";
 import type { StudioBridge } from "./bridge.ts";
 import { sampleImageRgba, screenshot } from "./capture.ts";
-import {
-  type CaptureFn,
-  type DitheredEngineOptions,
-  type LoadImageInput,
-  type LoadLogoInput,
-  type MediaDesignResult,
-  type MediaSourceSpec,
-  type RenderImageInput,
-  type RenderVideoInput,
-  type SamplePixelsFn,
-  type StateResult,
-  type StatusResult,
-  sanitizePushedDesign,
+import type {
+  CaptureFn,
+  DitheredEngineOptions,
+  MediaDesignResult,
+  SamplePixelsFn,
+  StateResult,
+  StatusResult,
 } from "./engine-contract.ts";
 import { renderDesignImage, renderDesignVideo } from "./engine-render.ts";
-import { errorMessage, ServerError } from "./errors.ts";
+import { ServerError } from "./errors.ts";
 import type { StudioStateStore } from "./state-store.ts";
 
 export type {
   CaptureFn,
   DitheredEngineOptions,
-  LoadImageInput,
-  LoadLogoInput,
   MediaDesignResult,
-  MediaSourceSpec,
-  RenderImageInput,
-  RenderVideoInput,
   SamplePixelsFn,
   StateResult,
   StatusResult,
@@ -141,38 +137,44 @@ export class DitheredEngine {
     return readDesign(this.store.getState(), { baseUrl: this.baseUrl });
   }
 
-  async setDesign(input: SetDesignInput & { note?: string }): Promise<DesignResult> {
-    const { note, ...designInput } = input;
+  async setDesign(input: SetDesignInput): Promise<DesignResult> {
     return await this.store.mutate(
-      (state) => applySetDesign(state, designInput, { baseUrl: this.baseUrl }),
-      note !== undefined ? { note } : {},
+      (state) => applySetDesign(state, input, { baseUrl: this.baseUrl }),
+      input.note !== undefined ? { note: input.note } : {},
     );
   }
 
-  async randomize(input: RandomizeDesignInput & { note?: string } = {}): Promise<DesignResult> {
-    const { note, ...randomizeInput } = input;
+  async randomize(input: RandomizeInput = {}): Promise<DesignResult> {
     return await this.store.mutate(
-      (state) => applyRandomizeDesign(state, randomizeInput, { baseUrl: this.baseUrl }),
-      note !== undefined ? { note } : {},
+      (state) => applyRandomizeDesign(state, input, { baseUrl: this.baseUrl }),
+      input.note !== undefined ? { note: input.note } : {},
     );
   }
 
-  private async resolveMediaAsset(source: MediaSourceSpec, maxBytes: number): Promise<MediaAsset> {
+  private async resolveMediaAsset(
+    source: LoadImageInput | LoadLogoInput,
+    maxBytes: number,
+  ): Promise<MediaAsset> {
+    const { path, dataUrl, data, mime, name = "image" } = source;
+
     try {
-      if (typeof source.path === "string") {
-        const loaded = await loadImageAsset(source.path, maxBytes, this.fetchOptions);
-        return normalizeMediaAsset(loaded);
+      if (path !== undefined) {
+        return normalizeMediaAsset(await loadImageAsset(path, maxBytes, this.fetchOptions));
       }
 
-      if (typeof source.dataUrl === "string") {
-        return normalizeMediaAsset({ dataUrl: source.dataUrl, name: source.name ?? "image" });
+      if (dataUrl !== undefined) {
+        return normalizeMediaAsset({ dataUrl, name });
       }
 
-      return normalizeMediaAsset({
-        data: source.data,
-        mime: source.mime,
-        name: source.name ?? "image",
-      });
+      if (data !== undefined && mime !== undefined) {
+        return normalizeMediaAsset({ data, mime, name });
+      }
+
+      throw new ServerError(
+        400,
+        "invalid-media-source",
+        "Media load requires path, dataUrl, or data and mime.",
+      );
     } catch (error) {
       this.notify(`Could not load image: ${errorMessage(error)}`, "error");
       throw error;
@@ -225,7 +227,7 @@ export class DitheredEngine {
   async loadLogo(input: LoadLogoInput): Promise<MediaDesignResult> {
     const asset = await this.resolveMediaAsset(input, MAX_LOGO_BYTES);
     const patch: Partial<Params> = {
-      ...(input.patch ?? {}),
+      ...input.patch,
       ...(input.size !== undefined ? { logoSize: input.size } : {}),
       ...(input.tone !== undefined ? { logoTone: input.tone } : {}),
     };
@@ -257,11 +259,10 @@ export class DitheredEngine {
     );
   }
 
-  async undo(input: UndoInput & { note?: string } = {}): Promise<DesignResult> {
-    const { note, ...undoInput } = input;
+  async undo(input: UndoInput = {}): Promise<DesignResult> {
     return await this.store.mutate(
-      (state) => applyUndo(state, undoInput, { baseUrl: this.baseUrl }),
-      note !== undefined ? { note } : {},
+      (state) => applyUndo(state, input, { baseUrl: this.baseUrl }),
+      input.note !== undefined ? { note: input.note } : {},
     );
   }
 
@@ -277,12 +278,12 @@ export class DitheredEngine {
     return await renderDesignVideo(this.store.getState(), this.bridge, this.baseUrl, input);
   }
 
-  async applyUiStatePush(message: StatePushMessage, sender?: WebSocket): Promise<StudioState> {
+  async applyUiStatePush(message: StatePush, sender?: WebSocket): Promise<StudioState> {
     const saved = await this.store.mutate(
       (current) => {
         const nextDesign =
           message.design !== undefined
-            ? sanitizePushedDesign(current.design, message.design)
+            ? designFrom(message.design, current.design)
             : current.design;
         const nextMedia = {
           image:

@@ -1,7 +1,8 @@
-import { readFile, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, extname, isAbsolute, resolve } from "node:path";
+import { FileError, MediaError } from "../core/errors.ts";
 import { type FetchImageOptions, fetchImageSource } from "../core/media.ts";
+import { fileSize, readBytes } from "./files.ts";
 import { withNodeSsrfGuard } from "./net-fetch.ts";
 
 export const MAX_IMAGE_BYTES = 40 * 1024 * 1024;
@@ -30,6 +31,27 @@ export function resolveLocalSourcePath(source: string, cwd = process.cwd()): str
   return isAbsolute(expanded) ? expanded : resolve(cwd, expanded);
 }
 
+async function readImageFile(file: string, maxBytes: number): Promise<Buffer> {
+  const tooLarge = `Image is over ${maxBytes / (1024 * 1024)} MB.`;
+
+  try {
+    if ((await fileSize(file)) > maxBytes) {
+      throw new MediaError({ message: tooLarge });
+    }
+
+    const bytes = await readBytes(file);
+    if (bytes.byteLength > maxBytes) {
+      throw new MediaError({ message: tooLarge });
+    }
+
+    return bytes;
+  } catch (error) {
+    throw error instanceof FileError
+      ? new MediaError({ message: error.message, cause: error })
+      : error;
+  }
+}
+
 export async function loadImageAsset(
   source: string,
   maxBytes: number,
@@ -42,25 +64,18 @@ export async function loadImageAsset(
   }
 
   if (/^[a-z][a-z0-9+.-]*:/i.test(source)) {
-    throw new Error("Use an HTTP(S) URL or a local image file path.");
+    throw new MediaError({ message: "Use an HTTP(S) URL or a local image file path." });
   }
 
   const file = resolveLocalSourcePath(source);
   const mime = IMAGE_MIME[extname(file).toLowerCase()];
 
   if (!mime) {
-    throw new Error(`Unsupported image type: ${extname(file) || "no extension"}.`);
+    throw new MediaError({
+      message: `Unsupported image type: ${extname(file) || "no extension"}.`,
+    });
   }
 
-  const info = await stat(file);
-  if (info.size > maxBytes) {
-    throw new Error(`Image is over ${maxBytes / (1024 * 1024)} MB.`);
-  }
-
-  const bytes = await readFile(file);
-  if (bytes.byteLength > maxBytes) {
-    throw new Error(`Image is over ${maxBytes / (1024 * 1024)} MB.`);
-  }
-
+  const bytes = await readImageFile(file, maxBytes);
   return { data: bytes.toString("base64"), mime, name: basename(file) };
 }

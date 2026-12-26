@@ -1,9 +1,11 @@
 import { spawn } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
+import { decodeOrNull, JsonObject } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
 import { resolveServerUrl } from "../server/backend.ts";
+import { saveFile } from "../server/files.ts";
 import { resolveStateFilePath } from "../server/state-store.ts";
 
 export const EXIT_OK = 0;
@@ -179,24 +181,28 @@ export function parseEnumFlag<T extends string>(
   return match;
 }
 
-export function parseJsonObjectString(raw: string, label: string): Record<string, unknown> {
+export function parseJsonObjectString(raw: string, label: string): typeof JsonObject.Type {
   let parsed: unknown;
 
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new CliError(EXIT_USAGE, "invalid-json", `Could not parse JSON for ${label}: ${detail}`);
+    throw new CliError(
+      EXIT_USAGE,
+      "invalid-json",
+      `Could not parse JSON for ${label}: ${errorMessage(error)}`,
+    );
   }
 
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  const object = decodeOrNull(JsonObject, parsed);
+  if (!object) {
     throw new CliError(EXIT_USAGE, "invalid-json", `Expected a JSON object for ${label}.`);
   }
 
-  return parsed as Record<string, unknown>;
+  return object;
 }
 
-export function readJsonObjectInput(source: string): Record<string, unknown> {
+export function readJsonObjectInput(source: string): typeof JsonObject.Type {
   let raw: string;
 
   try {
@@ -208,9 +214,12 @@ export function readJsonObjectInput(source: string): Record<string, unknown> {
       raw = readFileSync(target, "utf8");
     }
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
     const label = source === "-" ? "stdin" : `"${source}"`;
-    throw new CliError(EXIT_USAGE, "invalid-input-file", `Could not read ${label}: ${detail}`);
+    throw new CliError(
+      EXIT_USAGE,
+      "invalid-input-file",
+      `Could not read ${label}: ${errorMessage(error)}`,
+    );
   }
 
   return parseJsonObjectString(raw, source === "-" ? "stdin" : `"${source}"`);
@@ -221,17 +230,9 @@ export function resolveOutputPath(raw: string): string {
   return isAbsolute(expanded) ? expanded : resolve(process.cwd(), expanded);
 }
 
-export async function writeBinaryOutput(filePath: string, data: Buffer): Promise<string> {
+export async function writeOutput(filePath: string, content: string | Buffer): Promise<string> {
   const target = resolveOutputPath(filePath);
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, data);
-  return target;
-}
-
-export async function writeTextOutput(filePath: string, content: string): Promise<string> {
-  const target = resolveOutputPath(filePath);
-  await mkdir(dirname(target), { recursive: true });
-  await writeFile(target, content, "utf8");
+  await saveFile(target, content);
   return target;
 }
 

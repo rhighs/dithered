@@ -1,22 +1,21 @@
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+import { decodeOrNull, JsonObject, tolerant } from "./decode.ts";
 import {
-  CELL_STYLES,
-  COLOR_MAPS,
+  type Bounds,
   type Design,
-  DITHER_MOTIONS,
-  DITHERS,
-  DRIVES,
-  FITS,
+  FORMAT_SIDE,
   FORMATS,
   type Format,
   type FormatId,
-  INTERACTIONS,
-  MIRRORS,
-  PATTERNS,
+  FormatSchema,
+  ModeSchema,
+  PARAM_BOUNDS,
   type PalettePreset,
   type Params,
-  SHAPES,
+  ParamsSchema,
 } from "./params-schema.ts";
-import { bestEffort, isPlainRecord } from "./safety.ts";
+import { bestEffort } from "./safety.ts";
 
 export const PALETTES: PalettePreset[] = [
   { name: "Midnight", colors: ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"] },
@@ -128,12 +127,13 @@ export const DEFAULT_DESIGN: Design = {
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
 
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return Math.min(max, Math.max(min, value));
+function clamp(value: number, bounds: Bounds, fallback: number): number {
+  if (!Number.isFinite(value)) {
+    return fallback;
   }
 
-  return fallback;
+  const clamped = Math.min(bounds.max, Math.max(bounds.min, value));
+  return bounds.int ? Math.round(clamped) : clamped;
 }
 
 export function formatOf(id: FormatId, custom?: { width?: number; height?: number }): Format {
@@ -142,8 +142,8 @@ export function formatOf(id: FormatId, custom?: { width?: number; height?: numbe
   if (id === "custom" && custom) {
     return {
       id,
-      width: Math.round(clampNumber(custom.width, 16, 4096, preset.width)),
-      height: Math.round(clampNumber(custom.height, 16, 4096, preset.height)),
+      width: clamp(custom.width ?? preset.width, FORMAT_SIDE, preset.width),
+      height: clamp(custom.height ?? preset.height, FORMAT_SIDE, preset.height),
     };
   }
 
@@ -152,77 +152,48 @@ export function formatOf(id: FormatId, custom?: { width?: number; height?: numbe
 
 export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params {
   const merged = { ...base, ...raw };
-  const colors = Array.isArray(merged.palette)
-    ? merged.palette
-        .filter((color) => typeof color === "string" && HEX_COLOR.test(color))
-        .slice(0, 8)
-        .map((color) => color.toLowerCase())
-    : [];
+  const numbers = Object.fromEntries(
+    Struct.keys(PARAM_BOUNDS).map((key) => [key, clamp(merged[key], PARAM_BOUNDS[key], base[key])]),
+  );
+  const colors = merged.palette
+    .filter((color) => HEX_COLOR.test(color))
+    .slice(0, 8)
+    .map((color) => color.toLowerCase());
   const palette = colors.length >= 2 ? colors : base.palette;
+  const params: Params = { ...merged, ...numbers, palette };
 
   return {
-    ...merged,
-    pattern: PATTERNS.some((item) => item.id === merged.pattern) ? merged.pattern : base.pattern,
-    ditherMode: DITHERS.some((item) => item.id === merged.ditherMode)
-      ? merged.ditherMode
-      : base.ditherMode,
-    shape: SHAPES.some((item) => item.id === merged.shape) ? merged.shape : base.shape,
-    fit: FITS.some((item) => item.id === merged.fit) ? merged.fit : base.fit,
-    colorMap: COLOR_MAPS.some((item) => item.id === merged.colorMap)
-      ? merged.colorMap
-      : base.colorMap,
-    mirror: MIRRORS.some((item) => item.id === merged.mirror) ? merged.mirror : base.mirror,
-    cellStyle: CELL_STYLES.some((item) => item.id === merged.cellStyle)
-      ? merged.cellStyle
-      : base.cellStyle,
-    interact: INTERACTIONS.some((item) => item.id === merged.interact)
-      ? merged.interact
-      : base.interact,
-    drive: DRIVES.some((item) => item.id === merged.drive) ? merged.drive : base.drive,
-    ditherMotion: DITHER_MOTIONS.some((item) => item.id === merged.ditherMotion)
-      ? merged.ditherMotion
-      : base.ditherMotion,
-    ditherSpeed: Math.round(clampNumber(merged.ditherSpeed, 1, 8, base.ditherSpeed)),
-    steps: Math.round(clampNumber(merged.steps, 0, 120, base.steps)),
-    centerX: clampNumber(merged.centerX, -3, 3, base.centerX),
-    centerY: clampNumber(merged.centerY, -3, 3, base.centerY),
-    stretch: clampNumber(merged.stretch, -2, 2, base.stretch),
-    grain: clampNumber(merged.grain, 0, 1, base.grain),
-    cellGap: clampNumber(merged.cellGap, 0, 0.9, base.cellGap),
-    interactRadius: clampNumber(merged.interactRadius, 0.05, 3, base.interactRadius),
-    interactStrength: clampNumber(merged.interactStrength, 0, 3, base.interactStrength),
-    interactEase: clampNumber(merged.interactEase, 0, 0.99, base.interactEase),
-    seed: Math.round(clampNumber(merged.seed, 0, 999, base.seed)),
-    cells: Math.round(clampNumber(merged.cells, 4, 512, base.cells)),
-    scale: clampNumber(merged.scale, 0.05, 12, base.scale),
-    warp: clampNumber(merged.warp, 0, 4, base.warp),
-    rotation: clampNumber(merged.rotation, -360, 360, base.rotation),
-    twist: clampNumber(merged.twist, -6, 6, base.twist),
-    detail: Math.round(clampNumber(merged.detail, 1, 8, base.detail)),
-    phase: clampNumber(merged.phase, 0, 100, base.phase),
-    contrast: clampNumber(merged.contrast, 0, 5, base.contrast),
-    bias: clampNumber(merged.bias, -1, 1, base.bias),
-    gamma: clampNumber(merged.gamma, 0.1, 5, base.gamma),
-    vignette: clampNumber(merged.vignette, 0, 1, base.vignette),
-    ditherAmount: clampNumber(merged.ditherAmount, 0, 4, base.ditherAmount),
-    palette,
-    shift: Math.round(clampNumber(merged.shift, 0, 7, base.shift)) % palette.length,
-    speed: clampNumber(merged.speed, 0, 8, base.speed),
-    invert: Boolean(merged.invert),
-    transparent: Boolean(merged.transparent),
-    animate: Boolean(merged.animate),
-    logo: Boolean(merged.logo),
-    logoSize: clampNumber(merged.logoSize, 0.05, 2, base.logoSize),
-    logoTone: clampNumber(merged.logoTone, 0, 1, base.logoTone),
-    logoMix: clampNumber(merged.logoMix, 0, 1, base.logoMix),
-    logoHalo: clampNumber(merged.logoHalo, 0, 1, base.logoHalo),
-    logoColors: Boolean(merged.logoColors),
-    logoX: clampNumber(merged.logoX, -4, 4, base.logoX),
-    logoY: clampNumber(merged.logoY, -4, 4, base.logoY),
-    background:
-      typeof merged.background === "string" && HEX_COLOR.test(merged.background)
-        ? merged.background.toLowerCase()
-        : base.background,
+    ...params,
+    shift: params.shift % palette.length,
+    background: HEX_COLOR.test(merged.background)
+      ? merged.background.toLowerCase()
+      : base.background,
+  };
+}
+
+const SavedParams = ParamsSchema.mapFields(Struct.map(tolerant));
+
+const SavedDesign = Schema.Struct({
+  mode: tolerant(ModeSchema),
+  avatar: tolerant(SavedParams),
+  background: tolerant(SavedParams),
+  format: tolerant(
+    Schema.Struct({
+      id: FormatSchema.fields.id,
+      width: tolerant(Schema.Finite),
+      height: tolerant(Schema.Finite),
+    }),
+  ),
+});
+
+export function designFrom(raw: unknown, base: Design = DEFAULT_DESIGN): Design {
+  const saved: typeof SavedDesign.Type = decodeOrNull(SavedDesign, raw) ?? {};
+
+  return {
+    mode: saved.mode ?? base.mode,
+    avatar: sanitize(saved.avatar ?? {}, base.avatar),
+    background: sanitize(saved.background ?? {}, base.background),
+    format: saved.format ? formatOf(saved.format.id, saved.format) : base.format,
   };
 }
 
@@ -238,35 +209,15 @@ export function encode(value: unknown): string {
 }
 
 export function decode(hash: string): Design | null {
-  const parsed = bestEffort("decode base64 JSON design hash", () => {
+  const text = bestEffort("a design hash may not be base64", () => {
     const binary = atob(hash.replace(/^#/, "").replaceAll("-", "+").replaceAll("_", "/"));
-    const bytes = Uint8Array.from(binary, (char) => char.charCodeAt(0));
-    const decoded = new TextDecoder().decode(bytes);
-    const value: unknown = JSON.parse(decoded);
-    return isPlainRecord(value) ? (value as Partial<Design> & Partial<Params>) : null;
+    return new TextDecoder().decode(Uint8Array.from(binary, (char) => char.charCodeAt(0)));
   });
+  const saved = decodeOrNull(Schema.fromJsonString(JsonObject), text);
 
-  if (!parsed) {
+  if (!saved) {
     return null;
   }
 
-  if (!parsed.mode) {
-    return { ...DEFAULT_DESIGN, avatar: sanitize(parsed) };
-  }
-
-  const candidate = parsed.format;
-  const format =
-    candidate && FORMATS.some((item) => item.id === candidate.id)
-      ? formatOf(candidate.id, candidate)
-      : DEFAULT_DESIGN.format;
-
-  return {
-    mode: parsed.mode === "background" ? "background" : "avatar",
-    avatar: sanitize(isPlainRecord(parsed.avatar) ? parsed.avatar : {}),
-    background: sanitize(
-      isPlainRecord(parsed.background) ? parsed.background : {},
-      BACKGROUND_DEFAULTS,
-    ),
-    format,
-  };
+  return designFrom("mode" in saved ? saved : { avatar: saved });
 }

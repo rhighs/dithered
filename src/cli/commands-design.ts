@@ -1,13 +1,7 @@
-import {
-  COLOR_MAPS,
-  FITS,
-  FORMATS,
-  type FormatId,
-  type Mode,
-  type Params,
-} from "../core/params.ts";
+import { decodeInput } from "../core/decode.ts";
+import { COLOR_MAPS, FITS, FORMATS, type FormatId, type Mode } from "../core/params.ts";
 import type { DesignResult } from "../core/protocol.ts";
-import type { SetDesignInput } from "../core/studio-state.ts";
+import { RandomizeSchema, type SetDesignInput, SetDesignSchema } from "../core/studio-inputs.ts";
 import type { DitheredBackend } from "../server/backend.ts";
 import {
   CliError,
@@ -24,7 +18,7 @@ import {
 
 const MODES = ["avatar", "background"] as const;
 
-const FORMAT_IDS = FORMATS.map((entry) => entry.id) as readonly FormatId[];
+const FORMAT_IDS = FORMATS.map((entry) => entry.id);
 
 const FIT_IDS = FITS.map((entry) => entry.id);
 
@@ -42,16 +36,14 @@ function formatDesignPlain(result: DesignResult): string {
   return `${result.design.mode}${where} | ${active.pattern} | seed ${active.seed} | ${active.cells} cells | ${active.ditherMode} | ${active.palette.join(" ")}`;
 }
 
-function buildSetDesignInput(flags: CliFlags): SetDesignInput & { note?: string } {
+function buildSetDesignInput(flags: CliFlags): SetDesignInput {
   const filePath = stringFlag(flags, "file");
-  let base: SetDesignInput & { note?: string } = {};
+  let base: SetDesignInput = {};
 
   if (filePath !== undefined) {
     const raw = readJsonObjectInput(filePath);
     const hasEnvelope = Object.keys(raw).some((key) => DESIGN_ENVELOPE_KEYS.has(key));
-    base = hasEnvelope
-      ? (raw as SetDesignInput & { note?: string })
-      : { params: raw as Partial<Params> };
+    base = decodeInput(SetDesignSchema, hasEnvelope ? raw : { params: raw });
   }
 
   const mode = parseEnumFlag<Mode>(flags, "mode", MODES);
@@ -61,7 +53,8 @@ function buildSetDesignInput(flags: CliFlags): SetDesignInput & { note?: string 
   const rawParams = stringFlag(flags, "params");
   const flagParams =
     rawParams !== undefined
-      ? (parseJsonObjectString(rawParams, "--params") as Partial<Params>)
+      ? decodeInput(SetDesignSchema, { params: parseJsonObjectString(rawParams, "--params") })
+          .params
       : undefined;
 
   const formatId = parseEnumFlag<FormatId>(flags, "format", FORMAT_IDS);
@@ -119,22 +112,20 @@ export async function handleDesignCommand(
   if (sub === "randomize") {
     const mode = parseEnumFlag<Mode>(flags, "mode", MODES);
     const seed = parseIntFlag(flags, "seed", { min: 0 });
-    const keepRaw = stringFlag(flags, "keep");
-    const keep =
-      keepRaw !== undefined
-        ? (keepRaw
-            .split(",")
-            .map((entry) => entry.trim())
-            .filter(Boolean) as (keyof Params)[])
-        : undefined;
+    const keep = stringFlag(flags, "keep")
+      ?.split(",")
+      .map((entry) => entry.trim())
+      .filter(Boolean);
     const note = stringFlag(flags, "note");
 
-    const result = await backend.randomize({
-      ...(mode !== undefined ? { mode } : {}),
-      ...(seed !== undefined ? { seed } : {}),
-      ...(keep !== undefined && keep.length > 0 ? { keep } : {}),
-      ...(note !== undefined ? { note } : {}),
-    });
+    const result = await backend.randomize(
+      decodeInput(RandomizeSchema, {
+        ...(mode !== undefined ? { mode } : {}),
+        ...(seed !== undefined ? { seed } : {}),
+        ...(keep !== undefined && keep.length > 0 ? { keep } : {}),
+        ...(note !== undefined ? { note } : {}),
+      }),
+    );
 
     return new CliOutput(result, formatDesignPlain(result));
   }

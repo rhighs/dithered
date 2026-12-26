@@ -130,11 +130,7 @@ export function randomize(seed: number, keep: Partial<Params> = {}, mode: Mode =
     };
   }
 
-  if (rolled.pattern === "image") {
-    rolled.pattern = "warp";
-  }
-
-  return rolled;
+  return rolled.pattern === "image" ? { ...rolled, pattern: "warp" } : rolled;
 }
 
 type RgbPoint = [number, number, number];

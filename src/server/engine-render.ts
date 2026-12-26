@@ -1,15 +1,9 @@
 import { buildRenderPage } from "../core/embed.ts";
 import { type FileResult, VIDEO_DEFAULTS } from "../core/protocol.ts";
+import type { RenderImageInput, RenderVideoInput } from "../core/studio-inputs.ts";
 import { DEFAULT_AVATAR_EXPORT_SIZE, type StudioState } from "../core/studio-state.ts";
-import { assertMode } from "../core/studio-validation.ts";
 import type { StudioBridge } from "./bridge.ts";
-import {
-  assertPositiveScale,
-  assertRenderDimensions,
-  type CaptureFn,
-  type RenderImageInput,
-  type RenderVideoInput,
-} from "./engine-contract.ts";
+import { assertPositiveScale, assertRenderDimensions, type CaptureFn } from "./engine-contract.ts";
 import { ServerError } from "./errors.ts";
 
 const VIDEO_TIMEOUT_MS = 15 * 60_000;
@@ -19,23 +13,6 @@ export async function renderDesignImage(
   capture: CaptureFn,
   input: RenderImageInput = {},
 ): Promise<FileResult> {
-  if (input.mode !== undefined) {
-    assertMode(input.mode);
-  }
-
-  if (
-    (input.width !== undefined &&
-      (typeof input.width !== "number" || !Number.isFinite(input.width))) ||
-    (input.height !== undefined &&
-      (typeof input.height !== "number" || !Number.isFinite(input.height)))
-  ) {
-    throw new ServerError(400, "invalid-dimensions", "width and height must be finite numbers.");
-  }
-
-  if (input.scale !== undefined && typeof input.scale !== "number") {
-    throw new ServerError(400, "invalid-scale", "scale must be a number.");
-  }
-
   const targetMode = input.mode ?? state.design.mode;
   const defaultWidth =
     targetMode === "background" ? state.design.format.width : DEFAULT_AVATAR_EXPORT_SIZE;
@@ -83,19 +60,6 @@ export async function renderDesignVideo(
     );
   }
 
-  if (input.mode !== undefined) {
-    assertMode(input.mode);
-  }
-
-  if (
-    (input.width !== undefined &&
-      (typeof input.width !== "number" || !Number.isFinite(input.width))) ||
-    (input.height !== undefined &&
-      (typeof input.height !== "number" || !Number.isFinite(input.height)))
-  ) {
-    throw new ServerError(400, "invalid-dimensions", "width and height must be finite numbers.");
-  }
-
   const targetMode = input.mode ?? state.design.mode;
   const defaultWidth =
     targetMode === "background" ? state.design.format.width : DEFAULT_AVATAR_EXPORT_SIZE;
@@ -110,10 +74,6 @@ export async function renderDesignVideo(
 
   assertRenderDimensions(width, height);
 
-  if (format !== "mp4" && format !== "webm") {
-    throw new ServerError(400, "invalid-format", 'format must be "mp4" or "webm".');
-  }
-
   if (!Number.isFinite(seconds) || seconds < 1 || seconds > 60) {
     throw new ServerError(400, "invalid-seconds", "seconds must be between 1 and 60.");
   }
@@ -126,7 +86,7 @@ export async function renderDesignVideo(
     throw new ServerError(400, "invalid-cycles", "cycles must be an integer between 1 and 16.");
   }
 
-  return await bridge.requestTab<FileResult>(
+  return await bridge.requestTab(
     {
       type: "render_video",
       mode: targetMode,

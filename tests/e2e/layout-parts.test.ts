@@ -59,7 +59,7 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
   test("nothing between the canvas and main clips its shadow or its working outline", async () => {
     await openWith(AGENT, DEFAULT_DESIGN);
     await waitFor(() => browser.evaluate<boolean>("Boolean(window.ask)"));
-    await browser.evaluate<void>(`void ask({ id: 1, request: { type: "render_image" } })`);
+    await browser.evaluate<void>("work(1)");
     await waitFor(() =>
       studio.onElement<boolean>(
         "canvas[data-mode]",

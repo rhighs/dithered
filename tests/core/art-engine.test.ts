@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { buildEmbed, buildPage, buildRenderPage } from "../../src/core/embed.ts";
+import { InvalidInput } from "../../src/core/errors.ts";
 import {
   BACKGROUND_DEFAULTS,
   DEFAULT_DESIGN,
@@ -14,7 +15,7 @@ import {
   sanitize,
 } from "../../src/core/params.ts";
 import { applyPreset, PRESETS } from "../../src/core/presets.ts";
-import { bestEffort, defined, ValidationError } from "../../src/core/safety.ts";
+import { bestEffort, defined } from "../../src/core/safety.ts";
 import { FRAG, VERT } from "../../src/core/shader-source.ts";
 import {
   advancePhase,
@@ -135,6 +136,34 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
       mode: "background",
       format: { id: "custom", width: 1600, height: 900 },
     });
+  });
+
+  test("decode keeps every other field when one has the wrong type", () => {
+    const avatar = { ...DEFAULTS, pattern: "rings", seed: 7, invert: true };
+    const saved = {
+      ...DEFAULT_DESIGN,
+      avatar: { ...avatar, cells: "64" },
+      format: { id: "custom", width: "wide", height: 300 },
+    };
+    const decoded = decode(encode(saved));
+
+    expect(decoded).toEqual({
+      ...DEFAULT_DESIGN,
+      avatar: { ...avatar, cells: DEFAULTS.cells },
+      format: { id: "custom", width: 1600, height: 300 },
+    });
+
+    const background = { ...DEFAULTS, seed: 11 };
+    for (const mode of [null, 0, false, "", 5, "landing"]) {
+      expect(decode(encode({ ...DEFAULT_DESIGN, mode, avatar, background }))).toEqual({
+        ...DEFAULT_DESIGN,
+        avatar,
+        background,
+      });
+    }
+
+    const legacy = decode(encode({ pattern: "nope", seed: 7, palette: "#ffffff", logo: 1 }));
+    expect(legacy?.avatar).toEqual({ ...DEFAULTS, seed: 7 });
   });
 
   test("randomize is deterministic per seed, avoids the image pattern, and preserves kept keys", () => {
@@ -314,8 +343,8 @@ describe("presets, shader uniforms, and embed builders", () => {
 
     for (const [name, html] of Object.entries(build)) {
       for (const size of [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-        expect(() => html(size, 64), `${name} width ${size}`).toThrow(ValidationError);
-        expect(() => html(64, size), `${name} height ${size}`).toThrow(ValidationError);
+        expect(() => html(size, 64), `${name} width ${size}`).toThrow(InvalidInput);
+        expect(() => html(64, size), `${name} height ${size}`).toThrow(InvalidInput);
       }
     }
   });

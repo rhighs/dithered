@@ -22,7 +22,7 @@ const EIGHT = [
 
 const LONG_NAME = "a-very-long-logo-file-name-exported-from-a-design-tool-final-version-2.svg";
 
-const LONG_TITLE = "a-very-long-preset-name-that-no-toolbar-can-show-in-full";
+const LONG_TITLE = "a-very-long-notice-that-no-toolbar-can-show-in-full";
 
 const still: Partial<Params> = { animate: false, palette: EIGHT };
 
@@ -143,9 +143,9 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
     await studio.frames(3);
   };
 
-  const askAgent = async (request: Record<string, unknown>): Promise<void> => {
+  const startWork = async (): Promise<void> => {
     await waitFor(() => browser.evaluate<boolean>("Boolean(window.ask)"));
-    await browser.evaluate<void>(`void ask(${JSON.stringify({ id: 1, request })})`);
+    await browser.evaluate<void>("work(1)");
     await studio.frames(3);
   };
 
@@ -183,7 +183,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
       await withAgent(async () => {
         await open(design);
         await studio.addLogo(LONG_NAME);
-        await askAgent({ type: "render_image" });
+        await startWork();
         await browser.evaluate<void>(
           `document.querySelectorAll('h5 button[aria-expanded="false"]').forEach((el) => el.click())`,
         );
@@ -257,10 +257,8 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
 
     await withAgent(async () => {
       await open(avatar);
-      await askAgent({ type: "set_design", preset: LONG_TITLE });
-      await browser.evaluate<void>(
-        `void ask({ id: 2, request: { type: "render_image" }, note: "" })`,
-      );
+      await startWork();
+      await browser.evaluate<void>(`ask({ notice: "${LONG_TITLE}", level: "error" })`);
       expect(await sweep()).toEqual([]);
       expect(await rows(1440)).toBe(1);
       expect(await rows(375)).toBeLessThanOrEqual(3);

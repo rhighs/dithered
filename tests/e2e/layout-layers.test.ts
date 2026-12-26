@@ -99,10 +99,8 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     await waitFor(() => browser.evaluate<boolean>("Boolean(window.ask)"));
   };
 
-  const ask = (id: number, note: string): Promise<void> =>
-    browser.evaluate<void>(
-      `void ask(${JSON.stringify({ id, request: { type: "render_image" }, note })})`,
-    );
+  const work = (id: number, note: string): Promise<void> =>
+    browser.evaluate<void>(`work(${id}, ${JSON.stringify(note)})`);
 
   const drawers = (): Promise<string[]> =>
     browser.evaluate(`Array.from(document.querySelectorAll("aside:popover-open"), ({ id }) => id)`);
@@ -281,7 +279,10 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
   test("the activity feed scrolls and stays below the toolbar and its tooltips", async () => {
     await open(1024, 500);
     for (let id = 1; id <= 6; id++) {
-      await ask(id, "a note that is long enough to need more than one line in the feed ".repeat(2));
+      await work(
+        id,
+        "a note that is long enough to need more than one line in the feed ".repeat(2),
+      );
     }
     const feed = '[aria-label="Agent activity"]';
     await waitFor(async () => {
@@ -319,7 +320,7 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
 
   test("entrances only fade or rise and every easing suits what it moves", async () => {
     await open(1440, 900, "no-preference");
-    await ask(1, "preview");
+    await work(1, "preview");
     await waitFor(async () => (await entrance('[aria-label="Agent activity"]')).length > 0);
     const rise = [
       "opacity 0 cubic-bezier",

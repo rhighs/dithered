@@ -1,3 +1,5 @@
+import * as Schema from "effect/Schema";
+import { decodeOrNull, tolerant } from "../core/decode.ts";
 import {
   carriedParams,
   DEFAULT_DESIGN,
@@ -11,7 +13,7 @@ import {
   randomize,
   rng,
 } from "../core/params.ts";
-import { bestEffort, isPlainRecord } from "../core/safety.ts";
+import { bestEffort } from "../core/safety.ts";
 import { type MediaAsset, normalizeMediaAsset } from "../core/studio-model.ts";
 
 export const DESIGN_KEY = "dither.design";
@@ -50,15 +52,14 @@ export function persistDesign(design: Design): void {
   });
 }
 
+const SavedLogo = Schema.fromJsonString(
+  Schema.Struct({ url: Schema.String, name: tolerant(Schema.String) }),
+);
+
 export function readStoredLogo(): MediaAsset | null {
   const asset = bestEffort("a stored logo may be blocked, malformed, or not an image", () => {
-    const stored: unknown = JSON.parse(localStorage.getItem(LOGO_KEY) ?? "null");
-    if (!isPlainRecord(stored) || typeof stored["url"] !== "string") {
-      return null;
-    }
-
-    const name = typeof stored["name"] === "string" ? stored["name"] : "logo";
-    return normalizeMediaAsset({ dataUrl: stored["url"], name });
+    const stored = decodeOrNull(SavedLogo, localStorage.getItem(LOGO_KEY));
+    return stored && normalizeMediaAsset({ dataUrl: stored.url, name: stored.name ?? "logo" });
   });
 
   return asset ?? null;

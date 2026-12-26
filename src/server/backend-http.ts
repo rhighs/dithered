@@ -1,34 +1,56 @@
-import type { DesignResult, FileResult, HtmlResult, MediaKind } from "../core/protocol.ts";
+import * as Schema from "effect/Schema";
+import { decodeInput, decodeOrNull, tolerant } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
+import { StudioOptionsSchema } from "../core/options.ts";
+import {
+  type DesignResult,
+  DesignResultSchema,
+  type FileResult,
+  FileResultSchema,
+  HealthSchema,
+  type HtmlResult,
+  HtmlResultSchema,
+  type MediaKind,
+} from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
-  RandomizeDesignInput,
-  SetDesignInput,
-  StudioOptions,
-  UndoInput,
-} from "../core/studio-state.ts";
-import { resolveLocalSourcePath } from "./assets.ts";
-import type { DitheredBackend } from "./backend.ts";
-import type {
   LoadImageInput,
   LoadLogoInput,
-  MediaDesignResult,
+  RandomizeInput,
   RenderImageInput,
   RenderVideoInput,
-  StateResult,
-  StatusResult,
+  SetDesignInput,
+  UndoInput,
+} from "../core/studio-inputs.ts";
+import type { StudioOptions } from "../core/studio-state.ts";
+import { resolveLocalSourcePath } from "./assets.ts";
+import type { DitheredBackend } from "./backend.ts";
+import {
+  type MediaDesignResult,
+  MediaDesignResultSchema,
+  type StateResult,
+  StateResultSchema,
+  type StatusResult,
 } from "./engine-contract.ts";
 import { ServerError } from "./errors.ts";
 
 export const DEFAULT_SERVER_URL = "http://127.0.0.1:5199";
 
-export type HealthResponse = {
-  readonly app: "dithered";
-  readonly ok: true;
-  readonly tabs: number;
-  readonly version: string;
-  readonly revision?: number;
-  readonly stateFile?: string;
-};
+const HealthResponseSchema = Schema.Struct({
+  ...HealthSchema.fields,
+  tabs: Schema.Finite,
+  version: Schema.String,
+  revision: Schema.optionalKey(Schema.Finite),
+  stateFile: Schema.optionalKey(Schema.String),
+});
+
+export type HealthResponse = typeof HealthResponseSchema.Type;
+
+const ErrorResponseSchema = Schema.fromJsonString(
+  Schema.Struct({
+    error: Schema.Struct({ code: tolerant(Schema.String), message: tolerant(Schema.String) }),
+  }),
+);
 
 export function resolveServerUrl(override?: string): string {
   const raw = override?.trim() || process.env["DITHERED_URL"]?.trim() || DEFAULT_SERVER_URL;
@@ -44,31 +66,14 @@ export async function probeServerHealth(
       signal: AbortSignal.timeout(timeoutMs),
     });
 
-    if (!response.ok) {
-      return null;
-    }
-    const data: unknown = await response.json();
-
-    if (
-      typeof data === "object" &&
-      data !== null &&
-      (data as { app?: unknown }).app === "dithered" &&
-      (data as { ok?: unknown }).ok === true
-    ) {
-      return data as HealthResponse;
-    }
-
-    return null;
+    return response.ok ? decodeOrNull(HealthResponseSchema, await response.json()) : null;
   } catch {
     return null;
   }
 }
 
-function resolveRemoteMediaPath<T extends { path?: string | undefined }>(input: T): T {
-  if (typeof input.path !== "string") {
-    return input;
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(input.path)) {
+function resolveRemoteMediaPath<T extends { readonly path?: string }>(input: T): T {
+  if (input.path === undefined || /^[a-z][a-z0-9+.-]*:/i.test(input.path)) {
     return input;
   }
   return { ...input, path: resolveLocalSourcePath(input.path) };
@@ -81,7 +86,12 @@ export class HttpBackend implements DitheredBackend {
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 
-  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request<S extends Schema.ConstraintDecoder<unknown>>(
+    schema: S,
+    method: string,
+    path: string,
+    body?: unknown,
+  ): Promise<S["Type"]> {
     let response: Response;
 
     try {
@@ -91,43 +101,39 @@ export class HttpBackend implements DitheredBackend {
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
       throw new ServerError(
         503,
         "server-unreachable",
-        `Could not reach ${this.baseUrl}: ${detail}`,
+        `Could not reach ${this.baseUrl}: ${errorMessage(error)}`,
+        error,
       );
     }
 
     const text = await response.text();
-    let parsed: unknown = null;
-
-    if (text.length > 0) {
-      try {
-        parsed = JSON.parse(text);
-      } catch {
-        parsed = null;
-      }
-    }
 
     if (!response.ok) {
-      const errorObj =
-        typeof parsed === "object" && parsed !== null && "error" in parsed
-          ? (parsed as { error?: { code?: unknown; message?: unknown } }).error
-          : undefined;
-      const code = typeof errorObj?.code === "string" ? errorObj.code : "http-error";
-      const message =
-        typeof errorObj?.message === "string"
-          ? errorObj.message
-          : `Request ${method} ${path} failed with HTTP ${response.status}.`;
-      throw new ServerError(response.status, code, message);
+      const failure = decodeOrNull(ErrorResponseSchema, text)?.error;
+      throw new ServerError(
+        response.status,
+        failure?.code ?? "http-error",
+        failure?.message ?? `Request ${method} ${path} failed with HTTP ${response.status}.`,
+      );
     }
 
-    return parsed as T;
+    try {
+      return decodeInput(Schema.fromJsonString(schema), text);
+    } catch (error) {
+      throw new ServerError(
+        502,
+        "invalid-response",
+        `${this.baseUrl}${path} sent an invalid response: ${errorMessage(error)}`,
+        error,
+      );
+    }
   }
 
   async getStatus(): Promise<StatusResult> {
-    const health = await this.request<HealthResponse>("GET", "/__health");
+    const health = await this.request(HealthResponseSchema, "GET", "/__health");
     const state = await this.getState();
 
     return {
@@ -142,27 +148,28 @@ export class HttpBackend implements DitheredBackend {
   }
 
   async getState(): Promise<StateResult> {
-    return await this.request<StateResult>("GET", "/api/v1/state");
+    return await this.request(StateResultSchema, "GET", "/api/v1/state");
   }
 
   async describeOptions(): Promise<StudioOptions> {
-    return await this.request<StudioOptions>("GET", "/api/v1/options");
+    return await this.request(StudioOptionsSchema, "GET", "/api/v1/options");
   }
 
   async getDesign(): Promise<DesignResult> {
-    return await this.request<DesignResult>("GET", "/api/v1/design");
+    return await this.request(DesignResultSchema, "GET", "/api/v1/design");
   }
 
-  async setDesign(input: SetDesignInput & { note?: string }): Promise<DesignResult> {
-    return await this.request<DesignResult>("POST", "/api/v1/design", input);
+  async setDesign(input: SetDesignInput): Promise<DesignResult> {
+    return await this.request(DesignResultSchema, "POST", "/api/v1/design", input);
   }
 
-  async randomize(input: RandomizeDesignInput & { note?: string } = {}): Promise<DesignResult> {
-    return await this.request<DesignResult>("POST", "/api/v1/design/randomize", input);
+  async randomize(input: RandomizeInput = {}): Promise<DesignResult> {
+    return await this.request(DesignResultSchema, "POST", "/api/v1/design/randomize", input);
   }
 
   async loadImage(input: LoadImageInput): Promise<MediaDesignResult> {
-    return await this.request<MediaDesignResult>(
+    return await this.request(
+      MediaDesignResultSchema,
       "POST",
       "/api/v1/media/image",
       resolveRemoteMediaPath(input),
@@ -170,7 +177,8 @@ export class HttpBackend implements DitheredBackend {
   }
 
   async loadLogo(input: LoadLogoInput): Promise<MediaDesignResult> {
-    return await this.request<MediaDesignResult>(
+    return await this.request(
+      MediaDesignResultSchema,
       "POST",
       "/api/v1/media/logo",
       resolveRemoteMediaPath(input),
@@ -179,26 +187,28 @@ export class HttpBackend implements DitheredBackend {
 
   async clearMedia(what: MediaKind, note?: string): Promise<DesignResult> {
     const query = note ? `?note=${encodeURIComponent(note)}` : "";
-    return await this.request<DesignResult>("DELETE", `/api/v1/media/${what}${query}`);
+    return await this.request(DesignResultSchema, "DELETE", `/api/v1/media/${what}${query}`);
   }
 
-  async undo(input: UndoInput & { note?: string } = {}): Promise<DesignResult> {
-    return await this.request<DesignResult>("POST", "/api/v1/undo", input);
+  async undo(input: UndoInput = {}): Promise<DesignResult> {
+    return await this.request(DesignResultSchema, "POST", "/api/v1/undo", input);
   }
 
   async exportHtml(input: ExportHtmlInput = {}): Promise<HtmlResult> {
-    return await this.request<HtmlResult>("POST", "/api/v1/export/html", input);
+    return await this.request(HtmlResultSchema, "POST", "/api/v1/export/html", input);
   }
 
   async renderImage(input: RenderImageInput = {}): Promise<FileResult> {
-    return await this.request<FileResult>("POST", "/api/v1/render/image", input);
+    return await this.request(FileResultSchema, "POST", "/api/v1/render/image", input);
   }
 
   async renderVideo(input: RenderVideoInput = {}): Promise<FileResult> {
-    return await this.request<FileResult>("POST", "/api/v1/render/video", input);
+    return await this.request(FileResultSchema, "POST", "/api/v1/render/video", input);
   }
 
   notify(message: string, level: "ok" | "error" = "ok"): void {
-    void this.request("POST", "/api/v1/notify", { message, level }).catch(() => undefined);
+    void this.request(Schema.Unknown, "POST", "/api/v1/notify", { message, level }).catch(
+      () => undefined,
+    );
   }
 }

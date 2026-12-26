@@ -13,13 +13,23 @@ export const AGENT = `(() => {
     static OPEN = 1;
     readyState = 1;
     constructor() {
-      window.ask = (message) => this.onmessage({ data: JSON.stringify(message) });
+      window.ask = (message) => void this.onmessage({ data: JSON.stringify(message) });
+      window.work = (id, note) => ask({
+        id,
+        note,
+        request: {
+          type: "render_video", mode: "avatar", width: 64, height: 64,
+          format: "webm", seconds: 1, fps: 12, cycles: 1,
+        },
+      });
       setTimeout(() => this.onopen());
     }
     send() {}
     close() {}
   };
-  HTMLCanvasElement.prototype.toBlob = () => {};
+  window.VideoEncoder = class {
+    static isConfigSupported = () => new Promise(() => {});
+  };
 })()`;
 
 export type StudioPage = {

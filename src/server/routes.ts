@@ -1,28 +1,27 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { MediaKind } from "../core/protocol.ts";
-import { isValidationError } from "../core/safety.ts";
-import type {
-  ExportHtmlInput,
-  RandomizeDesignInput,
-  SetDesignInput,
-  UndoInput,
-} from "../core/studio-state.ts";
+import * as Schema from "effect/Schema";
+import { decodeInput, decodeOrNull, JsonObject } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
+import { type MediaKind, MediaKindSchema } from "../core/protocol.ts";
 import {
-  validateExportHtmlInput,
-  validateRandomizeDesignInput,
-  validateSetDesignInput,
-  validateUndoInput,
-} from "../core/studio-validation.ts";
-import type {
-  DitheredEngine,
-  LoadImageInput,
-  LoadLogoInput,
-  RenderImageInput,
-  RenderVideoInput,
-} from "./engine.ts";
-import { errorMessage, ServerError } from "./errors.ts";
+  ExportHtmlSchema,
+  LoadImageSchema,
+  LoadLogoSchema,
+  RandomizeSchema,
+  RenderImageSchema,
+  RenderVideoSchema,
+  SetDesignSchema,
+  UndoSchema,
+} from "../core/studio-inputs.ts";
+import type { DitheredEngine } from "./engine.ts";
+import { ServerError, toServerError } from "./errors.ts";
 
 const MAX_BODY_BYTES = 64 * 1024 * 1024;
+
+const NotifySchema = Schema.Struct({
+  message: Schema.optionalKey(Schema.String),
+  level: Schema.optionalKey(Schema.Literals(["ok", "error"])),
+});
 
 export function sendJson(res: ServerResponse, statusCode: number, payload: unknown): void {
   const body = JSON.stringify(payload);
@@ -34,22 +33,14 @@ export function sendJson(res: ServerResponse, statusCode: number, payload: unkno
 }
 
 export function sendError(res: ServerResponse, error: unknown): void {
-  if (error instanceof ServerError) {
-    sendJson(res, error.statusCode, {
-      error: { code: error.code, message: error.message },
-    });
-    return;
-  }
-
-  const message = errorMessage(error);
-  const isValidation = isValidationError(error);
-
-  sendJson(res, isValidation ? 400 : 500, {
-    error: { code: isValidation ? "bad-request" : "internal-error", message },
-  });
+  const { statusCode, code, message } = toServerError(error);
+  sendJson(res, statusCode, { error: { code, message } });
 }
 
-export async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+async function readBody<S extends Schema.ConstraintDecoder<unknown>>(
+  req: IncomingMessage,
+  schema: S,
+): Promise<S["Type"]> {
   const contentType = req.headers["content-type"];
   const mediaType =
     typeof contentType === "string"
@@ -79,7 +70,7 @@ export async function readJsonBody(req: IncomingMessage): Promise<Record<string,
 
   const raw = Buffer.concat(chunks).toString("utf8").trim();
   if (raw.length === 0) {
-    return {};
+    return decodeInput(schema, {});
   }
 
   let parsed: unknown;
@@ -90,19 +81,20 @@ export async function readJsonBody(req: IncomingMessage): Promise<Record<string,
     throw new ServerError(400, "invalid-json", `Invalid JSON body: ${errorMessage(error)}`);
   }
 
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+  if (!decodeOrNull(JsonObject, parsed)) {
     throw new ServerError(400, "invalid-json", "Request body must be a JSON object.");
   }
 
-  return parsed as Record<string, unknown>;
+  return decodeInput(schema, parsed);
 }
 
 function parseMediaKind(value: string): MediaKind {
-  if (value === "image" || value === "logo") {
-    return value;
+  const kind = decodeOrNull(MediaKindSchema, value);
+  if (!kind) {
+    throw new ServerError(400, "invalid-media-kind", 'Media kind must be "image" or "logo".');
   }
 
-  throw new ServerError(400, "invalid-media-kind", 'Media kind must be "image" or "logo".');
+  return kind;
 }
 
 function assertMethod(req: IncomingMessage, allowed: string): void {
@@ -162,17 +154,13 @@ export async function handleApiRequest(
       }
 
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      validateSetDesignInput(body);
-      sendJson(res, 200, await engine.setDesign(body as SetDesignInput & { note?: string }));
+      sendJson(res, 200, await engine.setDesign(await readBody(req, SetDesignSchema)));
       return true;
     }
 
     if (pathname === "/api/v1/design/randomize") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      validateRandomizeDesignInput(body);
-      sendJson(res, 200, await engine.randomize(body as RandomizeDesignInput & { note?: string }));
+      sendJson(res, 200, await engine.randomize(await readBody(req, RandomizeSchema)));
       return true;
     }
 
@@ -186,62 +174,41 @@ export async function handleApiRequest(
       }
 
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      const hasSource =
-        typeof body["path"] === "string" ||
-        typeof body["dataUrl"] === "string" ||
-        (typeof body["data"] === "string" && typeof body["mime"] === "string");
-      if (!hasSource) {
-        throw new ServerError(
-          400,
-          "invalid-media-source",
-          "Media load requires path, dataUrl, or data and mime.",
-        );
-      }
-
       const result =
         kind === "image"
-          ? await engine.loadImage(body as LoadImageInput)
-          : await engine.loadLogo(body as LoadLogoInput);
+          ? await engine.loadImage(await readBody(req, LoadImageSchema))
+          : await engine.loadLogo(await readBody(req, LoadLogoSchema));
       sendJson(res, 200, result);
       return true;
     }
 
     if (pathname === "/api/v1/undo") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      validateUndoInput(body);
-      sendJson(res, 200, await engine.undo(body as UndoInput & { note?: string }));
+      sendJson(res, 200, await engine.undo(await readBody(req, UndoSchema)));
       return true;
     }
 
     if (pathname === "/api/v1/render/image") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      sendJson(res, 200, await engine.renderImage(body as RenderImageInput));
+      sendJson(res, 200, await engine.renderImage(await readBody(req, RenderImageSchema)));
       return true;
     }
 
     if (pathname === "/api/v1/render/video") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      sendJson(res, 200, await engine.renderVideo(body as RenderVideoInput));
+      sendJson(res, 200, await engine.renderVideo(await readBody(req, RenderVideoSchema)));
       return true;
     }
 
     if (pathname === "/api/v1/export/html") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      validateExportHtmlInput(body);
-      sendJson(res, 200, engine.exportHtml(body as ExportHtmlInput));
+      sendJson(res, 200, engine.exportHtml(await readBody(req, ExportHtmlSchema)));
       return true;
     }
 
     if (pathname === "/api/v1/notify") {
       assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      const message = typeof body["message"] === "string" ? body["message"] : "";
-      const level = body["level"] === "error" ? "error" : "ok";
+      const { message, level } = await readBody(req, NotifySchema);
       if (message) {
         engine.notify(message, level);
       }

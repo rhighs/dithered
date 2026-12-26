@@ -315,6 +315,9 @@ describe("unified HTTP server and WebSocket hub", () => {
 
       const request = {
         type: "render_video",
+        mode: "avatar",
+        width: 64,
+        height: 64,
         format: "webm",
         seconds: 2,
         fps: 24,
