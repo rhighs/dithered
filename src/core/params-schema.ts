@@ -73,6 +73,14 @@ export const COLOR_MAPS = [
   { id: "ramp", label: "Luminance ramp" },
 ] as const;
 
+export const IMAGE_BLENDS = [
+  { id: "mix", label: "Mix" },
+  { id: "overlay", label: "Overlay" },
+  { id: "multiply", label: "Multiply" },
+  { id: "screen", label: "Screen" },
+  { id: "displace", label: "Displace" },
+] as const;
+
 export const DITHERS = [
   { id: "none", label: "None" },
   { id: "bayer2", label: "Bayer 2×2" },
@@ -150,6 +158,7 @@ export const PARAM_BOUNDS = {
   ditherAmount: { min: 0, max: 4 },
   shift: { min: 0, max: 7, int: true },
   speed: { min: 0, max: 8 },
+  imageMix: { min: 0, max: 1 },
   centerX: { min: -3, max: 3 },
   centerY: { min: -3, max: 3 },
   stretch: { min: -2, max: 2 },
@@ -200,6 +209,8 @@ export const ParamsSchema = Schema.Struct({
   speed: Schema.Finite,
   fit: choiceOf(FITS),
   colorMap: choiceOf(COLOR_MAPS),
+  imageMix: Schema.Finite,
+  imageBlend: choiceOf(IMAGE_BLENDS),
   centerX: Schema.Finite,
   centerY: Schema.Finite,
   stretch: Schema.Finite,
@@ -263,9 +274,15 @@ const LOGO_KEYS = [
   "logoY",
 ] as const;
 
-export function carriedParams(params: Params): Partial<Params> {
-  const keys: readonly (keyof Params)[] =
-    params.pattern === "image" ? [...LOGO_KEYS, "fit"] : LOGO_KEYS;
+export const IMAGE_KEYS = ["imageMix", "imageBlend", "fit", "colorMap"] as const;
 
-  return Object.fromEntries(keys.map((key) => [key, params[key]]));
+export function usesImage(params: Params): boolean {
+  return params.pattern === "image" || params.imageMix > 0;
+}
+
+export function carriedParams(params: Params): Partial<Params> {
+  const imageKeys: readonly (keyof Params)[] =
+    params.pattern === "image" ? ["fit"] : usesImage(params) ? IMAGE_KEYS : [];
+
+  return Object.fromEntries([...LOGO_KEYS, ...imageKeys].map((key) => [key, params[key]]));
 }

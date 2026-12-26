@@ -64,6 +64,8 @@ export const DEFAULTS: Params = {
   speed: 1,
   fit: "cover",
   colorMap: "nearest",
+  imageMix: 0,
+  imageBlend: "mix",
   centerX: 0,
   centerY: 0,
   stretch: 0,

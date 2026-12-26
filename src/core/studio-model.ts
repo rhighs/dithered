@@ -1,14 +1,7 @@
 import * as Schema from "effect/Schema";
 import { MediaError } from "./errors.ts";
-import {
-  type ColorMapId,
-  type Design,
-  designFrom,
-  encode,
-  type FitId,
-  type Mode,
-  type Params,
-} from "./params.ts";
+import type { LoadedImageSettings } from "./image-blend.ts";
+import { type Design, designFrom, encode, type Mode, type Params } from "./params.ts";
 import { bestEffort, defined } from "./safety.ts";
 import { sizeSvg } from "./svg.ts";
 
@@ -65,10 +58,8 @@ export type SetMediaInput =
   | ({
       kind: "image";
       mode?: Mode;
-      fit?: FitId;
-      colorMap?: ColorMapId;
-      palette?: string[];
-    } & MediaSourceInput)
+    } & LoadedImageSettings &
+      MediaSourceInput)
   | ({
       kind: "logo";
       mode?: Mode;

@@ -1,5 +1,5 @@
 import { InvalidInput } from "./errors.ts";
-import { choiceOf, type Params } from "./params.ts";
+import { choiceOf, type Params, usesImage } from "./params.ts";
 import { FRAG, VERT } from "./shader-source.ts";
 import { designUniforms, stepPhase } from "./shader-uniforms.ts";
 
@@ -168,7 +168,7 @@ export function buildEmbed(params: Params, options: EmbedOptions): string {
     interact: params.interact !== "none",
     ripple: params.interact === "ripple" && params.interactStrength > 0,
     ease: params.interactEase,
-    image: params.pattern === "image" ? options.image : null,
+    image: usesImage(params) ? options.image : null,
     logo: params.logo ? (options.logo ?? null) : null,
     fallback: params.palette[Math.floor(params.palette.length / 2)] ?? "#000",
   };
@@ -208,7 +208,7 @@ export function buildRenderPage(params: Params, options: RenderPageOptions): str
   const width = pixelSize("width", options.width);
   const height = pixelSize("height", options.height);
   const phase = stepPhase(options.phase ?? params.phase, params.steps);
-  const imageSrc = params.pattern === "image" ? (options.image ?? null) : null;
+  const imageSrc = usesImage(params) ? (options.image ?? null) : null;
   const logoSrc = params.logo ? (options.logo ?? null) : null;
 
   const data = {

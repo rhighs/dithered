@@ -9,6 +9,7 @@ import {
   DRIVES,
   FITS,
   FORMATS,
+  IMAGE_BLENDS,
   INTERACTIONS,
   MIRRORS,
   PALETTES,
@@ -43,8 +44,13 @@ export const PARAM_DESCRIPTIONS: Readonly<Record<keyof Params, string>> = {
   transparent: "Transparent outside the avatar and in pixel gaps or empty ASCII glyph pixels",
   animate: "Animate the live preview in the app",
   speed: "Preview animation speed",
-  fit: "Image pattern: cover crops to fill, contain letterboxes",
-  colorMap: "Image pattern: nearest = photo in palette colours, ramp = brightness gradient map",
+  fit: "Loaded image: cover crops to fill the frame, contain shows all of it",
+  colorMap:
+    "Loaded image: nearest = image in the closest palette colours, ramp = brightness along the palette",
+  imageMix:
+    "Weight of the loaded image over a procedural pattern: 0 pattern only, 1 full strength. With imageBlend mix, 1 shows the image alone. The image pattern ignores it",
+  imageBlend:
+    "How the loaded image combines with a procedural pattern: mix, overlay, multiply, screen, or displace (the pattern bends the image)",
   centerX: "Pattern centre offset, frame units (short side spans -1..1)",
   centerY: "Pattern vertical centre offset, frame units (short side spans -1..1)",
   stretch: "Anisotropic squash: negative widens, positive heightens",
@@ -108,6 +114,7 @@ export const StudioOptionsSchema = Schema.Struct({
     examples: Schema.Array(Schema.Struct({ tool: Schema.String, arguments: JsonObject })),
   }),
   colorMaps: ChoicesSchema,
+  imageBlends: ChoicesSchema,
   palettes: Schema.Array(
     Schema.Struct({ name: Schema.String, colors: Schema.Array(Schema.String) }),
   ),
@@ -225,6 +232,7 @@ export function describeOptions(context: DescribeOptionsContext = {}): StudioOpt
     placements: PLACEMENTS,
     componentWorkflow: COMPONENT_WORKFLOW,
     colorMaps: COLOR_MAPS,
+    imageBlends: IMAGE_BLENDS,
     palettes: PALETTES,
     formats: FORMATS,
     params: PARAM_DESCRIPTIONS,
