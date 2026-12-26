@@ -11,12 +11,27 @@ let thumbFrameId = 0;
 const THUMBS_PER_FRAME = 4;
 
 function thumbRenderer(): Renderer {
-  sharedRenderer ??= new Renderer(document.createElement("canvas"));
+  if (!sharedRenderer) {
+    const canvas = document.createElement("canvas");
+    canvas.addEventListener("webglcontextrestored", requestThumbFlush);
+    sharedRenderer = new Renderer(canvas);
+  }
+
   return sharedRenderer;
+}
+
+function requestThumbFlush(): void {
+  if (thumbFrameId === 0) {
+    thumbFrameId = window.requestAnimationFrame(flushThumbQueue);
+  }
 }
 
 function flushThumbQueue(): void {
   thumbFrameId = 0;
+  if (sharedRenderer?.lost) {
+    return;
+  }
+
   let rendered = 0;
 
   for (const [canvas, paint] of pendingThumbJobs) {
@@ -30,15 +45,13 @@ function flushThumbQueue(): void {
   }
 
   if (pendingThumbJobs.size > 0) {
-    thumbFrameId = window.requestAnimationFrame(flushThumbQueue);
+    requestThumbFlush();
   }
 }
 
 function scheduleThumbPaint(canvas: HTMLCanvasElement, paint: () => void): () => void {
   pendingThumbJobs.set(canvas, paint);
-  if (thumbFrameId === 0) {
-    thumbFrameId = window.requestAnimationFrame(flushThumbQueue);
-  }
+  requestThumbFlush();
 
   return () => {
     pendingThumbJobs.delete(canvas);
@@ -80,16 +93,16 @@ export function Thumb({
 
       const pixelWidth = Math.round(width * devicePixelRatio);
       const pixelHeight = Math.round(height * devicePixelRatio);
+      const current = latestParams.current;
       let renderer: Renderer;
       try {
         renderer = thumbRenderer();
+        renderer.render(current, pixelWidth, pixelHeight, current.phase);
       } catch (error) {
         console.error(error);
         return;
       }
 
-      const current = latestParams.current;
-      renderer.render(current, pixelWidth, pixelHeight, current.phase);
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
 

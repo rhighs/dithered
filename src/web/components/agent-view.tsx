@@ -177,8 +177,8 @@ export function AgentView({
 
     return () => {
       renderer.current = null;
-      instance.dispose();
       canvas.remove();
+      instance.dispose();
     };
   }, []);
 
@@ -208,6 +208,17 @@ export function AgentView({
     const shouldAnimate = (): boolean =>
       params.animate && params.drive === "time" && !still && !document.hidden;
 
+    const paint = (phase: number): boolean => {
+      try {
+        instance.render(params, pixelWidth, pixelHeight, phase);
+        setFailed(null);
+        return true;
+      } catch (error) {
+        setFailed(error instanceof Error ? error.message : String(error));
+        return false;
+      }
+    };
+
     const schedule = (): void => {
       if (frame === 0 && !document.hidden) {
         frame = requestAnimationFrame(tick);
@@ -221,9 +232,7 @@ export function AgentView({
       }
 
       const phase = still ? params.phase : phaseAt(params, (now - started.current) / 1000);
-      instance.render(params, pixelWidth, pixelHeight, phase);
-
-      if (shouldAnimate()) {
+      if (paint(phase) && shouldAnimate()) {
         frame = requestAnimationFrame(tick);
       }
     };
@@ -245,11 +254,12 @@ export function AgentView({
     };
 
     if (document.hidden) {
-      instance.render(params, pixelWidth, pixelHeight, params.phase);
+      paint(params.phase);
     } else {
       schedule();
     }
 
+    instance.canvas.addEventListener("webglcontextrestored", schedule);
     document.addEventListener("visibilitychange", onVisibility);
     motion.addEventListener("change", onMotionChange);
 
@@ -258,6 +268,7 @@ export function AgentView({
         cancelAnimationFrame(frame);
       }
 
+      instance.canvas.removeEventListener("webglcontextrestored", schedule);
       document.removeEventListener("visibilitychange", onVisibility);
       motion.removeEventListener("change", onMotionChange);
     };

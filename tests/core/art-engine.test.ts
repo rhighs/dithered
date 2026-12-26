@@ -134,7 +134,7 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(FRAG).not.toContain("/*");
   });
 
-  test("designUniforms, pointerIn, stepPhase, and phaseAt compute expected values", () => {
+  test("designUniforms, stepPhase, and phaseAt compute expected values", () => {
     const uniforms = designUniforms({
       ...DEFAULTS,
       ditherMode: "none",
@@ -145,11 +145,6 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(uniforms.v["uPal"]).toHaveLength(24);
     expect(designUniforms({ ...DEFAULTS, palette: [] }).i["uCount"]).toBe(1);
 
-    expect(pointerIn({ left: 100, top: 50, width: 200, height: 100 }, 200, 100)).toEqual({
-      x: 0,
-      y: -0,
-    });
-
     expect(stepPhase(1.23, 0)).toBe(1.23);
     expect(stepPhase(Math.PI, 4)).toBeCloseTo(Math.PI, 6);
     expect(phaseAt({ ...DEFAULTS, animate: true, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
@@ -158,6 +153,29 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(phaseAt({ ...DEFAULTS, animate: false, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
       0.5,
     );
+  });
+
+  test("pointerIn maps a point to half-frames and switches the pointer off in an unusable frame", () => {
+    const frame = { left: 100, top: 50, width: 200, height: 100 };
+    expect(pointerIn(frame, 200, 100)).toEqual({ x: 0, y: -0, on: 1 });
+    expect(pointerIn(frame, 300, 50)).toEqual({ x: 2, y: 1, on: 1 });
+
+    for (const broken of [
+      { width: 0 },
+      { height: 0 },
+      { width: 0, height: 0 },
+      { width: -200 },
+      { width: Number.NaN },
+      { height: Number.POSITIVE_INFINITY },
+      { left: Number.NaN },
+      { top: Number.NEGATIVE_INFINITY },
+    ]) {
+      expect(pointerIn({ ...frame, ...broken }, 200, 100), JSON.stringify(broken)).toEqual({
+        x: 0,
+        y: 0,
+        on: 0,
+      });
+    }
   });
 
   test("logoReach follows the longer side up to four half-frames", () => {

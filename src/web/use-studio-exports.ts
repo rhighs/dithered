@@ -40,32 +40,38 @@ export function useStudioExports(options: {
     [getState, avatarSize],
   );
 
-  const savePng = useCallback(async () => {
+  const renderCurrentPng = useCallback(async () => {
     const { design } = getState();
     const { width, height } = outputSizeFor(design, avatarSize);
     const params = design[design.mode];
     const blob = await exclusive(() =>
       renderPng(exportRenderer(), params, width, height, params.phase),
     );
-    if (await download(blob, fileName(params, width, height, "png"))) {
-      notify(`Saved ${width}×${height} PNG`);
+    return { blob, params, width, height };
+  }, [getState, avatarSize]);
+
+  const savePng = useCallback(async () => {
+    try {
+      const { blob, params, width, height } = await renderCurrentPng();
+      if (await download(blob, fileName(params, width, height, "png"))) {
+        notify(`Saved ${width}×${height} PNG`);
+      }
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
     }
-  }, [getState, avatarSize, notify]);
+  }, [renderCurrentPng, notify]);
 
   const copyPng = useCallback(async () => {
-    const { design } = getState();
-    const { width, height } = outputSizeFor(design, avatarSize);
-    const params = design[design.mode];
     try {
-      const blob = await exclusive(() =>
-        renderPng(exportRenderer(), params, width, height, params.phase),
+      const { blob, width, height } = await renderCurrentPng();
+      await clipboardPng(blob).then(
+        () => notify(`Copied ${width}×${height} PNG`),
+        () => notify("Clipboard unavailable"),
       );
-      await clipboardPng(blob);
-      notify(`Copied ${width}×${height} PNG`);
-    } catch {
-      notify("Clipboard unavailable");
+    } catch (error) {
+      notify(error instanceof Error ? error.message : String(error));
     }
-  }, [getState, avatarSize, notify]);
+  }, [renderCurrentPng, notify]);
 
   const saveVideo = useCallback(async () => {
     const { design } = getState();

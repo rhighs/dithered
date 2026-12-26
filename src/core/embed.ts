@@ -30,6 +30,12 @@ export type RenderPageOptions = {
   phase?: number;
 };
 
+const PUT_IMAGE = `function put(im,unit,texture,has,size){
+var s=im,w=im.naturalWidth,h=im.naturalHeight,k=gl.getParameter(gl.MAX_TEXTURE_SIZE)/Math.max(w,h);
+if(k<1){s=document.createElement("canvas");w=s.width=Math.max(1,Math.floor(w*k));h=s.height=Math.max(1,Math.floor(h*k));s.getContext("2d").drawImage(im,0,0,w,h)}
+gl.activeTexture(unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,s);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+gl.uniform1i(L(has),1);gl.uniform2f(L(size),w,h)}`;
+
 const RUNTIME = `(function(){
 var D=__DATA__,c=document.currentScript.previousElementSibling;
 var gl=c.getContext("webgl2",{antialias:false,premultipliedAlpha:false});
@@ -39,6 +45,7 @@ var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,D.vs));gl.attac
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 var a=gl.getAttribLocation(pr,"aPos");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
 function L(n){return gl.getUniformLocation(pr,n)}
+${PUT_IMAGE}
 var k;for(k in D.u.f)gl.uniform1f(L(k),D.u.f[k]);for(k in D.u.i)gl.uniform1i(L(k),D.u.i[k]);
 for(k in D.u.v){if(D.u.v[k].length===2)gl.uniform2fv(L(k),D.u.v[k]);else gl.uniform3fv(L(k),D.u.v[k])}
 var uR=L("uRes"),uT=L("uTime"),uI=L("uInteractionTime"),uM=L("uMouse"),uO=L("uMouseOn"),dirty=true;
@@ -47,12 +54,11 @@ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParamet
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
 gl.uniform1i(L("uImg"),0);gl.uniform1i(L("uHasImg"),0);gl.uniform2f(L("uImgSize"),1,1);
-if(D.image){var im=new Image();im.onload=function(){if(disposed)return;gl.bindTexture(gl.TEXTURE_2D,tex);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,im);gl.generateMipmap(gl.TEXTURE_2D);gl.uniform1i(L("uHasImg"),1);gl.uniform2f(L("uImgSize"),im.naturalWidth,im.naturalHeight);wake()};im.src=D.image}
+if(D.image){var im=new Image();im.onload=function(){if(disposed)return;put(im,gl.TEXTURE0,tex,"uHasImg","uImgSize");wake()};im.src=D.image}
 gl.uniform1i(L("uMark"),1);gl.uniform1i(L("uHasMark"),0);
 if(D.logo){var lg=new Image();lg.onload=function(){if(disposed)return;var t=gl.createTexture();gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,t);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
-gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,lg);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
-gl.uniform1i(L("uHasMark"),1);gl.uniform2f(L("uMarkSize"),lg.naturalWidth,lg.naturalHeight);wake()};lg.src=D.logo}
+put(lg,gl.TEXTURE1,t,"uHasMark","uMarkSize");wake()};lg.src=D.logo}
 var motion=matchMedia("(prefers-reduced-motion: reduce)"),still=motion.matches,w=0,h=0,mx=0,my=0,on=0,tx=0,ty=0,ton=0,seen=true,active=true,printing=false,disposed=false;
 var raf=0,last=0,seconds=0,interactionTime=0,listeners=new AbortController(),opts={signal:listeners.signal},passive={passive:true,signal:listeners.signal};
 function eligible(){return seen&&active&&!printing&&!document.hidden&&!disposed}
@@ -66,8 +72,8 @@ var intersection=new IntersectionObserver(function(e){seen=e[0].isIntersecting;i
 if(D.interact){
 addEventListener("pointermove",function(e){
 if(!e.isTrusted||!seen||printing||document.hidden||disposed)return;
-var r=c.getBoundingClientRect(),s=Math.min(r.width,r.height)/2;if(s<=0)return;
-if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(ton||on)leave();return}
+var r=c.getBoundingClientRect(),s=Math.min(r.width,r.height)/2;
+if(!(s>0&&isFinite(s))||e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){if(ton||on)leave();return}
 if(!active){active=true;last=0}
 tx=(e.clientX-r.left-r.width/2)/s;ty=-(e.clientY-r.top-r.height/2)/s;ton=1;wake()},passive);
 document.documentElement.addEventListener("pointerleave",leave,opts);
@@ -82,7 +88,7 @@ addEventListener("pageshow",function(){active=true;wake()},opts);
 addEventListener("beforeprint",function(){printing=true;ton=on=0;suspend();size();paint(D.phase,0,0)},opts);
 addEventListener("afterprint",function(){printing=false;wake()},opts);
 function paint(ph,clock,presence){if(D.steps>0)ph=Math.floor(ph/6.283185307*D.steps)/D.steps*6.283185307;
-gl.viewport(0,0,w,h);gl.uniform2f(uR,w,h);gl.uniform1f(uT,ph);gl.uniform1f(uI,clock);gl.uniform2f(uM,mx,my);gl.uniform1f(uO,presence);gl.drawArrays(gl.TRIANGLES,0,3)}
+var W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;gl.viewport(0,0,W,H);gl.uniform2f(uR,W,H);gl.uniform1f(uT,ph);gl.uniform1f(uI,clock);gl.uniform2f(uM,mx,my);gl.uniform1f(uO,presence);gl.drawArrays(gl.TRIANGLES,0,3)}
 function frame(now){raf=0;if(!c.isConnected){dispose();return}if(!eligible()){last=0;return}
 var dt=last?Math.min(0.1,(now-last)/1000):1/60,f=1-Math.pow(D.ease,dt*60);last=now;
 var settling=Math.abs(tx-mx)+Math.abs(ty-my)+Math.abs(ton-on)>1e-4;
@@ -104,6 +110,7 @@ var pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,D.vs));gl.attac
 gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
 var a=gl.getAttribLocation(pr,"aPos");gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
 function L(n){return gl.getUniformLocation(pr,n)}
+${PUT_IMAGE}
 var k;for(k in D.u.f)gl.uniform1f(L(k),D.u.f[k]);for(k in D.u.i)gl.uniform1i(L(k),D.u.i[k]);
 for(k in D.u.v){if(D.u.v[k].length===2)gl.uniform2fv(L(k),D.u.v[k]);else gl.uniform3fv(L(k),D.u.v[k])}
 function blank(unit){gl.activeTexture(unit);var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));return t}
@@ -111,8 +118,8 @@ var tex=blank(gl.TEXTURE0),markTex=blank(gl.TEXTURE1);
 gl.activeTexture(gl.TEXTURE0);
 gl.uniform1i(L("uImg"),0);gl.uniform1i(L("uHasImg"),0);gl.uniform2f(L("uImgSize"),1,1);
 gl.uniform1i(L("uMark"),1);gl.uniform1i(L("uHasMark"),0);gl.uniform2f(L("uMarkSize"),1,1);
-function paint(){gl.viewport(0,0,D.width,D.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(L("uRes"),D.width,D.height);gl.uniform1f(L("uTime"),D.phase);gl.uniform1f(L("uInteractionTime"),0);gl.uniform2f(L("uMouse"),0,0);gl.uniform1f(L("uMouseOn"),0);gl.drawArrays(gl.TRIANGLES,0,3)}
-function bindImage(id,unit,texture,hasName,sizeName){var el=document.getElementById(id);if(!el)return;function upload(){if(!el.naturalWidth||!el.naturalHeight)return;gl.activeTexture(unit);gl.bindTexture(gl.TEXTURE_2D,texture);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,el);gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);gl.uniform1i(L(hasName),1);gl.uniform2f(L(sizeName),el.naturalWidth,el.naturalHeight);paint()}if(el.complete&&el.naturalWidth>0)upload();else el.addEventListener("load",upload,{once:true})}
+function paint(){var W=gl.drawingBufferWidth,H=gl.drawingBufferHeight;gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform2f(L("uRes"),W,H);gl.uniform1f(L("uTime"),D.phase);gl.uniform1f(L("uInteractionTime"),0);gl.uniform2f(L("uMouse"),0,0);gl.uniform1f(L("uMouseOn"),0);gl.drawArrays(gl.TRIANGLES,0,3)}
+function bindImage(id,unit,texture,hasName,sizeName){var el=document.getElementById(id);if(!el)return;function upload(){if(!el.naturalWidth||!el.naturalHeight)return;put(el,unit,texture,hasName,sizeName);paint()}if(el.complete&&el.naturalWidth>0)upload();else el.addEventListener("load",upload,{once:true})}
 bindImage("dither-img",gl.TEXTURE0,tex,"uHasImg","uImgSize");
 bindImage("dither-logo",gl.TEXTURE1,markTex,"uHasMark","uMarkSize");
 paint()})();`;

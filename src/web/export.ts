@@ -19,6 +19,11 @@ export function exclusive<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
+function releaseCanvas(renderer: Renderer): void {
+  renderer.canvas.width = 1;
+  renderer.canvas.height = 1;
+}
+
 export async function renderPng(
   renderer: Renderer,
   params: Params,
@@ -26,14 +31,18 @@ export async function renderPng(
   height: number,
   phase: number,
 ): Promise<Blob> {
-  renderer.render(params, width, height, phase);
+  try {
+    renderer.renderExact(params, width, height, phase);
 
-  return new Promise((resolve, reject) => {
-    renderer.canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("png: canvas produced no data"))),
-      "image/png",
-    );
-  });
+    return await new Promise((resolve, reject) => {
+      renderer.canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("png: canvas produced no data"))),
+        "image/png",
+      );
+    });
+  } finally {
+    releaseCanvas(renderer);
+  }
 }
 
 export async function renderVideo(
@@ -72,32 +81,36 @@ export async function renderVideo(
     target: new BufferTarget(),
   });
 
-  renderer.render(params, evenWidth, evenHeight, params.phase);
-  const source = new CanvasSource(renderer.canvas, {
-    codec,
-    quality: QUALITY_HIGH,
-    keyFrameInterval: 1,
-  });
+  try {
+    renderer.renderExact(params, evenWidth, evenHeight, params.phase);
+    const source = new CanvasSource(renderer.canvas, {
+      codec,
+      quality: QUALITY_HIGH,
+      keyFrameInterval: 1,
+    });
 
-  output.addVideoTrack(source, { frameRate: options.fps });
-  await output.start();
+    output.addVideoTrack(source, { frameRate: options.fps });
+    await output.start();
 
-  const frames = Math.max(1, Math.round(options.seconds * options.fps));
-  const step = 1 / options.fps;
+    const frames = Math.max(1, Math.round(options.seconds * options.fps));
+    const step = 1 / options.fps;
 
-  for (let i = 0; i < frames; i++) {
-    if (signal?.aborted) {
-      await output.cancel();
-      throw new DOMException("Export canceled", "AbortError");
+    for (let i = 0; i < frames; i++) {
+      if (signal?.aborted) {
+        await output.cancel();
+        throw new DOMException("Export canceled", "AbortError");
+      }
+
+      const phase = params.phase + (Math.PI * 2 * options.cycles * i) / frames;
+      renderer.renderExact(params, evenWidth, evenHeight, phase);
+      await source.add(i * step, step);
+      onProgress?.((i + 1) / frames);
     }
 
-    const phase = params.phase + (Math.PI * 2 * options.cycles * i) / frames;
-    renderer.render(params, evenWidth, evenHeight, phase);
-    await source.add(i * step, step);
-    onProgress?.((i + 1) / frames);
+    await output.finalize();
+  } finally {
+    releaseCanvas(renderer);
   }
-
-  await output.finalize();
 
   const buffer = output.target.buffer;
   if (!buffer) {

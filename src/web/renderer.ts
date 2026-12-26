@@ -11,77 +11,153 @@ import {
 
 export { NO_POINTER, phaseAt, pointerIn };
 
-let source: { bitmap: ImageBitmap; version: number } | null = null;
+type Media = {
+  bitmap: ImageBitmap | null;
+  version: number;
+};
 
-let sourceVersion = 0;
+const source: Media = { bitmap: null, version: 0 };
+
+const logo: Media = { bitmap: null, version: 0 };
 
 export function setSourceImage(bitmap: ImageBitmap | null): void {
-  sourceVersion++;
-  source = bitmap ? { bitmap, version: sourceVersion } : null;
+  source.bitmap = bitmap;
+  source.version++;
 }
-
-let logo: ImageBitmap | null = null;
-
-let logoVersion = 0;
 
 export function setLogoImage(bitmap: ImageBitmap | null): void {
-  logoVersion++;
-  logo = bitmap;
+  logo.bitmap = bitmap;
+  logo.version++;
 }
 
-function compileShader(gl: WebGL2RenderingContext, type: number, sourceCode: string): WebGLShader {
-  const shader = gl.createShader(type);
-  if (!shader) {
-    throw new Error("shader: cannot allocate");
+type TextureSlot = {
+  readonly media: Media;
+  texture: WebGLTexture | null;
+  version: number;
+};
+
+type GpuState = {
+  readonly program: WebGLProgram;
+  readonly buffer: WebGLBuffer;
+  readonly slots: readonly TextureSlot[];
+  readonly locations: Map<string, WebGLUniformLocation | null>;
+  params: Params | null;
+};
+
+function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
+  const program = gl.createProgram();
+  const shaders: WebGLShader[] = [];
+
+  try {
+    for (const [type, code] of [
+      [gl.VERTEX_SHADER, VERT],
+      [gl.FRAGMENT_SHADER, FRAG],
+    ] as const) {
+      const shader = gl.createShader(type);
+      if (!shader) {
+        throw new Error("shader: cannot allocate");
+      }
+
+      shaders.push(shader);
+      gl.shaderSource(shader, code);
+      gl.compileShader(shader);
+
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
+        throw new Error(`shader: ${gl.getShaderInfoLog(shader) || "compile failed"}`);
+      }
+
+      gl.attachShader(program, shader);
+    }
+
+    gl.linkProgram(program);
+
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
+      throw new Error(`shader: ${gl.getProgramInfoLog(program) || "link failed"}`);
+    }
+
+    return program;
+  } catch (error) {
+    gl.deleteProgram(program);
+    throw error;
+  } finally {
+    for (const shader of shaders) {
+      gl.deleteShader(shader);
+    }
   }
-
-  gl.shaderSource(shader, sourceCode);
-  gl.compileShader(shader);
-
-  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-    throw new Error(`shader: ${gl.getShaderInfoLog(shader) ?? "compile failed"}`);
-  }
-
-  return shader;
 }
 
-function createBlankTexture(gl: WebGL2RenderingContext): WebGLTexture {
+function createGpuState(gl: WebGL2RenderingContext): GpuState {
+  const program = linkProgram(gl);
+  gl.useProgram(program);
+
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+  const loc = gl.getAttribLocation(program, "aPos");
+  gl.enableVertexAttribArray(loc);
+  gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+  gl.uniform1i(gl.getUniformLocation(program, "uImg"), 0);
+  gl.uniform1i(gl.getUniformLocation(program, "uMark"), 1);
+
+  return {
+    program,
+    buffer,
+    slots: [source, logo].map((media) => ({ media, texture: null, version: -1 })),
+    locations: new Map(),
+    params: null,
+  };
+}
+
+function createTexture(
+  gl: WebGL2RenderingContext,
+  unit: number,
+  bitmap: ImageBitmap | null,
+): WebGLTexture {
   const texture = gl.createTexture();
-  if (!texture) {
-    throw new Error("shader: cannot allocate texture");
-  }
-
+  gl.activeTexture(gl.TEXTURE0 + unit);
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+
+  if (bitmap) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  } else {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
 
   return texture;
 }
 
-function uploadTexture(
-  gl: WebGL2RenderingContext,
-  texture: WebGLTexture,
-  bitmap: ImageBitmap,
-): void {
-  gl.bindTexture(gl.TEXTURE_2D, texture);
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, bitmap);
-  gl.generateMipmap(gl.TEXTURE_2D);
+function syncTextures(gl: WebGL2RenderingContext, gpu: GpuState): void {
+  gpu.slots.forEach((slot, unit) => {
+    const { bitmap, version } = slot.media;
+    if (slot.version === version) {
+      return;
+    }
+
+    const limit: number = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    if (bitmap && Math.max(bitmap.width, bitmap.height) > limit) {
+      throw new Error(
+        `This image is ${bitmap.width}×${bitmap.height}, but this GPU accepts images up to ${limit}×${limit}. Use a smaller image.`,
+      );
+    }
+
+    gl.deleteTexture(slot.texture);
+    slot.texture = createTexture(gl, unit, bitmap);
+    slot.version = version;
+    gpu.params = null;
+  });
 }
 
 export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private readonly gl: WebGL2RenderingContext;
-  private readonly uniforms: Record<string, WebGLUniformLocation | null> = {};
-  private readonly program: WebGLProgram;
-  private readonly texture: WebGLTexture;
-  private readonly markTexture: WebGLTexture;
-  private uploaded = 0;
-  private uploadedMark = 0;
+  private gpu: GpuState | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -96,67 +172,80 @@ export class Renderer {
     }
 
     this.gl = gl;
-
-    const program = gl.createProgram();
-    if (!program) {
-      throw new Error("shader: cannot allocate program");
-    }
-
-    gl.attachShader(program, compileShader(gl, gl.VERTEX_SHADER, VERT));
-    gl.attachShader(program, compileShader(gl, gl.FRAGMENT_SHADER, FRAG));
-    gl.linkProgram(program);
-
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-      throw new Error(`shader: ${gl.getProgramInfoLog(program) ?? "link failed"}`);
-    }
-
-    gl.useProgram(program);
-    this.program = program;
-
-    const buffer = gl.createBuffer();
-    if (!buffer) {
-      throw new Error("shader: cannot allocate vertex buffer");
-    }
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
-
-    const loc = gl.getAttribLocation(program, "aPos");
-    gl.enableVertexAttribArray(loc);
-    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-
-    this.texture = createBlankTexture(gl);
-    this.markTexture = createBlankTexture(gl);
+    canvas.addEventListener("webglcontextlost", this.onContextLost);
   }
 
-  private syncTextures(): void {
-    const { gl } = this;
-
-    if (this.uploaded !== sourceVersion) {
-      this.uploaded = sourceVersion;
-      if (source) {
-        uploadTexture(gl, this.texture, source.bitmap);
-      }
-    }
-
-    if (this.uploadedMark !== logoVersion) {
-      this.uploadedMark = logoVersion;
-      if (logo) {
-        uploadTexture(gl, this.markTexture, logo);
-      }
-    }
+  get lost(): boolean {
+    return this.gl.isContextLost();
   }
+
+  private readonly onContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.gpu = null;
+  };
 
   dispose(): void {
-    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
-  }
+    const { canvas, gl } = this;
+    canvas.removeEventListener("webglcontextlost", this.onContextLost);
 
-  private uniformLocation(name: string): WebGLUniformLocation | null {
-    if (!(name in this.uniforms)) {
-      this.uniforms[name] = this.gl.getUniformLocation(this.program, name);
+    if (this.gpu) {
+      gl.deleteProgram(this.gpu.program);
+      gl.deleteBuffer(this.gpu.buffer);
+      for (const { texture } of this.gpu.slots) {
+        gl.deleteTexture(texture);
+      }
+
+      this.gpu = null;
     }
 
-    return this.uniforms[name] ?? null;
+    if (!canvas.isConnected) {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+  }
+
+  private uniformLocation(gpu: GpuState, name: string): WebGLUniformLocation | null {
+    const cached = gpu.locations.get(name);
+    if (cached !== undefined) {
+      return cached;
+    }
+
+    const location = this.gl.getUniformLocation(gpu.program, name);
+    gpu.locations.set(name, location);
+    return location;
+  }
+
+  private uploadDesign(gpu: GpuState, params: Params): void {
+    const { gl } = this;
+    const { f, i, v } = designUniforms(params);
+
+    for (const [name, value] of Object.entries(f)) {
+      gl.uniform1f(this.uniformLocation(gpu, name), value);
+    }
+
+    for (const [name, value] of Object.entries(i)) {
+      gl.uniform1i(this.uniformLocation(gpu, name), value);
+    }
+
+    for (const [name, value] of Object.entries(v)) {
+      if (value.length === 2) {
+        gl.uniform2fv(this.uniformLocation(gpu, name), value);
+      } else {
+        gl.uniform3fv(this.uniformLocation(gpu, name), value);
+      }
+    }
+
+    gl.uniform1i(this.uniformLocation(gpu, "uHasImg"), source.bitmap ? 1 : 0);
+    gl.uniform2f(
+      this.uniformLocation(gpu, "uImgSize"),
+      source.bitmap?.width ?? 1,
+      source.bitmap?.height ?? 1,
+    );
+    gl.uniform1i(this.uniformLocation(gpu, "uHasMark"), logo.bitmap && params.logo ? 1 : 0);
+    gl.uniform2f(
+      this.uniformLocation(gpu, "uMarkSize"),
+      logo.bitmap?.width ?? 1,
+      logo.bitmap?.height ?? 1,
+    );
   }
 
   render(
@@ -167,60 +256,56 @@ export class Renderer {
     pointer: Pointer = NO_POINTER,
     interactionTime = 0,
   ): void {
-    const { gl } = this;
+    const { canvas, gl } = this;
 
-    if (this.canvas.width !== width || this.canvas.height !== height) {
-      this.canvas.width = width;
-      this.canvas.height = height;
+    if (this.lost) {
+      return;
     }
 
-    gl.viewport(0, 0, width, height);
+    const gpu = this.gpu ?? createGpuState(gl);
+    this.gpu = gpu;
+
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+
+    syncTextures(gl, gpu);
+
+    if (gpu.params !== params) {
+      this.uploadDesign(gpu, params);
+      gpu.params = params;
+    }
+
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
 
-    const { f, i, v } = designUniforms(params);
+    gl.uniform2f(this.uniformLocation(gpu, "uRes"), gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1f(this.uniformLocation(gpu, "uTime"), stepPhase(phase, params.steps));
+    gl.uniform1f(this.uniformLocation(gpu, "uInteractionTime"), interactionTime);
+    gl.uniform2f(this.uniformLocation(gpu, "uMouse"), pointer.x, pointer.y);
+    gl.uniform1f(this.uniformLocation(gpu, "uMouseOn"), pointer.on);
 
-    for (const [name, value] of Object.entries(f)) {
-      gl.uniform1f(this.uniformLocation(name), value);
-    }
-
-    for (const [name, value] of Object.entries(i)) {
-      gl.uniform1i(this.uniformLocation(name), value);
-    }
-
-    for (const [name, value] of Object.entries(v)) {
-      if (value.length === 2) {
-        gl.uniform2fv(this.uniformLocation(name), value);
-      } else {
-        gl.uniform3fv(this.uniformLocation(name), value);
-      }
-    }
-
-    gl.uniform2f(this.uniformLocation("uRes"), width, height);
-    gl.uniform1f(this.uniformLocation("uTime"), stepPhase(phase, params.steps));
-    gl.uniform1f(this.uniformLocation("uInteractionTime"), interactionTime);
-    gl.uniform2f(this.uniformLocation("uMouse"), pointer.x, pointer.y);
-    gl.uniform1f(this.uniformLocation("uMouseOn"), pointer.on);
-
-    this.syncTextures();
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.texture);
-    gl.uniform1i(this.uniformLocation("uImg"), 0);
-    gl.uniform1i(this.uniformLocation("uHasImg"), source ? 1 : 0);
-    gl.uniform2f(
-      this.uniformLocation("uImgSize"),
-      source?.bitmap.width ?? 1,
-      source?.bitmap.height ?? 1,
-    );
-
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.markTexture);
-    gl.uniform1i(this.uniformLocation("uMark"), 1);
-    gl.uniform1i(this.uniformLocation("uHasMark"), logo && params.logo ? 1 : 0);
-    gl.uniform2f(this.uniformLocation("uMarkSize"), logo?.width ?? 1, logo?.height ?? 1);
-
-    gl.activeTexture(gl.TEXTURE0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  renderExact(params: Params, width: number, height: number, phase: number): void {
+    const { gl } = this;
+    this.render(params, width, height, phase);
+
+    if (this.lost) {
+      throw new Error("The browser lost the graphics context. Try again in a moment.");
+    }
+
+    const [viewportWidth, viewportHeight]: Int32Array = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const widest = Math.min(gl.drawingBufferWidth, viewportWidth ?? 0);
+    const tallest = Math.min(gl.drawingBufferHeight, viewportHeight ?? 0);
+
+    if (widest < width || tallest < height) {
+      throw new Error(
+        `This GPU draws at most ${widest}×${tallest} pixels here, not ${width}×${height}. Choose a smaller size.`,
+      );
+    }
   }
 }

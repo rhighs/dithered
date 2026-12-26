@@ -74,21 +74,37 @@ export function ArtStage({
           Math.max(64, Math.min(box.height, 640)),
         );
 
+  const showError = useCallback((cause: unknown) => {
+    setError(cause instanceof Error ? cause.message : String(cause));
+  }, []);
+
   useEffect(() => {
-    void imageVersion;
     const canvas = canvasRef.current;
-    if (!canvas) {
+    if (error || !canvas) {
       return;
     }
 
     try {
-      rendererRef.current ??= new Renderer(canvas);
+      rendererRef.current = new Renderer(canvas);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showError(cause);
       return;
     }
 
+    return () => {
+      rendererRef.current?.dispose();
+      rendererRef.current = null;
+    };
+  }, [error, showError]);
+
+  useEffect(() => {
+    void imageVersion;
     const renderer = rendererRef.current;
+    if (error || !renderer) {
+      return;
+    }
+
+    const { canvas } = renderer;
     const pixelWidth = Math.round(view.width * devicePixelRatio);
     const pixelHeight = Math.round(view.height * devicePixelRatio);
     const interactive = params.interact !== "none";
@@ -148,14 +164,20 @@ export function ArtStage({
           params.animate && params.drive === "scroll" && !reduced.matches
             ? scrubRef.current * params.speed
             : 0;
-        renderer.render(
-          params,
-          pixelWidth,
-          pixelHeight,
-          phaseAt(params, artTimeRef.current) + scrolled,
-          interactive ? pt : NO_POINTER,
-          interactionTimeRef.current,
-        );
+
+        try {
+          renderer.render(
+            params,
+            pixelWidth,
+            pixelHeight,
+            phaseAt(params, artTimeRef.current) + scrolled,
+            interactive ? pt : NO_POINTER,
+            interactionTimeRef.current,
+          );
+        } catch (cause) {
+          showError(cause);
+          return;
+        }
       }
 
       const easing =
@@ -194,6 +216,7 @@ export function ArtStage({
 
     observer.observe(canvas);
     wakeRef.current = schedule;
+    canvas.addEventListener("webglcontextrestored", sync);
     document.addEventListener("visibilitychange", sync);
     window.addEventListener("blur", sync);
     window.addEventListener("focus", sync);
@@ -203,6 +226,7 @@ export function ArtStage({
     return () => {
       cancelAnimationFrame(frame);
       observer.disconnect();
+      canvas.removeEventListener("webglcontextrestored", sync);
       document.removeEventListener("visibilitychange", sync);
       window.removeEventListener("blur", sync);
       window.removeEventListener("focus", sync);
@@ -210,11 +234,11 @@ export function ArtStage({
       wakeRef.current = () => {};
       Object.assign(pointerRef.current, { on: 0, ton: 0 });
     };
-  }, [params, view.width, view.height, imageVersion]);
+  }, [params, view.width, view.height, imageVersion, error, showError]);
 
   const onPointer = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
     const at = pointerIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
-    Object.assign(pointerRef.current, { tx: at.x, ty: at.y, ton: 1 });
+    Object.assign(pointerRef.current, { tx: at.x, ty: at.y, ton: at.on });
     dirtyRef.current = true;
     wakeRef.current();
   }, []);
@@ -222,7 +246,12 @@ export function ArtStage({
   return (
     <div className={`frame${bridgeStatus === "busy" ? " working" : ""}`} ref={areaRef}>
       {error ? (
-        <div className="error">{error}</div>
+        <div className="error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="go" onClick={() => setError(null)}>
+            Retry
+          </button>
+        </div>
       ) : (
         <canvas
           ref={canvasRef}
