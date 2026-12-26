@@ -116,7 +116,7 @@ export function InspectorSidebar({
         onDownload={onDownloadHtml}
       />
       <VideoPanel options={video} onChange={onVideoChange} />
-      <p className="px-3 py-4 text-fg-3 text-xs leading-loose">
+      <p className="px-3 py-4 text-fg-3 text-xs leading-loose [@media(hover:none)_and_(pointer:coarse)]:hidden">
         <kbd>1</kbd>
         <kbd>2</kbd> tabs, <kbd>R</kbd> randomize, <kbd>S</kbd> PNG, <kbd>V</kbd> video,{" "}
         <kbd>Space</kbd> animate, <kbd>←</kbd>

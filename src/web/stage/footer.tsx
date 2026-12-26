@@ -3,6 +3,7 @@ import type { Mode, Params } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
 import { CHEVRON, Ic, Segmented } from "../components/controls.tsx";
 import { Thumb } from "../components/thumb.tsx";
+import { tip } from "../components/tooltip.tsx";
 import type { VideoOptions } from "../export.ts";
 import { AspectGlyph } from "../panels/format.tsx";
 import {
@@ -87,6 +88,8 @@ export function ExportBar({
   onCancelVideo,
   onCopyHtml,
   onCopyLink,
+  isMenuOpen,
+  onToggleMenu,
 }: {
   mode: Mode;
   params: Params;
@@ -100,10 +103,12 @@ export function ExportBar({
   onCancelVideo: () => void;
   onCopyHtml: () => void;
   onCopyLink: () => void;
+  isMenuOpen: boolean;
+  onToggleMenu: (button: HTMLElement) => void;
 }): ReactElement {
   return (
     <div
-      className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-2 rounded-lg border border-border bg-surface p-2 shadow-sm"
+      className="flex max-w-full shrink-0 flex-wrap items-center justify-center gap-x-1 gap-y-2 rounded-lg border border-border bg-surface p-2 shadow-sm @md/main:gap-x-2"
       data-region="export"
     >
       {mode === "avatar" ? (
@@ -131,19 +136,19 @@ export function ExportBar({
           </span>
         </span>
       )}
-      <Button onClick={onSavePng} data-tip="Save PNG (S)">
+      <Button onClick={onSavePng} {...tip("Save PNG (S)")}>
         <Ic name="download" /> PNG
       </Button>
       {progress === null ? (
-        <Button onClick={onSaveVideo} data-tip="Save looping video (V)">
+        <Button onClick={onSaveVideo} {...tip("Save looping video (V)")}>
           <Ic name="film" /> {video.format.toUpperCase()}
         </Button>
       ) : (
         <Button
           variant="ghost"
-          className="w-19 overflow-hidden"
+          className="relative w-19 overflow-hidden"
           onClick={onCancelVideo}
-          data-tip="Cancel"
+          {...tip("Cancel")}
         >
           <i
             className="absolute inset-0 origin-left bg-accent-soft motion-safe:transition-[scale] motion-safe:ease-linear"
@@ -152,17 +157,28 @@ export function ExportBar({
           <span className="relative font-mono text-sm">{Math.round(progress * 100)}%</span>
         </Button>
       )}
-      <Button variant="ghost" onClick={onCopyHtml} data-tip="Live snippet for any web page">
+      <Button variant="ghost" onClick={onCopyHtml} {...tip("Live snippet for any web page")}>
         <Ic name="code" /> HTML
       </Button>
       <Button
         variant="ghost"
         size="icon"
         onClick={onCopyLink}
-        data-tip="Copy share link"
         aria-label="Copy share link"
+        {...tip("Copy share link", "")}
       >
         <Ic name="link" />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={(event) => onToggleMenu(event.currentTarget)}
+        aria-label="More actions"
+        aria-haspopup="menu"
+        aria-expanded={isMenuOpen}
+        {...(isMenuOpen ? {} : tip("More actions", ""))}
+      >
+        <Ic name="more" />
       </Button>
     </div>
   );

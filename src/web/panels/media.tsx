@@ -5,6 +5,7 @@ import { Button } from "../components/button.tsx";
 import { Ic, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
 import { Hint } from "../components/field.tsx";
 import { UrlImport } from "../components/media-field.tsx";
+import { tip } from "../components/tooltip.tsx";
 import type { LoadedImage } from "../image.ts";
 import type { SetParam } from "./params.tsx";
 
@@ -35,7 +36,7 @@ function LoadedMedia({
         size="icon-sm"
         onClick={onClear}
         aria-label={`Remove ${kind}`}
-        data-tip="Remove"
+        {...tip("Remove", "")}
       >
         <Ic name="x" size={12} />
       </Button>

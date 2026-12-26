@@ -3,7 +3,7 @@ const TEXT_ENTRY_SELECTOR =
 
 const SPACE_OWNER_SELECTOR = 'button, summary, select, input:not([type="range"])';
 
-const ARROW_OWNER_SELECTOR = "select, input";
+const ARROW_OWNER_SELECTOR = "summary, select, input";
 
 const APPLE_PLATFORM = /mac|iphone|ipad|ipod/i;
 
@@ -26,7 +26,7 @@ export function controlUsesKey(target: EventTarget | null, key: string): boolean
 }
 
 export function isMenuOpen(): boolean {
-  return document.querySelector('[role="menu"]') !== null;
+  return document.querySelector('[role="menu"]:popover-open') !== null;
 }
 
 export function isDrawerOpen(): boolean {

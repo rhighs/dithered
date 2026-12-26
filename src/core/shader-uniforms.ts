@@ -116,7 +116,7 @@ export function logoReach(width: number, height: number): { x: number; y: number
   return { x: reach(width), y: reach(height) };
 }
 
-const TURN = Math.PI * 2;
+export const TURN = Math.PI * 2;
 
 export function stepPhase(phase: number, steps: number): number {
   if (steps <= 0) {

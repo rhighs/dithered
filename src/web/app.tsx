@@ -10,7 +10,7 @@ import {
   type Params,
   type PatternId,
 } from "../core/params.ts";
-import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
+import type { MenuAt, MenuItem, MenuSource } from "./components/context-menu.tsx";
 import { PatternRail, StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
 import { fitBox, useStill } from "./components/thumb.tsx";
 import { buildContextMenuItems } from "./context-menu-items.ts";
@@ -21,6 +21,7 @@ import { ExportBar, VariationsStrip } from "./stage/footer.tsx";
 import { buildPatternTiles, buildVariations } from "./studio-persistence.ts";
 import { useTheme } from "./theme.ts";
 import {
+  type DropKind,
   useContextMenuListeners,
   useDropAndPaste,
   useStudioKeyboardShortcuts,
@@ -30,8 +31,9 @@ import { useStudioState } from "./use-studio-state.ts";
 export function App(): ReactElement {
   const theme = useTheme();
   const studio = useStudioState();
-  const [dragging, setDragging] = useState(false);
+  const [dragging, setDragging] = useState<DropKind | null>(null);
   const [menu, setMenu] = useState<MenuAt | null>(null);
+  const menuCountRef = useRef(0);
 
   const pickerRef = useRef<HTMLInputElement>(null);
   const pickedSettingsRef = useRef<LoadedImageSettings>({});
@@ -60,7 +62,14 @@ export function App(): ReactElement {
   }, []);
   const pickImage = useCallback(() => openPicker({}), [openPicker]);
   const pickLogo = useCallback(() => logoPickerRef.current?.click(), []);
-  const closeMenu = useCallback(() => setMenu(null), []);
+  const openMenu = useCallback((source: MenuSource, items: MenuItem[]) => {
+    menuCountRef.current += 1;
+    setMenu({ id: menuCountRef.current, source, items });
+  }, []);
+  const closeMenu = useCallback(
+    (id: number) => setMenu((current) => (current?.id === id ? null : current)),
+    [],
+  );
   const stopWatching = useCallback(() => studio.setWatching(false), [studio]);
 
   const toggleAnimate = useCallback(() => {
@@ -199,8 +208,9 @@ export function App(): ReactElement {
     setFocus: studio.setFocus,
   });
 
-  useContextMenuListeners({ getMenuItems, onOpenMenu: setMenu });
+  useContextMenuListeners({ getMenuItems, onOpenMenu: openMenu });
 
+  const actionsMenu = menu?.source instanceof HTMLElement ? menu : null;
   const out = studio.outputSize(design);
   const vthumb =
     mode === "avatar" ? { width: 64, height: 64 } : fitBox(out.width, out.height, 96, 64);
@@ -289,6 +299,10 @@ export function App(): ReactElement {
           onCancelVideo={studio.exports.cancelVideo}
           onCopyHtml={() => void studio.exports.copyHtml()}
           onCopyLink={studio.exports.copyLink}
+          isMenuOpen={actionsMenu !== null}
+          onToggleMenu={(button) =>
+            actionsMenu ? closeMenu(actionsMenu.id) : openMenu(button, getMenuItems(null))
+          }
         />
       </main>
 
