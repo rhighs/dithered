@@ -219,5 +219,5 @@ export function decode(hash: string): Design | null {
     return null;
   }
 
-  return designFrom(saved["mode"] ? saved : { avatar: saved });
+  return designFrom("mode" in saved ? saved : { avatar: saved });
 }

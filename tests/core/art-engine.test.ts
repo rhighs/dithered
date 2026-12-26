@@ -153,6 +153,15 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
       format: { id: "custom", width: 1600, height: 300 },
     });
 
+    const background = { ...DEFAULTS, seed: 11 };
+    for (const mode of [null, 0, false, "", 5, "landing"]) {
+      expect(decode(encode({ ...DEFAULT_DESIGN, mode, avatar, background }))).toEqual({
+        ...DEFAULT_DESIGN,
+        avatar,
+        background,
+      });
+    }
+
     const legacy = decode(encode({ pattern: "nope", seed: 7, palette: "#ffffff", logo: 1 }));
     expect(legacy?.avatar).toEqual({ ...DEFAULTS, seed: 7 });
   });
