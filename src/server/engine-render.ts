@@ -29,7 +29,7 @@ export async function renderDesignImage(
   const html = buildRenderPage(params, {
     width,
     height,
-    image: params.pattern === "image" ? (state.media.image?.dataUrl ?? null) : null,
+    image: state.media.image?.dataUrl ?? null,
     logo: params.logo ? (state.media.logo?.dataUrl ?? null) : null,
   });
 

@@ -61,7 +61,7 @@ describe("MCP tool schemas", () => {
     const { params, format } = defined((await inputOf("set_design")).properties, "properties");
     const bounds: Readonly<Record<string, Bounds>> = PARAM_BOUNDS;
 
-    expect(Object.keys(ParamsSchema.fields)).toHaveLength(48);
+    expect(Object.keys(ParamsSchema.fields)).toHaveLength(50);
     for (const key of Object.keys(ParamsSchema.fields)) {
       expect(params, key).toHaveProperty(["properties", key, "type"]);
       const range = bounds[key];

@@ -1,5 +1,6 @@
 import type { WebSocket } from "ws";
 import { errorMessage } from "../core/errors.ts";
+import { imageSettings } from "../core/image-blend.ts";
 import type { FetchImageOptions } from "../core/media.ts";
 import { designFrom, extractPalette, type Params } from "../core/params.ts";
 import type {
@@ -212,8 +213,7 @@ export class DitheredEngine {
             mime: asset.mime,
             name: asset.name,
             ...(input.mode !== undefined ? { mode: input.mode } : {}),
-            ...(input.fit !== undefined ? { fit: input.fit } : {}),
-            ...(input.colorMap !== undefined ? { colorMap: input.colorMap } : {}),
+            ...imageSettings(input),
             ...(palette !== undefined ? { palette } : {}),
           },
           { baseUrl: this.baseUrl },

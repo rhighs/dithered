@@ -33,6 +33,7 @@ describe("dithered CLI commands", () => {
     expect(help.exitCode).toBe(EXIT_OK);
     expect(help.stdout).toContain("dithered serve");
     expect(help.stdout).toContain("dithered mcp");
+    expect(help.stdout).toContain("--image-mix 1 with --image-blend mix shows the image alone.");
 
     const ttyVersion = await runCli(["--version"], { isTTY: true });
     expect(ttyVersion.exitCode).toBe(EXIT_OK);

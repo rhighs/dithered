@@ -2,7 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import * as Schema from "effect/Schema";
 import { decodeInput, JsonObject } from "../core/decode.ts";
 import { PlacementSchema } from "../core/embed.ts";
-import { PARAM_BOUNDS, ParamKeySchema, ParamsSchema } from "../core/params.ts";
+import { PARAM_BOUNDS, ParamKeySchema } from "../core/params.ts";
 import {
   type FileResult,
   MediaKindSchema,
@@ -129,7 +129,7 @@ export function createDesignTools(
         name: "load_image",
         title: "Load image",
         description:
-          "Dither an image from a local file or explicit HTTP(S) URL (40 MB maximum) as the source of the image pattern.",
+          "Dither an image from a local file or explicit HTTP(S) URL (40 MB maximum) into the design. The active pattern stays: the image is blended into it, starting at image_mix 0.65. image_mix 1 with image_blend mix shows the image alone.",
       },
       Schema.Struct({
         path: sourcePath("Local image file path or explicit HTTP(S) image URL"),
@@ -139,15 +139,19 @@ export function createDesignTools(
             description: "Replace the palette with this many dominant colours from the image",
           }),
         ),
-        color_map: Schema.optionalKey(ParamsSchema.fields.colorMap),
-        fit: Schema.optionalKey(ParamsSchema.fields.fit),
+        color_map: paramsSchema.fields.colorMap,
+        fit: paramsSchema.fields.fit,
+        image_mix: paramsSchema.fields.imageMix,
+        image_blend: paramsSchema.fields.imageBlend,
         note: noteSchema,
       }),
-      async ({ extract_palette, color_map, ...input }) => {
+      async ({ extract_palette, color_map, image_mix, image_blend, ...input }) => {
         const result = await backend.loadImage({
           ...input,
           ...(extract_palette !== undefined ? { extractPalette: extract_palette } : {}),
           ...(color_map !== undefined ? { colorMap: color_map } : {}),
+          ...(image_mix !== undefined ? { imageMix: image_mix } : {}),
+          ...(image_blend !== undefined ? { imageBlend: image_blend } : {}),
         });
         return `Loaded ${result.name}.\n${designSummary(result)}\n(The image itself is not in the link.)`;
       },

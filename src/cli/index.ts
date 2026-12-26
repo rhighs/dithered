@@ -63,6 +63,8 @@ const FLAG_OPTIONS = {
   "extract-palette": { type: "string" },
   fit: { type: "string" },
   "color-map": { type: "string" },
+  "image-mix": { type: "string" },
+  "image-blend": { type: "string" },
   size: { type: "string" },
   tone: { type: "string" },
   scale: { type: "string" },
