@@ -31,6 +31,20 @@ function resolveTheme(preference: ThemePreference): ResolvedTheme {
   return window.matchMedia(DARK_QUERY).matches ? "dark" : "light";
 }
 
+function themeColorMedia(scheme: string | undefined, preference: ThemePreference): string {
+  if (preference === "system") {
+    return `(prefers-color-scheme: ${scheme})`;
+  }
+
+  return scheme === preference ? "all" : "not all";
+}
+
+function applyThemeColor(preference: ThemePreference): void {
+  for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) {
+    meta.media = themeColorMedia(meta.dataset["scheme"], preference);
+  }
+}
+
 export function useTheme(): {
   preference: ThemePreference;
   resolved: ResolvedTheme;
@@ -49,6 +63,7 @@ export function useTheme(): {
       root.dataset["theme"] = preference;
     }
 
+    applyThemeColor(preference);
     setResolved(resolveTheme(preference));
 
     if (preference !== "system") {

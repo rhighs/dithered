@@ -84,9 +84,11 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
           return [video.videoWidth, video.videoHeight];
         })()`),
       ).toEqual([64, 32]);
-      expect(await browser.evaluate(`document.querySelector(".feed .d").textContent`)).toBe(
-        "64×32, 1s at 12fps",
-      );
+      expect(
+        await browser.evaluate(
+          `document.querySelector('[aria-label="Agent activity"] li > div > :last-child').textContent`,
+        ),
+      ).toBe("64×32, 1s at 12fps");
     } finally {
       await browser.navigate("about:blank");
       await serve.close();
@@ -109,13 +111,13 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
     expect(await saved()).toEqual([`dither-${pattern}-${seed}-64x32.webm`]);
 
     await studio.slide("Length", 30);
-    await studio.click(".exportbar button", "WEBM");
+    await studio.click("main button", "WEBM");
     await waitFor(() =>
-      browser.evaluate<boolean>(`document.querySelector(".exportbar .progress") !== null`),
+      browser.evaluate<boolean>(`document.querySelector('[data-tip="Cancel"]') !== null`),
     );
-    await studio.click(".exportbar .progress");
+    await studio.click('[data-tip="Cancel"]');
     await waitFor(() =>
-      browser.evaluate<boolean>(`document.querySelector(".exportbar .progress") === null`),
+      browser.evaluate<boolean>(`document.querySelector('[data-tip="Cancel"]') === null`),
     );
     await studio.wait(300);
     expect(await saved()).toHaveLength(1);
@@ -134,8 +136,8 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
       ["Copy link", "Clipboard unavailable"],
       ["Save PNG", "png: canvas produced no data"],
     ] as const) {
-      await studio.openMenu("canvas.avatar");
-      await studio.click(".ctxmenu > button", name);
+      await studio.openMenu("canvas[data-mode]");
+      await studio.click('[role="menuitem"]', name);
       await toastShows(message);
     }
     expect(await saved()).toEqual([]);
@@ -143,7 +145,7 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
 
   test("the demo page download names its file in a toast", async () => {
     await openStudio();
-    await studio.click(".sec button", "Demo page");
+    await studio.click("section button", "Demo page");
     const { pattern, seed } = DEFAULT_DESIGN.avatar;
     await toastShows(`Saved dither-${pattern}-${seed}.html`);
     expect(await saved()).toEqual([`dither-${pattern}-${seed}.html`]);
@@ -153,7 +155,7 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
     await openStudio();
     await browser.evaluate<void>(`navigator.clipboard.writeText = () => Promise.resolve()`);
 
-    await studio.click(".sec button", "Copy HTML");
+    await studio.click("section button", "Copy HTML");
     for (let copies = 0; copies < 2; copies++) {
       await studio.wait(1500);
       await studio.click('button[aria-label="Copy share link"]');

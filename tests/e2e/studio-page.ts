@@ -16,8 +16,8 @@ export type StudioPage = {
 };
 
 export const SET_SLIDER = `window.setSlider = (label, value) => {
-  const input = Array.from(document.querySelectorAll(".rng label"))
-    .find((entry) => entry.textContent.includes(label)).control;
+  const input = Array.from(document.querySelectorAll('input[type="range"]'))
+    .find((entry) => entry.labels[0].textContent.includes(label));
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 };`;
@@ -73,11 +73,11 @@ export function studioPage(browser: CdpBrowserSession): StudioPage {
         }));`,
       );
       await waitFor(() =>
-        browser.evaluate<boolean>(`document.querySelector(".ctxmenu > button") !== null`),
+        browser.evaluate<boolean>(`document.querySelector('[role="menuitem"]') !== null`),
       );
     },
 
-    toast: () => browser.evaluate(`document.querySelector(".toast")?.textContent ?? null`),
+    toast: () => browser.evaluate(`document.querySelector('[role="status"]')?.textContent ?? null`),
 
     resize: async (width, height) => {
       await browser.send("Emulation.setDeviceMetricsOverride", {

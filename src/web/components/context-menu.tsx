@@ -104,7 +104,7 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
   return (
     <div
       ref={ref}
-      className="ctxmenu"
+      className="fixed z-80 min-w-55 max-w-80 animate-zoom-fast select-none rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu forced-colors:outline"
       role="menu"
       style={{ left: pos.x, top: pos.y, visibility: pos.ready ? "visible" : "hidden" }}
       onContextMenu={(event) => event.preventDefault()}
@@ -136,7 +136,7 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
     >
       {keyedItems.map(({ item, key }, index) =>
         item === "-" ? (
-          <hr key={key} className="sep" />
+          <hr key={key} className="mx-1.5 my-1 border-border" />
         ) : (
           <button
             key={key}
@@ -146,7 +146,7 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
             aria-disabled={item.disabled || undefined}
             aria-haspopup={item.items ? "menu" : undefined}
             aria-expanded={item.items ? open?.index === index : undefined}
-            className={`${item.danger ? "danger" : ""}${open?.index === index ? " open" : ""}`}
+            className={`grid w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
             onMouseEnter={(event) => {
               event.currentTarget.focus();
               if (item.items && !item.disabled) {
@@ -163,14 +163,14 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
               }
             }}
           >
-            <span className="tick" aria-hidden="true">
+            <span className="text-center text-accent" aria-hidden="true">
               {item.checked ? "✓" : ""}
             </span>
-            <span className="lbl">{item.label}</span>
-            {item.items ? (
-              <span className="kbd">›</span>
-            ) : item.hint ? (
-              <span className="kbd">{item.hint}</span>
+            <span>{item.label}</span>
+            {item.items || item.hint ? (
+              <span className="pl-4 font-mono text-fg-3 text-xs">
+                {item.items ? "›" : item.hint}
+              </span>
             ) : null}
           </button>
         ),
@@ -228,7 +228,7 @@ export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }
   }, [onClose]);
 
   return (
-    <div ref={root} className="ctxroot">
+    <div ref={root}>
       <MenuPanel x={at.x} y={at.y} items={at.items} onClose={onClose} focusFirst />
     </div>
   );

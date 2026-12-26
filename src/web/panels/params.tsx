@@ -15,7 +15,9 @@ import {
   rng,
   SHAPES,
 } from "../../core/params.ts";
+import { Button, Chip } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
+import { ColorSwatch, Field, Hint } from "../components/field.tsx";
 import { useStableKeys } from "../components/stable-keys.ts";
 
 export type SetParam = <K extends keyof Params>(key: K, value: Params[K]) => void;
@@ -137,21 +139,20 @@ export function ParamsPanel({
         />
         <Row>
           {gridPresets.map((count) => (
-            <button
+            <Chip
               key={count}
-              type="button"
-              className={`chip${params.cells === count ? " on" : ""}`}
+              aria-pressed={params.cells === count}
               onClick={() => set("cells", count)}
             >
               {count}
-            </button>
+            </Chip>
           ))}
         </Row>
         {params.cellStyle === "ascii" ? (
-          <p className="hint">
+          <Hint>
             Fewer characters make glyphs clearer. Allow at least 8 pixels per cell; gaps need more
             room.
-          </p>
+          </Hint>
         ) : null}
         <Select
           label="Dither"
@@ -191,7 +192,7 @@ export function ParamsPanel({
           />
         )}
         {!params.animate && params.ditherMotion !== "locked" ? (
-          <p className="hint">Dither motion plays while animating.</p>
+          <Hint>Dither motion plays while animating.</Hint>
         ) : null}
       </Section>
 
@@ -218,87 +219,79 @@ export function ParamsPanel({
       </Section>
 
       <Section title="Palette" count={presetName ?? "Custom"}>
-        <div className="swatches">
+        <div className="flex items-center gap-1">
           {palette.map((color, index) => (
-            <label
+            <ColorSwatch
               key={swatchKeys[index]}
-              className="swatch"
-              style={{ background: color }}
-              data-tip={color}
-            >
-              <input
-                type="color"
-                value={color}
-                onChange={(event) =>
-                  setPalette(
-                    palette.map((existing, idx) => (idx === index ? event.target.value : existing)),
-                  )
-                }
-                aria-label={`Colour ${index + 1}`}
-              />
-            </label>
+              color={color}
+              tip={color}
+              onPick={(next) =>
+                setPalette(palette.map((existing, idx) => (idx === index ? next : existing)))
+              }
+              aria-label={`Colour ${index + 1}`}
+            />
           ))}
-          <span className="grow" />
-          <button
-            type="button"
-            className="go ghost icon sm"
+          <span className="flex-1" />
+          <Button
+            variant="ghost"
+            size="icon-sm"
             disabled={palette.length <= 2}
             onClick={() => setPalette(palette.slice(0, -1))}
             aria-label="Remove colour"
           >
             <Ic name="minus" size={12} />
-          </button>
-          <button
-            type="button"
-            className="go ghost icon sm"
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             disabled={palette.length >= 8}
             onClick={() => setPalette([...palette, palette.at(-1) ?? "#ffffff"])}
             aria-label="Add colour"
           >
             <Ic name="plus" size={12} />
-          </button>
+          </Button>
         </div>
         <Row>
-          <button
-            type="button"
-            className="go ghost sm"
-            onClick={() => setPalette([...palette].reverse())}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setPalette([...palette].reverse())}>
             <Ic name="swap" size={12} /> Reverse
-          </button>
-          <button
-            type="button"
-            className="go ghost sm"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() =>
               setPalette(randomPalette(rng(Math.floor(Math.random() * 2 ** 31)), palette.length))
             }
           >
             <Ic name="sparkle" size={12} /> Generate
-          </button>
+          </Button>
           {onExtract ? (
-            <button
-              type="button"
-              className="go ghost sm"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={onExtract}
               data-tip="Its dominant colours, one per swatch"
             >
               <Ic name="image" size={12} /> From image
-            </button>
+            </Button>
           ) : null}
         </Row>
-        <div className="presets">
+        <div className="grid grid-cols-4 gap-1.5">
           {PALETTES.map((entry) => (
             <button
               key={entry.name}
               type="button"
-              className="preset"
+              className="flex h-6 overflow-hidden rounded-xs ring ring-border transition-[scale] aria-pressed:ring-[1.5px] aria-pressed:ring-inverse aria-pressed:ring-offset-2 aria-pressed:ring-offset-pane motion-safe:hover:scale-106"
               aria-pressed={entry.name === presetName}
               onClick={() => setPalette(entry.colors)}
               data-tip={entry.name}
               aria-label={entry.name}
             >
               {entry.colors.map((swatchColor) => (
-                <i key={swatchColor} style={{ background: swatchColor }} />
+                <i
+                  key={swatchColor}
+                  className="flex-1 forced-color-adjust-none"
+                  style={{ background: swatchColor }}
+                />
               ))}
             </button>
           ))}
@@ -317,17 +310,13 @@ export function ParamsPanel({
               tip: entry.label,
             }))}
           />
-          <div className="fld inline">
-            <label htmlFor="bg">Background</label>
-            <label className="swatch" style={{ background: params.background }}>
-              <input
-                id="bg"
-                type="color"
-                value={params.background}
-                onChange={(event) => set("background", event.target.value)}
-              />
-            </label>
-          </div>
+          <Field id="bg" label="Background" layout="inline">
+            <ColorSwatch
+              id="bg"
+              color={params.background}
+              onPick={(color) => set("background", color)}
+            />
+          </Field>
           <Switch
             label="Transparent outside shape"
             checked={params.transparent}
@@ -348,11 +337,11 @@ export function ParamsPanel({
           onChange={(value) => set("drive", value)}
           options={DRIVES.map((entry) => ({ value: entry.id, label: entry.label }))}
         />
-        <p className="hint">
+        <Hint>
           {params.drive === "time"
             ? "Loops on its own. Video exports always use time."
             : "Moves as the page scrolls, in the HTML embed. Scroll the wheel over the preview to try it."}
-        </p>
+        </Hint>
         <Slider
           label="Speed"
           value={params.speed}

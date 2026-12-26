@@ -27,7 +27,7 @@ type CanvasSample = {
 };
 
 const SAMPLE_CANVAS_EXPR = `(() => {
-  const canvas = document.querySelector("canvas.avatar");
+  const canvas = document.querySelector("canvas[data-mode]");
   if (!canvas) return null;
   const rect = canvas.getBoundingClientRect();
   const visible = rect.width > 0 && rect.height > 0 && getComputedStyle(canvas).display !== "none";
@@ -72,7 +72,7 @@ async function clickModeTab(browser: CdpBrowserSession, label: string): Promise<
 
 async function setSeedInput(browser: CdpBrowserSession, seed: number): Promise<void> {
   const updated = await browser.evaluate<boolean>(`(() => {
-    const input = document.querySelector('.seed input[type="number"]');
+    const input = document.querySelector('[data-region="toolbar"] input[type="number"]');
     if (!(input instanceof HTMLInputElement)) return false;
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
     if (!setter) return false;
@@ -127,7 +127,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
 
     const connectedBadge = await waitFor(async () => {
       return await browser.evaluate<boolean>(
-        `Boolean(document.querySelector("button.agent.connected"))`,
+        `Boolean(document.querySelector('[data-agent="connected"]'))`,
       );
     });
     expect(connectedBadge).toBe(true);
@@ -145,7 +145,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
     await clickModeTab(browser, "Background");
     const backgroundSample = await waitFor(async () => {
       const isBg = await browser.evaluate<boolean>(
-        `Boolean(document.querySelector("canvas.avatar.background"))`,
+        `Boolean(document.querySelector('canvas[data-mode="background"]'))`,
       );
       if (!isBg) {
         return null;
@@ -157,7 +157,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
 
     await clickModeTab(browser, "Avatar");
     const clickedPattern = await browser.evaluate<boolean>(`(() => {
-      const tile = document.querySelector('button.tile[data-pattern="rings"]');
+      const tile = document.querySelector('[data-pattern="rings"]');
       if (!(tile instanceof HTMLButtonElement)) return false;
       tile.click();
       return true;
@@ -191,9 +191,9 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
         feedText: string;
       }>(`(() => {
         const activeButton = document.querySelector('fieldset[aria-label="Mode"] button[aria-pressed="true"]');
-        const seedInput = document.querySelector('.seed input[type="number"]');
-        const selectedTile = document.querySelector('button.tile[aria-selected="true"]');
-        const feed = document.querySelector("ol.feed");
+        const seedInput = document.querySelector('[data-region="toolbar"] input[type="number"]');
+        const selectedTile = document.querySelector('[data-pattern][aria-selected="true"]');
+        const feed = document.querySelector('[aria-label="Agent activity"]');
         return {
           activeTab: activeButton?.textContent?.trim() ?? "",
           seed: seedInput instanceof HTMLInputElement ? seedInput.value : "",
@@ -240,7 +240,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
     expect(sample.visible).toBe(true);
 
     const hasAgentBadge = await browser.evaluate<boolean>(
-      `Boolean(document.querySelector("button.agent"))`,
+      `Boolean(document.querySelector("[data-agent]"))`,
     );
     expect(hasAgentBadge).toBe(false);
 
@@ -252,7 +252,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
     });
 
     const clickedWaves = await browser.evaluate<boolean>(`(() => {
-      const tile = document.querySelector('button.tile[data-pattern="waves"]');
+      const tile = document.querySelector('[data-pattern="waves"]');
       if (!(tile instanceof HTMLButtonElement)) return false;
       tile.click();
       return true;
@@ -289,8 +289,8 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
 
       const restored = await waitFor(async () => {
         const snapshot = await browser.evaluate<{ pattern: string; seed: string }>(`(() => {
-          const selectedTile = document.querySelector('button.tile[aria-selected="true"]');
-          const seedInput = document.querySelector('.seed input[type="number"]');
+          const selectedTile = document.querySelector('[data-pattern][aria-selected="true"]');
+          const seedInput = document.querySelector('[data-region="toolbar"] input[type="number"]');
           return {
             pattern: selectedTile?.getAttribute("data-pattern") ?? "",
             seed: seedInput instanceof HTMLInputElement ? seedInput.value : "",

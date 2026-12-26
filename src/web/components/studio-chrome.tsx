@@ -5,8 +5,10 @@ import { HISTORY_KEYS } from "../shortcuts.ts";
 import type { ThemePreference } from "../theme.ts";
 import type { Toast } from "../use-studio-state.ts";
 import { AgentBadge, AgentView } from "./agent-view.tsx";
+import { Button } from "./button.tsx";
 import { ContextMenu, type MenuAt } from "./context-menu.tsx";
 import { Ic, QuickToggle, Segmented, ThemeToggle } from "./controls.tsx";
+import { Pane } from "./pane.tsx";
 import { Thumb } from "./thumb.tsx";
 
 export type PatternTile = {
@@ -29,43 +31,52 @@ export function PatternRail({
   onSelectPattern: (pattern: PatternId) => void;
 }): ReactElement {
   return (
-    <aside className="pane left">
-      <header className="ph">
-        <span className="mark" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
+    <Pane
+      side="left"
+      title="Dithered"
+      subtitle={`${PATTERNS.length} patterns`}
+      mark={
+        <span
+          className="grid size-5 grid-cols-2 gap-0.5 rounded-sm bg-inverse p-1"
+          aria-hidden="true"
+        >
+          <i className="rounded-3xs bg-accent" />
+          <i className="rounded-3xs bg-scenario" />
+          <i className="rounded-3xs bg-warn" />
+          <i className="rounded-3xs bg-danger" />
         </span>
-        <span className="t">Dithered</span>
-        <span className="p">{PATTERNS.length} patterns</span>
-      </header>
-      <div className="scroll">
-        <div className="tiles" role="listbox" aria-label="Pattern">
-          {tiles.map((tile) => (
-            <button
-              key={tile.id}
-              type="button"
-              role="option"
-              aria-selected={tile.id === activePattern}
-              data-pattern={tile.id}
-              className="tile"
-              onClick={() => onSelectPattern(tile.id)}
-            >
-              <span className="tthumb">
-                <Thumb params={tile.params} width={96} height={96} version={imageVersion} />
-                {tile.id === "image" && !hasImage ? (
-                  <span className="tile-ic">
-                    <Ic name="upload" size={24} />
-                  </span>
-                ) : null}
-              </span>
-              <span>{tile.label}</span>
-            </button>
-          ))}
-        </div>
+      }
+    >
+      <div className="grid grid-cols-2 gap-2 p-3" role="listbox" aria-label="Pattern">
+        {tiles.map((tile) => (
+          <button
+            key={tile.id}
+            type="button"
+            role="option"
+            aria-selected={tile.id === activePattern}
+            data-pattern={tile.id}
+            className="group flex min-w-0 flex-col items-center gap-1.5 rounded-md border border-transparent px-1.5 pt-1.5 pb-2 text-fg-2 text-sm transition-[background-color,border-color] hover:bg-hover aria-selected:border-border-strong aria-selected:bg-surface aria-selected:font-medium aria-selected:text-fg aria-selected:shadow-xs"
+            onClick={() => onSelectPattern(tile.id)}
+          >
+            <span className="relative block">
+              <Thumb
+                params={tile.params}
+                width={96}
+                height={96}
+                version={imageVersion}
+                className="h-auto! group-aria-selected:ring-2 group-aria-selected:ring-inverse"
+              />
+              {tile.id === "image" && !hasImage ? (
+                <span className="absolute inset-0 grid place-items-center rounded-sm bg-surface/70 text-fg-2 group-hover:text-accent-fg">
+                  <Ic name="upload" size={24} />
+                </span>
+              ) : null}
+            </span>
+            <span>{tile.label}</span>
+          </button>
+        ))}
       </div>
-    </aside>
+    </Pane>
   );
 }
 
@@ -113,11 +124,15 @@ export function StudioToolbar({
   onThemeChange: (next: ThemePreference) => void;
 }): ReactElement {
   return (
-    <div className="toolbar">
-      <div className="tabs">
+    <div
+      className="sticky top-0 z-2 -mx-3 flex min-h-11 shrink-0 flex-wrap items-center gap-2 self-stretch border-border border-b bg-canvas px-3 py-2 md:-mx-6 md:px-4 lg:gap-y-1.5 lg:py-1.5"
+      data-region="toolbar"
+    >
+      <div className="w-full min-w-0 max-w-full md:w-auto">
         <Segmented<Mode>
           label="Mode"
           value={mode}
+          className="w-full max-w-full md:w-48"
           onChange={onModeChange}
           options={[
             { value: "avatar", label: "Avatar" },
@@ -125,33 +140,37 @@ export function StudioToolbar({
           ]}
         />
       </div>
-      <button type="button" className="go" onClick={onRandomize} data-tip="Randomize (R)">
+      <Button onClick={onRandomize} data-tip="Randomize (R)">
         <Ic name="dice" /> Randomize
-      </button>
-      <button
-        type="button"
-        className="go ghost icon"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
         onClick={onUndo}
         disabled={!canUndo}
         data-tip={`Undo (${HISTORY_KEYS.undo})`}
         aria-label="Undo"
       >
         <Ic name="undo" />
-      </button>
-      <button
-        type="button"
-        className="go ghost icon redo"
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="*:-scale-x-100"
         onClick={onRedo}
         disabled={!canRedo}
         data-tip={`Redo (${HISTORY_KEYS.redo})`}
         aria-label="Redo"
       >
         <Ic name="undo" />
-      </button>
-      <div className="seed">
-        <span>Seed</span>
+      </Button>
+      <div className="inline-flex h-7 items-center overflow-hidden rounded-sm border border-border bg-surface">
+        <span className="grid h-full place-items-center border-border border-r bg-sunken px-2 text-fg-3 text-sm">
+          Seed
+        </span>
         <input
           type="number"
+          className="w-14 px-2 font-mono text-sm focus:outline-hidden"
           min={0}
           max={999}
           value={params.seed}
@@ -160,7 +179,11 @@ export function StudioToolbar({
           }
         />
       </div>
-      <div className="quick" role="toolbar" aria-label="Quick toggles">
+      <div
+        className="inline-flex gap-px rounded-md border border-border bg-sunken p-0.5"
+        role="toolbar"
+        aria-label="Quick toggles"
+      >
         <QuickToggle
           on={params.animate}
           icon={params.animate ? "pause" : "play"}
@@ -197,7 +220,7 @@ export function StudioToolbar({
           onClick={onToggleFocus}
         />
       </div>
-      <span className="grow" />
+      <span className="flex-1" />
       <AgentBadge status={bridgeStatus} log={bridgeLog} onWatch={onWatchAgent} />
       <ThemeToggle value={themePreference} onChange={onThemeChange} />
     </div>
@@ -238,14 +261,20 @@ export function StudioOverlays({
   return (
     <>
       {dragging ? (
-        <div className="drop split">
-          <div>
+        <div
+          data-region="drop"
+          className="scheme-dark pointer-events-none fixed inset-0 z-50 grid animate-zoom grid-cols-[2fr_1fr] place-items-center gap-4 bg-scrim p-6 text-fg"
+        >
+          <div className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent border-dashed">
             <Ic name="upload" size={32} />
-            <strong>Drop to dither</strong>
+            <strong className="font-semibold text-2xl">Drop to dither</strong>
           </div>
-          <div ref={logoZoneRef} className="logozone">
+          <div
+            ref={logoZoneRef}
+            className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent/75 border-dotted transition-colors duration-base data-hot:border-accent data-hot:border-dashed data-hot:bg-accent/18"
+          >
             <Ic name="image" size={28} />
-            <strong>Drop as logo</strong>
+            <strong className="font-semibold text-2xl">Drop as logo</strong>
           </div>
         </div>
       ) : null}
@@ -266,10 +295,17 @@ export function StudioOverlays({
       {menu ? <ContextMenu at={menu} onClose={onCloseMenu} /> : null}
 
       {toast ? (
-        <div className="toast" role="status">
+        <div
+          className="below-frame fixed flex -translate-x-1/2 animate-rise items-center gap-3 rounded-md bg-inverse px-3 py-2 font-medium text-on-inverse shadow-md forced-colors:border"
+          role="status"
+        >
           {toast.message}
           {toast.undoable ? (
-            <button type="button" onClick={onUndo}>
+            <button
+              type="button"
+              className="font-semibold underline underline-offset-2"
+              onClick={onUndo}
+            >
               Undo
             </button>
           ) : null}

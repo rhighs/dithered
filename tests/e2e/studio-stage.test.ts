@@ -39,18 +39,20 @@ const SPY = `(() => {
     return location;
   };
   gl.uniform1f = function (location, value) {
-    if (times.has(location) && this.canvas.matches(".avatar")) spy.phases.push(value);
+    if (times.has(location) && this.canvas.dataset.mode) spy.phases.push(value);
     uniform1f.call(this, location, value);
   };
   const { drawImage } = CanvasRenderingContext2D.prototype;
   CanvasRenderingContext2D.prototype.drawImage = function (...args) {
-    const button = this.canvas.closest?.(".tile, .vtile");
-    if (button) spy[button.className]++;
+    const button = this.canvas.closest?.("[data-pattern], [data-variation]");
+    if (button) spy[button.dataset.pattern ? "tile" : "vtile"]++;
     drawImage.apply(this, args);
   };
 })()`;
 
 type Paints = { tile: number; vtile: number };
+
+const GRIDS = { tile: "[data-pattern]", vtile: "[data-variation]" };
 
 const travelled = (from: number, to: number): number => (((to - from) % TURN) + TURN) % TURN;
 
@@ -151,11 +153,11 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       await waitFor(async () => (await probeServerHealth(serve.url, 400))?.tabs === 1);
 
       const toggles: Record<string, () => Promise<void>> = {
-        toolbar: () => studio.click('.quick button[data-tip*="Space"]'),
+        toolbar: () => studio.click('[role="toolbar"] button[data-tip*="Space"]'),
         Space: () => browser.press(" "),
         "context menu": async () => {
-          await studio.openMenu("canvas.avatar");
-          await studio.click(".ctxmenu > button", "Pause");
+          await studio.openMenu("canvas[data-mode]");
+          await studio.click('[role="menuitem"]', "Pause");
         },
         "panel switch": () => studio.click('button[role="switch"]', "Animate"),
       };
@@ -177,7 +179,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
         expect(phases.length - 1 - resting, name).toBeGreaterThanOrEqual(2);
         expect(phases.at(-1), name).toBe(phase);
 
-        await studio.click('.quick button[data-tip*="Space"]');
+        await studio.click('[role="toolbar"] button[data-tip*="Space"]');
         await waitFor(async () => (await spied<number>("phases.length")) > phases.length + 2);
         const resumed = (await spied<number[]>("phases")).slice(phases.length - 1);
         const steps = resumed.slice(1).map((value, i) => travelled(resumed[i] ?? 0, value));
@@ -195,7 +197,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     await restPaints();
     const wheel = async (deltaY: number): Promise<void> => {
       await studio.onElement(
-        "canvas.avatar",
+        "canvas[data-mode]",
         null,
         `el.dispatchEvent(new WheelEvent("wheel", { deltaY: ${deltaY}, bubbles: true }));`,
       );
@@ -227,7 +229,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     await restPaints();
     const point = (type: string, pointerType: string): Promise<void> =>
       studio.onElement(
-        "canvas.avatar",
+        "canvas[data-mode]",
         null,
         `const { x, y, width, height } = el.getBoundingClientRect();
         el.dispatchEvent(new PointerEvent(${JSON.stringify(type)}, {
@@ -260,9 +262,9 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     expect(before.vtile).toBe(8);
 
     await studio.slide("Speed", 3);
-    await studio.click(".quick button[data-tip*='Space']");
+    await studio.click('[role="toolbar"] button[data-tip*="Space"]');
     await studio.click('fieldset[aria-label="Driven by"] button', "Scroll");
-    await studio.click("button.chip", "Swirl");
+    await studio.click("section button", "Swirl");
     for (const label of ["Radius", "Strength", "Smoothing"]) {
       await studio.slide(label, 0.5);
     }
@@ -283,7 +285,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
 
   test("hidden grids repaint nothing and show the current design when they return", async () => {
     const pixels = (selector: string): Promise<string[]> =>
-      browser.evaluate(`Array.from(document.querySelectorAll("${selector} .thumb"))
+      browser.evaluate(`Array.from(document.querySelectorAll('${selector} canvas'))
         .filter((thumb) => thumb.getBoundingClientRect().top < innerHeight - 1)
         .map((thumb) => thumb.toDataURL())`);
     const settledSize = async (width: number, height: number): Promise<void> => {
@@ -316,7 +318,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     ] as const) {
       await studio.open(site.url, DEFAULT_DESIGN);
       await restPaints();
-      const original = await pixels(`.${grid}`);
+      const original = await pixels(GRIDS[grid]);
       await hide();
       const hidden = await paints();
       await browser.press("]", { times: 5 });
@@ -324,13 +326,13 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       expect((await restPaints())[grid]).toBe(hidden[grid]);
 
       await show();
-      const shown = await pixels(`.${grid}`);
+      const shown = await pixels(GRIDS[grid]);
       expect(shown).not.toEqual(original);
       expect((await paints())[grid]).toBe(hidden[grid] + shown.length);
 
       await studio.open(site.url, await studio.settled());
       await restPaints();
-      expect(shown).toEqual(await pixels(`.${grid}`));
+      expect(shown).toEqual(await pixels(GRIDS[grid]));
     }
   }, 120_000);
 
@@ -338,12 +340,12 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     await studio.open(site.url, DEFAULT_DESIGN);
     const slots = (): Promise<string[]> =>
       browser.evaluate(
-        `Array.from(document.querySelectorAll(".vtile"), (button) => button.dataset.variation)`,
+        `Array.from(document.querySelectorAll("[data-variation]"), (button) => button.dataset.variation)`,
       );
     const before = await slots();
     expect(new Set(before).size).toBe(8);
 
-    await studio.click(".variations button", "Reroll");
+    await studio.click("main button", "Reroll");
     await studio.wait(100);
     expect(await slots()).toEqual(before);
 
@@ -351,8 +353,8 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       buildVariations(DEFAULT_DESIGN.avatar, "avatar", 2).find(({ id }) => id === before[5]),
       "variation",
     );
-    await studio.openMenu(`.vtile[data-variation="${before[5]}"]`);
-    await studio.click(".ctxmenu > button", "Use this variation");
+    await studio.openMenu(`[data-variation="${before[5]}"]`);
+    await studio.click('[role="menuitem"]', "Use this variation");
     expect((await studio.settled()).avatar).toEqual(chosen.params);
   }, 60_000);
 });

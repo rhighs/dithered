@@ -106,11 +106,13 @@ export function Thumb({
   width,
   height,
   version,
+  className = "",
 }: {
   params: Params;
   width: number;
   height: number;
   version: number;
+  className?: string;
 }): ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
   const jobRef = useRef<ThumbJob>({ visible: false, paint: null });
@@ -150,7 +152,11 @@ export function Thumb({
   }, [still, width, height, version]);
 
   return (
-    <canvas ref={ref} className="thumb" style={{ width, height, aspectRatio: width / height }} />
+    <canvas
+      ref={ref}
+      className={`pixelated block rounded-sm bg-sunken ${className}`}
+      style={{ width, height, aspectRatio: width / height }}
+    />
   );
 }
 

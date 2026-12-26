@@ -18,6 +18,9 @@ Follow these repository constraints:
 - Use strict TypeScript and pure ESM with explicit `.ts` relative imports. Never use `any`,
   `as unknown as`, non-null assertions (`!`), or empty `catch` blocks anywhere, including tests;
   use explicit type guards or named helpers (`defined`, `bestEffort` in `src/core/safety.ts`).
+- Style the studio with Tailwind utilities in components. Keep every colour, size, radius, shadow,
+  and duration token in `src/web/styles/tokens.css`, put other custom CSS in a layer or `@utility`,
+  and never select elements by a styling class in runtime code or tests.
 - Preserve full surface parity across the CLI (`src/cli/`), MCP (`src/mcp/`), REST (`src/server/`),
   and the browser studio (`src/web/`, two modes only: Avatar and Background).
 - Keep prose factual and plain: no em dashes, no exclamation marks, no marketing vocabulary, no

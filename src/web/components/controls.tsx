@@ -32,6 +32,7 @@ import {
   useState,
 } from "react";
 import type { ThemePreference } from "../theme.ts";
+import { Field } from "./field.tsx";
 
 const ICONS = {
   shuffle: ShuffleIcon,
@@ -81,19 +82,24 @@ export function Section({
   const [open, setOpen] = useState(defaultOpen);
 
   return (
-    <section className="sec">
+    <section className="border-border border-b">
       <h5>
         <button
           type="button"
+          className="flex w-full select-none items-center gap-1.75 px-3 py-2.5 text-left font-semibold text-fg-2 text-xs uppercase tracking-caps after:order-9 after:-mt-0.75 after:box-content after:mr-0.5 after:ml-1.5 after:size-1.5 after:rotate-45 after:border-fg-4 after:border-r-[1.5px] after:border-b-[1.5px] after:transition-[rotate] after:duration-base aria-[expanded=false]:after:mt-0 aria-[expanded=false]:after:-rotate-45"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen(!open)}
         >
           <span>{title}</span>
-          {count ? <span className="c">{count}</span> : null}
+          {count ? (
+            <span className="ml-auto font-medium text-fg-3 normal-case tracking-normal">
+              {count}
+            </span>
+          ) : null}
         </button>
       </h5>
-      <div className="body" id={id} hidden={!open}>
+      <div className="flex flex-col gap-3 px-3 pb-4" id={id} hidden={!open}>
         {children}
       </div>
     </section>
@@ -111,11 +117,13 @@ export function Segmented<T extends string>({
   label,
   options,
   value,
+  className = "",
   onChange,
 }: {
   label: string;
   options: readonly { value: T; label: ReactNode; tip?: string }[];
   value: T;
+  className?: string;
   onChange: (next: T) => void;
 }): ReactElement {
   const onKeyDown = (event: KeyboardEvent<HTMLFieldSetElement>): void => {
@@ -139,7 +147,11 @@ export function Segmented<T extends string>({
   };
 
   return (
-    <fieldset className="seg" aria-label={label} onKeyDown={onKeyDown}>
+    <fieldset
+      className={`flex min-w-0 gap-0.5 rounded-md border border-border bg-sunken p-0.5 ${className}`}
+      aria-label={label}
+      onKeyDown={onKeyDown}
+    >
       {options.map((option) => {
         const hasVisibleText = typeof option.label === "string" || typeof option.label === "number";
 
@@ -147,6 +159,7 @@ export function Segmented<T extends string>({
           <button
             key={option.value}
             type="button"
+            className="flex h-9 flex-1 select-none items-center justify-center gap-1.25 rounded-segment font-medium text-fg-3 text-sm hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised md:h-6"
             aria-pressed={option.value === value}
             aria-label={hasVisibleText ? undefined : option.tip}
             aria-description={hasVisibleText ? option.tip : undefined}
@@ -176,11 +189,11 @@ export function Switch({
     <button
       type="button"
       role="switch"
-      className="sw"
+      className="group inline-flex min-h-6 select-none items-center gap-2 self-start text-fg-2 text-sm"
       aria-checked={checked}
       onClick={() => onChange(!checked)}
     >
-      <i />
+      <i className="relative h-3.75 w-6.5 rounded-full bg-border-strong transition-[background-color] duration-base after:absolute after:top-0.5 after:left-0.5 after:size-2.75 after:rounded-full after:bg-raised after:transition-[translate] after:duration-base group-aria-checked:bg-inverse group-aria-checked:after:translate-x-2.75 forced-colors:group-aria-checked:bg-accent" />
       <span>{label}</span>
     </button>
   );
@@ -210,14 +223,22 @@ export function Slider({
   const shown = format ? format(value) : step >= 1 ? String(Math.round(value)) : value.toFixed(2);
 
   return (
-    <div className="rng">
-      <label htmlFor={id} onDoubleClick={() => onChange(reset)} title="Double-click to reset">
+    <div className="grid grid-cols-[1fr_auto] gap-y-1">
+      <label
+        htmlFor={id}
+        className="cursor-default select-none text-fg-2 text-sm"
+        onDoubleClick={() => onChange(reset)}
+        title="Double-click to reset"
+      >
         {label}
       </label>
-      <output htmlFor={id}>{shown}</output>
+      <output htmlFor={id} className="font-mono text-fg-3 text-xs">
+        {shown}
+      </output>
       <input
         id={id}
         type="range"
+        className="col-span-full h-8 w-full focus-visible:outline-hidden md:h-6"
         min={min}
         max={max}
         step={step}
@@ -243,21 +264,25 @@ export function Select<T extends string>({
   const id = useId();
 
   return (
-    <div className="fld">
-      <label htmlFor={id}>{label}</label>
-      <select id={id} value={value} onChange={(event) => onChange(event.target.value as T)}>
+    <Field id={id} label={label}>
+      <select
+        id={id}
+        className="h-7.5 rounded-sm border border-border bg-surface px-2"
+        value={value}
+        onChange={(event) => onChange(event.target.value as T)}
+      >
         {options.map((option) => (
           <option key={option.id} value={option.id}>
             {option.label}
           </option>
         ))}
       </select>
-    </div>
+    </Field>
   );
 }
 
 export function Row({ children }: { children: ReactNode }): ReactElement {
-  return <div className="row">{children}</div>;
+  return <div className="flex flex-wrap gap-1.5">{children}</div>;
 }
 
 export function QuickToggle({
@@ -276,7 +301,7 @@ export function QuickToggle({
   return (
     <button
       type="button"
-      className="qt"
+      className="grid h-6 w-7 place-items-center rounded-sm text-fg-3 transition-colors hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
       aria-pressed={on}
       aria-label={label}
       data-tip={`${label} (${keyHint})`}
@@ -305,14 +330,19 @@ export function ThemeToggle({
   onChange: (next: ThemePreference) => void;
 }): ReactElement {
   return (
-    <fieldset className="ca-theme" aria-label="Theme">
+    <fieldset
+      className="inline-flex min-w-0 gap-px rounded-sm border border-border bg-sunken p-0.5"
+      aria-label="Theme"
+    >
       {THEME_CHOICES.map((choice) => (
         <button
           key={choice.value}
           type="button"
+          className="grid h-5 w-6 place-items-center rounded-xs text-fg-3 hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
           aria-pressed={value === choice.value}
           aria-label={choice.label}
           data-tip={choice.label}
+          data-tip-align="end"
           onClick={() => onChange(choice.value)}
         >
           <Ic name={choice.icon} size={13} />

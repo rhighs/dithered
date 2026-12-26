@@ -1,9 +1,44 @@
 import type { ReactElement } from "react";
 import { COLOR_MAPS, FITS, type Params } from "../../core/params.ts";
+import { Button } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Slider, Switch } from "../components/controls.tsx";
+import { Hint } from "../components/field.tsx";
 import { UrlImport } from "../components/media-field.tsx";
 import type { LoadedImage } from "../image.ts";
 import type { SetParam } from "./params.tsx";
+
+function LoadedMedia({
+  kind,
+  name,
+  onPick,
+  onClear,
+}: {
+  kind: "image" | "logo";
+  name: string;
+  onPick: () => void;
+  onClear: () => void;
+}): ReactElement {
+  return (
+    <div className="flex items-center gap-1.5 text-fg-3">
+      <Ic name="image" size={14} />
+      <span className="min-w-0 flex-1 truncate text-fg text-sm" title={name}>
+        {name}
+      </span>
+      <Button variant="ghost" size="sm" onClick={onPick}>
+        Replace
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        onClick={onClear}
+        aria-label={`Remove ${kind}`}
+        data-tip="Remove"
+      >
+        <Ic name="x" size={12} />
+      </Button>
+    </div>
+  );
+}
 
 export function ImagePanel({
   image,
@@ -23,28 +58,11 @@ export function ImagePanel({
   return (
     <Section title="Image" count={image ? `${image.width}×${image.height}` : "None"}>
       {image ? (
-        <div className="imgrow">
-          <Ic name="image" size={14} />
-          <span className="l" title={image.name}>
-            {image.name}
-          </span>
-          <button type="button" className="go ghost sm" onClick={onPick}>
-            Replace
-          </button>
-          <button
-            type="button"
-            className="go ghost icon sm"
-            onClick={onClear}
-            aria-label="Remove image"
-            data-tip="Remove"
-          >
-            <Ic name="x" size={12} />
-          </button>
-        </div>
+        <LoadedMedia kind="image" name={image.name} onPick={onPick} onClear={onClear} />
       ) : (
-        <button type="button" className="go ghost" onClick={onPick}>
+        <Button variant="ghost" onClick={onPick}>
           <Ic name="upload" /> Choose image…
-        </button>
+        </Button>
       )}
       <UrlImport label="Image URL" onImport={onImport} />
       {params.pattern === "image" ? (
@@ -55,11 +73,11 @@ export function ImagePanel({
             onChange={(value) => set("colorMap", value)}
             options={COLOR_MAPS.map((entry) => ({ value: entry.id, label: entry.label }))}
           />
-          <p className="hint">
+          <Hint>
             {params.colorMap === "nearest"
               ? "Each pixel takes the closest palette colour; dither blends between neighbours. Try “From image” in Palette."
               : "Brightness runs along the palette, dark to light: a gradient map. Order the swatches to taste."}
-          </p>
+          </Hint>
           <Segmented
             label="Fit"
             value={params.fit}
@@ -94,28 +112,11 @@ export function LogoPanel({
   return (
     <Section title="Logo" count={logo ? (params.logo ? "On" : "Hidden") : "None"}>
       {logo ? (
-        <div className="imgrow">
-          <Ic name="image" size={14} />
-          <span className="l" title={logo.name}>
-            {logo.name}
-          </span>
-          <button type="button" className="go ghost sm" onClick={onPick}>
-            Replace
-          </button>
-          <button
-            type="button"
-            className="go ghost icon sm"
-            onClick={onClear}
-            aria-label="Remove logo"
-            data-tip="Remove"
-          >
-            <Ic name="x" size={12} />
-          </button>
-        </div>
+        <LoadedMedia kind="logo" name={logo.name} onPick={onPick} onClear={onClear} />
       ) : (
-        <button type="button" className="go ghost logodrop" onClick={onPick}>
+        <Button variant="ghost" className="min-h-16" onClick={onPick} data-drop-target="logo">
           <Ic name="upload" /> Drop a logo, or choose…
-        </button>
+        </Button>
       )}
       <UrlImport label="Logo URL" onImport={onImport} />
       {logo ? (

@@ -1,7 +1,9 @@
 import type { ReactElement } from "react";
 import { PLACEMENTS, type Placement } from "../../core/embed.ts";
 import { INTERACTIONS, MIRRORS, type Params } from "../../core/params.ts";
+import { Button, Chip } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Slider } from "../components/controls.tsx";
+import { Caption, ColorSwatch, Field, Hint } from "../components/field.tsx";
 import type { VideoOptions } from "../export.ts";
 import type { SetParam } from "./params.tsx";
 
@@ -13,16 +15,16 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
       title="Interaction"
       count={INTERACTIONS.find((entry) => entry.id === params.interact)?.label}
     >
-      <div className="chips">
+      <div className="grid grid-cols-3 gap-1">
         {INTERACTIONS.map((entry) => (
-          <button
+          <Chip
             key={entry.id}
-            type="button"
-            className={`chip wide${params.interact === entry.id ? " on" : ""}`}
+            wide
+            aria-pressed={params.interact === entry.id}
             onClick={() => set("interact", entry.id)}
           >
             {entry.label}
-          </button>
+          </Chip>
         ))}
       </div>
       {off ? null : (
@@ -64,7 +66,7 @@ export function InteractionPanel({ params, set }: { params: Params; set: SetPara
 export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }): ReactElement {
   return (
     <Section title="Advanced" defaultOpen={false}>
-      <span className="fcap">Geometry</span>
+      <Caption>Geometry</Caption>
       <Slider
         label="Twist"
         value={params.twist}
@@ -122,7 +124,7 @@ export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }
         onChange={(value) => set("phase", value)}
       />
 
-      <span className="fcap">Pixels</span>
+      <Caption>Pixels</Caption>
       <Slider
         label="Gap"
         value={params.cellGap}
@@ -134,19 +136,17 @@ export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }
         onChange={(value) => set("cellGap", value)}
       />
       {params.cellGap > 0 || params.cellStyle !== "square" ? (
-        <div className="fld inline">
-          <label htmlFor="gapc">
-            {params.cellStyle === "ascii" ? "Empty space" : "Gap colour"}
-          </label>
-          <label className="swatch" style={{ background: params.background }}>
-            <input
-              id="gapc"
-              type="color"
-              value={params.background}
-              onChange={(event) => set("background", event.target.value)}
-            />
-          </label>
-        </div>
+        <Field
+          id="gapc"
+          label={params.cellStyle === "ascii" ? "Empty space" : "Gap colour"}
+          layout="inline"
+        >
+          <ColorSwatch
+            id="gapc"
+            color={params.background}
+            onPick={(color) => set("background", color)}
+          />
+        </Field>
       ) : null}
       <Slider
         label="Grain"
@@ -158,7 +158,7 @@ export function AdvancedPanel({ params, set }: { params: Params; set: SetParam }
         onChange={(value) => set("grain", value)}
       />
 
-      <span className="fcap">Tone</span>
+      <Caption>Tone</Caption>
       <Slider
         label="Bias"
         value={params.bias}
@@ -213,14 +213,14 @@ export function EmbedPanel({
           tip: entry.label,
         }))}
       />
-      <p className="hint">{PLACEMENTS.find((entry) => entry.id === placement)?.hint}</p>
+      <Hint>{PLACEMENTS.find((entry) => entry.id === placement)?.hint}</Hint>
       <Row>
-        <button type="button" className="go sm" onClick={onCopy}>
+        <Button size="sm" onClick={onCopy}>
           <Ic name="code" size={12} /> Copy HTML
-        </button>
-        <button type="button" className="go ghost sm" onClick={onDownload}>
+        </Button>
+        <Button variant="ghost" size="sm" onClick={onDownload}>
           <Ic name="download" size={12} /> Demo page
-        </button>
+        </Button>
       </Row>
     </Section>
   );

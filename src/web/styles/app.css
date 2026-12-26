@@ -1,0 +1,6 @@
+@import "tailwindcss" source("../");
+@import "./tokens.css";
+@import "./base.css";
+@import "./primitives.css";
+
+@custom-variant short (@media (max-height: 720px));

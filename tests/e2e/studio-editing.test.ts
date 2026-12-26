@@ -85,7 +85,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     onElement<void>(selector, text, "el.focus();");
 
   const focusField = (label: string): Promise<void> =>
-    onElement<void>(".rng label, .fld label", label, "el.control.focus();");
+    onElement<void>("section label[for]", label, "el.control.focus();");
 
   const history = (): Promise<{ undo: boolean; redo: boolean }> =>
     browser.evaluate(`({
@@ -98,7 +98,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
   const redo = (times = 1): Promise<void> => browser.press("Z", { ctrl: true, shift: true, times });
 
   const toastText = (): Promise<string | null> =>
-    browser.evaluate(`document.querySelector(".toast")?.textContent ?? null`);
+    browser.evaluate(`document.querySelector('[role="status"]')?.textContent ?? null`);
 
   const openMenu = async (selector: string): Promise<void> => {
     await onElement<void>(
@@ -148,15 +148,15 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect(await settled()).toEqual(DEFAULT_DESIGN);
     expect(await history()).toEqual({ undo: false, redo: true });
 
-    await click('button.tile[aria-selected="true"]');
+    await click('[data-pattern][aria-selected="true"]');
     await click('fieldset[aria-label="Mode"] button[aria-pressed="true"]');
     expect(await history()).toEqual({ undo: false, redo: true });
 
     await click('fieldset[aria-label="Mode"] button', "Background");
-    await click(".fmt", "Full HD");
+    await click("section button", "Full HD");
     expect(await history()).toEqual({ undo: false, redo: true });
 
-    await click(".fmt", "iPhone");
+    await click("section button", "iPhone");
     expect((await settled()).format).toEqual({ id: "iphone", width: 1179, height: 2556 });
     await undo();
     expect((await settled()).format).toEqual(DEFAULT_DESIGN.format);
@@ -240,7 +240,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     await browser.press("i");
     const before = await settled();
 
-    await openMenu("canvas.avatar");
+    await openMenu("canvas[data-mode]");
     for (const key of ["r", "d", "2", "]"]) {
       await browser.press(key);
     }
@@ -257,13 +257,13 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     const labels = async (platform: string): Promise<unknown> => {
       await browser.send("Emulation.setUserAgentOverride", { userAgent, platform });
       await openStudio();
-      await openMenu("canvas.avatar");
+      await openMenu("canvas[data-mode]");
       return await browser.evaluate(`({
         toolbar: ["Undo", "Redo"].map((name) => document.querySelector('button[aria-label="' + name + '"]').dataset.tip),
-        legend: Array.from(document.querySelectorAll(".keys kbd")).slice(-2).map((key) => key.textContent),
-        menu: Array.from(document.querySelectorAll(".ctxmenu > button"))
-          .filter((item) => /^(Undo|Redo)$/.test(item.querySelector(".lbl").textContent))
-          .map((item) => item.querySelector(".kbd").textContent),
+        legend: Array.from(document.querySelectorAll("kbd")).slice(-2).map((key) => key.textContent),
+        menu: Array.from(document.querySelectorAll('[role="menuitem"]'))
+          .filter((item) => /^(Undo|Redo)$/.test(item.children[1].textContent))
+          .map((item) => item.children[2].textContent),
       })`);
     };
 
@@ -312,7 +312,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect(shift).toBe(0);
 
     const percents = await browser.evaluate<number[]>(
-      `Array.from(document.querySelectorAll(".rng input")).map((el) => Number.parseFloat(el.style.getPropertyValue("--pct")))`,
+      `Array.from(document.querySelectorAll('input[type="range"]')).map((el) => Number.parseFloat(el.style.getPropertyValue("--pct")))`,
     );
     expect(percents).toContain(100);
     expect(percents.every((pct) => pct >= 0 && pct <= 100)).toBe(true);
@@ -320,7 +320,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
 
   test("presets, variations, and reset keep the logo, and reset can be undone from its toast", async () => {
     await openStudio(BACKGROUND_WITH_LOGO);
-    for (const target of [".pcard", ".vtile"]) {
+    for (const target of ["section button:has(canvas)", "[data-variation]"]) {
       await click(target);
       const { background } = await settled();
       expect(background, target).toMatchObject(LOGO);
@@ -328,16 +328,16 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     }
 
     await openStudio(IMAGE_WITH_LOGO);
-    await click(".vtile");
+    await click("[data-variation]");
     expect((await settled()).avatar).toMatchObject({ ...LOGO, fit: "contain" });
     await undo();
 
-    await click(".pane.right .ph button", "Reset");
+    await click("aside header button", "Reset");
     expect(await toastText()).toBe("Design resetUndo");
     expect(
       await browser.evaluate<number>(`(() => {
         const rect = (selector) => document.querySelector(selector).getBoundingClientRect();
-        return rect(".meta").top - rect(".toast").bottom;
+        return rect('[data-region="output"]').top - rect('[role="status"]').bottom;
       })()`),
     ).toBeGreaterThan(0);
     expect((await settled()).avatar).toEqual({
@@ -346,11 +346,11 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
       ...carriedParams(IMAGE_WITH_LOGO.avatar),
     });
 
-    await click(".toast button", "Undo");
+    await click('[role="status"] button', "Undo");
     expect(await settled()).toEqual(IMAGE_WITH_LOGO);
     expect(await toastText()).toBeNull();
 
-    await click(".pane.right .ph button", "Reset");
+    await click("aside header button", "Reset");
     await browser.press("i");
     expect(await toastText()).toBeNull();
   }, 60_000);
@@ -370,24 +370,24 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
       };
     })()`);
 
-    await click('button.tile[data-pattern="image"]');
+    await click('[data-pattern="image"]');
     await onElement<void>(
-      ".fld label",
+      "section label[for]",
       "Pattern",
       `el.control.value = "image"; el.control.dispatchEvent(new Event("change", { bubbles: true }));`,
     );
-    expect(await onElement<string>(".fld label", "Pattern", "return el.control.value;")).toBe(
-      "checker",
-    );
-    await openMenu('button.tile[data-pattern="image"]');
+    expect(
+      await onElement<string>("section label[for]", "Pattern", "return el.control.value;"),
+    ).toBe("checker");
+    await openMenu('[data-pattern="image"]');
     expect(
       await onElement<string>(
-        ".ctxmenu > button",
+        '[role="menuitem"]',
         "Randomize with Image",
         `return el.getAttribute("aria-disabled");`,
       ),
     ).toBe("true");
-    await click(".ctxmenu > button", "Use Image");
+    await click('[role="menuitem"]', "Use Image");
     expect(await browser.evaluate<number>("window.pickerOpened")).toBe(3);
     expect(await settled()).toEqual(checker);
     expect(await history()).toEqual({ undo: false, redo: false });
@@ -398,10 +398,10 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect((await settled()).avatar.pattern).toBe("checker");
 
     const sections = await browser.evaluate<string[]>(
-      `Array.from(document.querySelectorAll(".sec h5 span:first-child")).map((el) => el.textContent)`,
+      `Array.from(document.querySelectorAll("section h5 span:first-child")).map((el) => el.textContent)`,
     );
     expect(sections).toEqual(expect.arrayContaining(["Image", "Interaction"]));
-    await onElement<void>(".url-import label", "Image URL", "");
+    await onElement<void>("section label", "Image URL", "");
 
     await browser.evaluate<void>(`(async () => {
       const canvas = document.createElement("canvas");
@@ -437,7 +437,9 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
       expect((await api.undo({})).design.avatar.seed).toBe(1);
 
       await waitFor(() =>
-        browser.evaluate<boolean>(`document.querySelector(".seed input").value === "1"`),
+        browser.evaluate<boolean>(
+          `document.querySelector('[data-region="toolbar"] input[type="number"]').value === "1"`,
+        ),
       );
     } finally {
       await browser.navigate("about:blank");

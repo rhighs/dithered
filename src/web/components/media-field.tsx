@@ -1,4 +1,6 @@
 import { type ReactElement, useEffect, useId, useRef, useState } from "react";
+import { Button } from "./button.tsx";
+import { Field } from "./field.tsx";
 
 export function UrlImport({
   label,
@@ -53,11 +55,11 @@ export function UrlImport({
   };
 
   return (
-    <div className="fld url-import" aria-busy={busy}>
-      <label htmlFor={id}>{label}</label>
+    <Field id={id} label={label} layout="action" aria-busy={busy}>
       <input
         id={id}
         type="text"
+        className="w-full min-w-0 rounded-sm border border-border bg-surface px-2 py-1.5 text-fg text-sm focus:border-accent focus:outline-hidden"
         inputMode="url"
         value={draft}
         placeholder="https://"
@@ -76,9 +78,9 @@ export function UrlImport({
           }
         }}
       />
-      <button
-        type="button"
-        className="go ghost sm"
+      <Button
+        variant="ghost"
+        size="sm"
         disabled={busy || !draft.trim()}
         aria-label={`Load ${label}`}
         onClick={() => {
@@ -86,12 +88,12 @@ export function UrlImport({
         }}
       >
         {busy ? "Loading" : "Load"}
-      </button>
+      </Button>
       {error ? (
-        <p id={`${id}-error`} className="hint field-error" role="alert">
+        <p id={`${id}-error`} className="col-span-full text-danger-fg text-xs" role="alert">
           {error}
         </p>
       ) : null}
-    </div>
+    </Field>
   );
 }

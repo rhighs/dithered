@@ -43,9 +43,9 @@ async function pressKey(
 }
 
 async function menuLabels(browser: CdpBrowserSession, submenu: boolean): Promise<string[]> {
-  const scope = submenu ? ".ctxmenu .ctxmenu" : ".ctxroot > .ctxmenu";
+  const scope = submenu ? '[role="menu"] [role="menu"]' : ':not([role="menu"]) > [role="menu"]';
   return await browser.evaluate<string[]>(
-    `Array.from(document.querySelectorAll(${JSON.stringify(`${scope} > button > .lbl`)})).map((label) => label.textContent ?? "")`,
+    `Array.from(document.querySelectorAll(${JSON.stringify(`${scope} > button > :nth-child(2)`)})).map((label) => label.textContent ?? "")`,
   );
 }
 
@@ -68,7 +68,7 @@ async function connectStudio(
 
   await waitFor(async () => {
     return await browser.evaluate<boolean>(
-      `Boolean(document.querySelector("button.agent.connected"))`,
+      `Boolean(document.querySelector('[data-agent="connected"]'))`,
     );
   });
 
@@ -121,10 +121,10 @@ describe.runIf(findChromeBinary() !== null)(
         themeInsideStage: boolean;
         agentInsideStage: boolean;
       }>(`(() => {
-      const toolbar = document.querySelector(".toolbar");
-      const stage = document.querySelector(".stage");
-      const theme = document.querySelector(".ca-theme");
-      const agent = document.querySelector("button.agent");
+      const toolbar = document.querySelector('[data-region="toolbar"]');
+      const stage = document.querySelector("main");
+      const theme = document.querySelector('fieldset[aria-label="Theme"]');
+      const agent = document.querySelector("[data-agent]");
       if (!toolbar || !stage || !theme || !agent) {
         return { overflows: true, themeInsideStage: false, agentInsideStage: false };
       }
@@ -155,7 +155,7 @@ describe.runIf(findChromeBinary() !== null)(
       }>(`(async () => {
       const waitFrame = () =>
         new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-      const animateButton = document.querySelector('.quick button[data-tip*="Space"]');
+      const animateButton = document.querySelector('[role="toolbar"] button[data-tip*="Space"]');
       const beforeAnimate = animateButton?.getAttribute("aria-pressed");
       const invertSwitch = Array.from(document.querySelectorAll('button[role="switch"]')).find(
         (el) => el.textContent?.includes("Invert"),
@@ -187,7 +187,7 @@ describe.runIf(findChromeBinary() !== null)(
         document.querySelector('fieldset[aria-label="Mode"] button[aria-pressed="true"]')?.textContent?.trim() ?? "";
       const focusedAfterArrow = document.activeElement?.textContent?.trim() ?? "";
       const patternAfterArrow =
-        document.querySelector('button.tile[aria-selected="true"]')?.getAttribute("data-pattern") ?? "";
+        document.querySelector('[data-pattern][aria-selected="true"]')?.getAttribute("data-pattern") ?? "";
 
       return {
         spacePreventedOnSwitch: spaceEvent.defaultPrevented,
@@ -211,7 +211,7 @@ describe.runIf(findChromeBinary() !== null)(
       expect(afterKeyboardDesign.background.pattern).toBe(beforeKeyboardDesign.background.pattern);
 
       const clickedPreset = await browser.evaluate<boolean>(`(() => {
-      const card = Array.from(document.querySelectorAll(".presetgrid button.pcard")).find(
+      const card = Array.from(document.querySelectorAll("aside button[aria-pressed]")).find(
         (entry) => entry.textContent?.includes("Paper Folds"),
       );
       if (!(card instanceof HTMLButtonElement)) {
@@ -244,10 +244,10 @@ describe.runIf(findChromeBinary() !== null)(
       });
       expect(afterRedo.background).toEqual(afterPreset.background);
 
-      await clickButton(browser, "button.agent");
+      await clickButton(browser, "[data-agent]");
       const watchedLabel = async (label: string): Promise<boolean> =>
         await browser.evaluate<boolean>(
-          `Boolean(document.querySelector(".watch .screen canvas")) && (document.querySelector(".watch .cap-line")?.textContent ?? "").includes(${JSON.stringify(label)})`,
+          `Boolean(document.querySelector('[role="dialog"] canvas')) && (document.querySelector('[role="dialog"] [aria-live]')?.textContent ?? "").includes(${JSON.stringify(label)})`,
         );
       expect(
         await waitFor(
@@ -258,10 +258,10 @@ describe.runIf(findChromeBinary() !== null)(
       await api.setDesign({ mode: "avatar", params: { seed: 91 }, note: "watch transition" });
       expect(await waitFor(async () => await watchedLabel("avatar, 1024×1024"))).toBe(true);
 
-      await browser.evaluate<void>(`document.querySelector(".watch")?.click()`);
-      expect(await browser.evaluate<boolean>(`document.querySelector(".watch") === null`)).toBe(
-        true,
-      );
+      await browser.evaluate<void>(`document.querySelector('[role="dialog"]')?.click()`);
+      expect(
+        await browser.evaluate<boolean>(`document.querySelector('[role="dialog"]') === null`),
+      ).toBe(true);
       await clickModeTab(browser, "Background");
 
       const { consoleErrors, pageErrors } = browser.errors();
@@ -306,7 +306,7 @@ describe.runIf(findChromeBinary() !== null)(
       await pressKey(browser, "z", { ctrlKey: true, shiftKey: true });
       expect(await avatarWhen((json) => json !== original)).toBe(randomized);
 
-      await browser.evaluate<void>(`document.querySelector("canvas.avatar")?.dispatchEvent(
+      await browser.evaluate<void>(`document.querySelector("canvas[data-mode]")?.dispatchEvent(
         new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 120 }),
       )`);
       const menu = await waitFor(async () => {
@@ -317,8 +317,8 @@ describe.runIf(findChromeBinary() !== null)(
 
       await clickButton(
         browser,
-        `.ctxmenu > button[data-index="${await browser.evaluate<string>(
-          `Array.from(document.querySelectorAll(".ctxmenu > button")).find((entry) => entry.querySelector(".lbl")?.textContent === "Go to")?.dataset.index ?? ""`,
+        `[role="menuitem"][data-index="${await browser.evaluate<string>(
+          `Array.from(document.querySelectorAll('[role="menuitem"]')).find((entry) => entry.children[1]?.textContent === "Go to")?.dataset.index ?? ""`,
         )}"]`,
       );
       const modes = await waitFor(async () => {
@@ -326,7 +326,7 @@ describe.runIf(findChromeBinary() !== null)(
         return labels.length > 0 ? labels : null;
       });
       expect(modes).toEqual(["Avatar", "Background"]);
-      await clickButton(browser, '.ctxmenu .ctxmenu > button[data-index="1"]');
+      await clickButton(browser, '[role="menu"] [role="menu"] > [data-index="1"]');
       expect(await waitFor(async () => (await activeMode(browser)) === "Background")).toBe(true);
 
       const dropZones = await browser.evaluate<string[]>(`(async () => {
@@ -345,7 +345,7 @@ describe.runIf(findChromeBinary() !== null)(
           bubbles: true, cancelable: true, clientX: 10, clientY: 10, dataTransfer: transferOf("dropped.png"),
         }));
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        const zones = Array.from(document.querySelectorAll(".drop.split strong")).map((entry) => entry.textContent ?? "");
+        const zones = Array.from(document.querySelectorAll('[data-region="drop"] strong')).map((entry) => entry.textContent ?? "");
         document.body.dispatchEvent(new DragEvent("drop", {
           bubbles: true, cancelable: true, clientX: 10, clientY: 10, dataTransfer: transferOf("dropped.png"),
         }));
@@ -398,7 +398,7 @@ describe.runIf(findChromeBinary() !== null)(
       server = await startDitheredServer({ port: server.port, stateFile, distDir: DIST_DIR });
       await waitFor(
         async () =>
-          await browser.evaluate<boolean>(`!document.querySelector("button.agent.connected")`),
+          await browser.evaluate<boolean>(`!document.querySelector('[data-agent="connected"]')`),
       );
 
       const held = await browser.evaluate<number>(`(() => {
