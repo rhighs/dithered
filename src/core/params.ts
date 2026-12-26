@@ -20,7 +20,6 @@ export {
 export {
   type Bounds,
   CELL_STYLES,
-  type CellStyleId,
   COLOR_MAPS,
   type ColorMapId,
   carriedParams,
@@ -30,9 +29,7 @@ export {
   DITHER_MOTIONS,
   DITHERS,
   type DitherId,
-  type DitherMotionId,
   DRIVES,
-  type DriveId,
   FITS,
   type FitId,
   FORMAT_SIDE,
@@ -43,7 +40,6 @@ export {
   INTERACTIONS,
   type InteractionId,
   MIRRORS,
-  type MirrorId,
   type Mode,
   ModeSchema,
   PARAM_BOUNDS,
@@ -55,5 +51,4 @@ export {
   ParamsSchema,
   type PatternId,
   SHAPES,
-  type ShapeId,
 } from "./params-schema.ts";

@@ -12,27 +12,20 @@ export class ServerError extends Data.TaggedError("ServerError")<{
   }
 }
 
-type DomainError = InvalidInput | MediaError | RenderError | FileError;
-
-const RESPONSES: Readonly<Record<DomainError["_tag"], readonly [number, string]>> = {
-  InvalidInput: [400, "bad-request"],
-  MediaError: [400, "media-error"],
-  FileError: [500, "file-error"],
-  RenderError: [500, "render-failed"],
-};
-
-function isDomainError(error: unknown): error is DomainError {
-  return [InvalidInput, MediaError, RenderError, FileError].some((type) => error instanceof type);
-}
+const RESPONSES = [
+  [InvalidInput, 400, "bad-request"],
+  [MediaError, 400, "media-error"],
+  [FileError, 500, "file-error"],
+  [RenderError, 500, "render-failed"],
+] as const;
 
 export function toServerError(error: unknown): ServerError {
   if (error instanceof ServerError) {
     return error;
   }
 
-  const [statusCode, code] = isDomainError(error)
-    ? RESPONSES[error._tag]
-    : ([500, "internal-error"] as const);
+  const [, statusCode = 500, code = "internal-error"] =
+    RESPONSES.find(([type]) => error instanceof type) ?? [];
   return new ServerError(statusCode, code, errorMessage(error), error);
 }
 

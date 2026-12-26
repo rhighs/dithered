@@ -24,7 +24,7 @@ import {
   sizeSchema,
 } from "./schemas.ts";
 
-export type McpTool = {
+type McpTool = {
   readonly definition: Tool;
   readonly call: (args: unknown) => Promise<CallToolResult>;
 };

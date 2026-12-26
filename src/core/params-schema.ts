@@ -119,21 +119,11 @@ export type PatternId = (typeof PATTERNS)[number]["id"];
 
 export type DitherId = (typeof DITHERS)[number]["id"];
 
-export type ShapeId = (typeof SHAPES)[number]["id"];
-
 export type FitId = (typeof FITS)[number]["id"];
 
 export type ColorMapId = (typeof COLOR_MAPS)[number]["id"];
 
-export type MirrorId = (typeof MIRRORS)[number]["id"];
-
-export type CellStyleId = (typeof CELL_STYLES)[number]["id"];
-
 export type InteractionId = (typeof INTERACTIONS)[number]["id"];
-
-export type DriveId = (typeof DRIVES)[number]["id"];
-
-export type DitherMotionId = (typeof DITHER_MOTIONS)[number]["id"];
 
 export type FormatId = (typeof FORMATS)[number]["id"];
 

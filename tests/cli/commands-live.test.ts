@@ -8,7 +8,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { afterEach, describe, expect, test } from "vitest";
 import WebSocket from "ws";
-import { EXIT_OK, EXIT_USAGE } from "../../src/cli/config.ts";
+import { EXIT_ERROR, EXIT_OK, EXIT_USAGE } from "../../src/cli/config.ts";
 import { runCli } from "../../src/cli/index.ts";
 import type { Envelope, ServerToTabMessage } from "../../src/core/protocol.ts";
 import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
@@ -287,6 +287,13 @@ describe("dithered CLI live server, MCP parity, and validation", () => {
         expect(refused.stderr, args.join(" ")).toContain(message);
       }
     }
+
+    const out = join(badFile, "art.html");
+    const unwritable = await runCli(["export", "html", "--state", stateFile, "--out", out], {
+      isTTY: false,
+    });
+    expect(unwritable.exitCode).toBe(EXIT_ERROR);
+    expect(unwritable.stderr).toContain(`Could not write ${out}`);
   });
 
   test("executes built dist-node/cli/index.js binary for CLI and stdio MCP", async () => {

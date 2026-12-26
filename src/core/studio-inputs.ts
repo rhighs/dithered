@@ -7,7 +7,7 @@ import {
   ParamKeySchema,
   ParamsPatchSchema,
   ParamsSchema,
-} from "./params-schema.ts";
+} from "./params.ts";
 import { VideoFormatSchema } from "./protocol.ts";
 
 const mode = Schema.optionalKey(ModeSchema);
