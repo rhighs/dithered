@@ -60,15 +60,15 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
 
   const sectionCount = (title: string): Promise<string | null> =>
     browser.evaluate(`(() => {
-      const heading = Array.from(document.querySelectorAll(".sec h5 button"))
+      const heading = Array.from(document.querySelectorAll("section h5 button"))
         .find((entry) => entry.firstChild.textContent === ${JSON.stringify(title)});
-      return heading.querySelector(".c").textContent;
+      return heading.lastChild.textContent;
     })()`);
 
   const toastNamed = (text: string): Promise<boolean> =>
     waitFor(() =>
       browser.evaluate<boolean>(
-        `(document.querySelector(".toast")?.textContent ?? "").includes(${JSON.stringify(text)})`,
+        `(document.querySelector('[role="status"]')?.textContent ?? "").includes(${JSON.stringify(text)})`,
       ),
     );
 
@@ -84,7 +84,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
       await browser.navigate(serve.url);
       await waitFor(() =>
         browser.evaluate<boolean>(
-          `document.querySelector('.seed input[type="number"]')?.value === "${seed}"`,
+          `document.querySelector('[data-region="toolbar"] input[type="number"]')?.value === "${seed}"`,
         ),
       );
     }, 60_000);
@@ -104,7 +104,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
       };
       await send("dragEnter");
       await send("dragOver");
-      await waitFor(() => exists(".drop"));
+      await waitFor(() => exists('[data-region="drop"]'));
       return () => send("drop");
     };
 
@@ -153,14 +153,14 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
       })()`);
 
     test("loads a file dropped on the logo button as the logo and one on the stage as the image", async () => {
-      await drop("wide.svg", ".logodrop");
+      await drop("wide.svg", '[data-drop-target="logo"]');
       await onServer("logo", "wide.svg");
-      expect(await exists(".drop")).toBe(false);
+      expect(await exists('[data-region="drop"]')).toBe(false);
       expect(await sectionCount("Image")).toBe("None");
 
-      await drop("icon.svg", ".stage .frame");
+      await drop("icon.svg", "canvas[data-mode]");
       await onServer("image", "icon.svg");
-      expect(await exists(".drop")).toBe(false);
+      expect(await exists('[data-region="drop"]')).toBe(false);
       await onServer("logo", "wide.svg");
     }, 60_000);
 
@@ -175,17 +175,17 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
       ];
 
       for (const cancel of cancels) {
-        await dragOver("icon.svg", ".stage .frame");
+        await dragOver("icon.svg", "canvas[data-mode]");
         await cancel();
-        await waitFor(async () => !(await exists(".drop")));
+        await waitFor(async () => !(await exists('[data-region="drop"]')));
       }
 
       expect(await sectionCount("Image")).toBe("None");
     }, 60_000);
 
     test.each<[string, () => Promise<void>]>([
-      ["dropped on the stage", () => drop("note.txt", ".stage .frame")],
-      ["dropped on the logo button", () => drop("note.txt", ".logodrop")],
+      ["dropped on the stage", () => drop("note.txt", "canvas[data-mode]")],
+      ["dropped on the logo button", () => drop("note.txt", '[data-drop-target="logo"]')],
       ["chosen as the logo", () => choose("note.txt", 0)],
       ["chosen as the image", () => choose("note.txt", 1)],
     ])(
@@ -201,7 +201,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
 
         await offer();
         await toastNamed("PNG, JPG, WebP, GIF, AVIF, BMP or SVG");
-        expect(await exists(".drop")).toBe(false);
+        expect(await exists('[data-region="drop"]')).toBe(false);
         expect([await sectionCount("Image"), await sectionCount("Logo")]).toEqual([
           "1024×1024",
           "None",
@@ -311,7 +311,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
           VideoEncoder.prototype.encode = function (frame, ...rest) {
             ctx.drawImage(frame, 0, 0, 1, 1);
             const [light] = ctx.getImageData(0, 0, 1, 1).data;
-            encoded.push({ light, image: document.querySelector(".imgrow .l")?.textContent ?? "" });
+            encoded.push({ light, image: document.querySelector("section span[title]")?.textContent ?? "" });
             if (encoded.length === 3) ${change};
             return native.call(this, frame, ...rest);
           };
@@ -377,7 +377,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
         localStorage.setItem("dither.design", ${JSON.stringify(design)});
       })()`);
       await browser.navigate(url);
-      await waitFor(() => exists(".sec"));
+      await waitFor(() => exists("section"));
     };
 
     const requested = (): Promise<string[]> =>

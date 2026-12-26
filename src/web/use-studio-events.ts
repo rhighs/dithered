@@ -25,7 +25,9 @@ export function useDropAndPaste(options: {
         event.clientY >= rect.top &&
         event.clientY <= rect.bottom;
       return (
-        inZone || (event.target instanceof Element && event.target.closest(".logodrop") !== null)
+        inZone ||
+        (event.target instanceof Element &&
+          event.target.closest('[data-drop-target="logo"]') !== null)
       );
     };
 
@@ -38,7 +40,7 @@ export function useDropAndPaste(options: {
 
       event.preventDefault();
       onDraggingChange(true);
-      logoZoneRef.current?.classList.toggle("hot", isOverLogo(event));
+      logoZoneRef.current?.toggleAttribute("data-hot", isOverLogo(event));
     };
 
     const onDragLeave = (event: DragEvent): void => {

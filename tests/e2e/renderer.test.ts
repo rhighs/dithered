@@ -228,7 +228,7 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
   const stagePaints = async (): Promise<boolean> =>
     await waitFor(() =>
       browser.evaluate<boolean>(`(() => {
-        const canvas = document.querySelector("canvas.avatar");
+        const canvas = document.querySelector("canvas[data-mode]");
         return Boolean(canvas) && lab.colors(canvas) > 1;
       })()`),
     );
@@ -244,9 +244,9 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
 
   test("repaints the studio stage after a restored context and offers Retry when a rebuild fails", async () => {
     await mountStudio();
-    expect(await textOf(".error")).toBe("");
+    expect(await textOf('main [role="alert"]')).toBe("");
 
-    const stage = `document.querySelector("canvas.avatar")`;
+    const stage = `document.querySelector("canvas[data-mode]")`;
     await browser.evaluate<void>(`(async () => {
       window.firstStage = ${stage};
       await lab.lose(firstStage);
@@ -264,9 +264,9 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
       await lab.restore(firstStage);
     })()`);
     const failed = async (): Promise<string> =>
-      await waitFor(async () => (await textOf('.error[role="alert"]')) || null);
+      await waitFor(async () => (await textOf('main [role="alert"]')) || null);
     const retry = async (): Promise<void> => {
-      await browser.evaluate<void>(`document.querySelector(".error button").click()`);
+      await browser.evaluate<void>(`document.querySelector('main [role="alert"] button').click()`);
     };
     expect(await failed()).toBe("shader: link failedRetry");
     await retry();
@@ -275,16 +275,16 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     await browser.evaluate<void>(`repair()`);
     await retry();
     expect(await stagePaints()).toBe(true);
-    expect(await textOf(".error")).toBe("");
+    expect(await textOf('main [role="alert"]')).toBe("");
     expect(await browser.evaluate<boolean>(`${stage} === firstStage`)).toBe(false);
   }, 60_000);
 
   test("keeps queued thumbnails while their context is lost and paints them after it returns", async () => {
     await mountStudio();
-    const tiles = `Array.from(document.querySelectorAll("button.tile .thumb"), lab.fingerprint).join()`;
+    const tiles = `Array.from(document.querySelectorAll("[data-pattern] canvas"), lab.fingerprint).join()`;
     await waitFor(() =>
       browser.evaluate<boolean>(
-        `Array.from(document.querySelectorAll(".thumb"))
+        `Array.from(document.querySelectorAll("button canvas"))
           .filter((thumb) => thumb.getBoundingClientRect().top < innerHeight - 1)
           .every((thumb) => lab.colors(thumb) > 1)`,
       ),
@@ -306,18 +306,18 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     await mountStudio();
     await browser.evaluate<void>(`lab.capBuffer(700)`);
     const limitToast = async (): Promise<boolean> =>
-      await waitFor(async () => (await textOf(".toast")).includes("700×700"));
+      await waitFor(async () => (await textOf('[role="status"]')).includes("700×700"));
 
     await pressKey("s");
     expect(await limitToast()).toBe(true);
-    await waitFor(async () => (await textOf(".toast")) === "");
+    await waitFor(async () => (await textOf('[role="status"]')) === "");
 
-    await browser.evaluate<void>(`document.querySelector("canvas.avatar").dispatchEvent(
+    await browser.evaluate<void>(`document.querySelector("canvas[data-mode]").dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 300, clientY: 120 }),
     )`);
     await waitFor(() =>
       browser.evaluate<boolean>(`(() => {
-        const label = Array.from(document.querySelectorAll(".ctxmenu .lbl")).find((entry) => entry.textContent === "Copy PNG");
+        const label = Array.from(document.querySelectorAll('[role="menuitem"] > span')).find((entry) => entry.textContent === "Copy PNG");
         label?.closest("button").click();
         return Boolean(label);
       })()`),
@@ -325,7 +325,7 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     expect(await limitToast()).toBe(true);
   }, 60_000);
 
-  const agent = `document.querySelector(".watch .screen canvas")`;
+  const agent = `document.querySelector('[role="dialog"] canvas')`;
   const agentPaints = async (): Promise<boolean> =>
     await waitFor(() => browser.evaluate<boolean>(`Boolean(${agent}) && lab.colors(${agent}) > 1`));
   const mountAgentView = async (): Promise<void> => {
@@ -391,12 +391,12 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
       lab.setSourceImage(lab.image);
       show({ ...lab.params });
     })()`);
-    await waitFor(async () => (await textOf(".watch .screen")).includes("48×48"));
+    await waitFor(async () => (await textOf('[role="dialog"] > :first-child')).includes("48×48"));
     await browser.evaluate<void>(`(() => {
       uncap();
       show({ ...lab.params });
     })()`);
-    await waitFor(async () => (await textOf(".watch .screen")) === "");
+    await waitFor(async () => (await textOf('[role="dialog"] > :first-child')) === "");
 
     await browser.evaluate<void>(`hide()`);
     await waitFor(() => browser.evaluate<boolean>(`agent.getContext("webgl2").isContextLost()`));

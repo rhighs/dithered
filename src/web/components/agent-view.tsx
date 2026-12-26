@@ -12,6 +12,34 @@ const LINGER_MS = 6000;
 
 const FEED_ROWS = 6;
 
+const DOTS = {
+  idle: "bg-fg-4",
+  running: "bg-accent motion-safe:animate-pulse-fast",
+  ok: "bg-ok",
+  error: "bg-danger",
+};
+
+function StatusDot({
+  state,
+  className = "",
+}: {
+  state: keyof typeof DOTS;
+  className?: string;
+}): ReactElement {
+  return (
+    <i
+      className={`size-1.75 shrink-0 rounded-full ${DOTS[state]} ${className}`}
+      aria-hidden="true"
+    />
+  );
+}
+
+const ROWS = {
+  running: "bg-accent-soft",
+  ok: "",
+  error: "bg-danger-soft text-center",
+};
+
 function useFreshActivity(log: Activity[]): boolean {
   const [now, setNow] = useState(() => Date.now());
   const last = log.at(-1);
@@ -50,13 +78,18 @@ export function AgentBadge({
   return (
     <button
       type="button"
-      className={`agent ${status}${failed ? " failed" : ""}`}
+      className="inline-flex h-6 min-w-0 max-w-[min(240px,100%)] items-center gap-1.5 rounded-full bg-accent-soft px-2 font-medium text-accent-fg text-sm"
+      data-agent={status}
       data-tip="Watch the agent's canvas"
       onClick={onWatch}
     >
-      <i />
-      <span className="l">{current ? current.title : "Agent"}</span>
-      {log.length > 0 ? <span className="n mono">{log.length}</span> : null}
+      <i
+        className={`size-1.5 shrink-0 rounded-full ${failed ? "bg-danger" : "bg-accent"} ${status === "busy" ? "motion-safe:animate-pulse" : ""}`}
+      />
+      <span className="truncate">{current ? current.title : "Agent"}</span>
+      {log.length > 0 ? (
+        <span className="rounded-full bg-accent/18 px-1.25 font-mono text-2xs">{log.length}</span>
+      ) : null}
     </button>
   );
 }
@@ -68,14 +101,18 @@ export function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null 
   }
 
   return (
-    <ol className="feed" aria-live="polite" aria-label="Agent activity">
+    <ol
+      className="pointer-events-none absolute bottom-3 left-3 z-3 max-h-[calc(100%-1.5rem)] w-[min(360px,calc(100%-1.5rem))] animate-rise overflow-auto rounded-lg bg-surface/90 p-1.5 text-sm shadow-md backdrop-blur-sm forced-colors:outline"
+      aria-live="polite"
+      aria-label="Agent activity"
+    >
       {log.slice(-FEED_ROWS).map((entry) => (
-        <li key={entry.id} className={entry.state}>
-          <i aria-hidden="true" />
-          <div>
-            <div className="t">
+        <li key={entry.id} className={`flex gap-2 rounded-md px-2 py-1.5 ${ROWS[entry.state]}`}>
+          <StatusDot state={entry.state} className="mt-1.5" />
+          <div className="min-w-0 flex-1">
+            <div className="flex justify-between gap-2 font-medium text-fg">
               <span>{entry.title}</span>
-              <span className="mono">
+              <span className="shrink-0 font-mono font-normal text-fg-3 text-xs">
                 {entry.state === "running"
                   ? entry.progress !== undefined
                     ? `${Math.round(entry.progress * 100)}%`
@@ -85,11 +122,20 @@ export function ActivityFeed({ log }: { log: Activity[] }): ReactElement | null 
                     : ""}
               </span>
             </div>
-            {entry.note ? <div className="why">{entry.note}</div> : null}
-            {entry.detail ? <div className="d mono">{entry.detail}</div> : null}
+            {entry.note ? <div className="text-fg-2 italic">{entry.note}</div> : null}
+            {entry.detail ? (
+              <div
+                className={`wrap-anywhere font-mono text-xs ${entry.state === "error" ? "text-danger-fg" : "text-fg-3"}`}
+              >
+                {entry.detail}
+              </div>
+            ) : null}
             {entry.state === "running" && entry.progress !== undefined ? (
-              <div className="bar">
-                <b style={{ width: `${entry.progress * 100}%` }} />
+              <div className="mt-1 h-0.75 overflow-hidden rounded-2xs bg-border">
+                <b
+                  className="block h-full bg-accent transition-[width] ease-linear"
+                  style={{ width: `${entry.progress * 100}%` }}
+                />
               </div>
             ) : null}
           </div>
@@ -293,7 +339,7 @@ export function AgentView({
 
   return (
     <div
-      className="watch"
+      className="scheme-dark fixed inset-0 z-60 flex animate-rise cursor-zoom-out flex-col items-center justify-center gap-4 bg-black text-fg"
       role="dialog"
       aria-modal="true"
       aria-label="Agent canvas, read-only"
@@ -305,26 +351,30 @@ export function AgentView({
         }
       }}
     >
-      <div ref={holder} className="screen" style={{ width: view.width, height: view.height }}>
-        {failed ? <span className="mono dim">{failed}</span> : null}
+      <div
+        ref={holder}
+        className={`grid place-items-center [&_canvas]:pixelated ${failed ? "[&_canvas]:hidden" : ""}`}
+        style={{ width: view.width, height: view.height }}
+      >
+        {failed ? <span className="font-mono text-fg-3 text-xs">{failed}</span> : null}
       </div>
       <div
-        className={`cap-line ${current ? "running" : (last?.state ?? "idle")}`}
+        className="flex max-w-[min(960px,calc(100vw-96px))] items-center gap-3 text-sm"
         aria-live="polite"
       >
-        <i aria-hidden="true" />
-        <span className="what">
+        <StatusDot state={current ? "running" : (last?.state ?? "idle")} />
+        <span className="truncate">
           {step
             ? step.title
             : status === "offline"
               ? "Agent not connected"
               : "Waiting for the agent"}
-          {step?.note ? <em>, {step.note}</em> : null}
+          {step?.note ? <em className="text-fg-2">, {step.note}</em> : null}
           {current?.progress !== undefined ? (
-            <span className="mono"> {Math.round(current.progress * 100)}%</span>
+            <span className="font-mono"> {Math.round(current.progress * 100)}%</span>
           ) : null}
         </span>
-        <span className="mono dim">
+        <span className="shrink-0 font-mono text-fg-3 text-xs">
           {label}, {width}×{height}, read-only. Esc closes
         </span>
       </div>

@@ -189,7 +189,10 @@ export function App(): ReactElement {
   const pixel = Math.min(out.width, out.height) / params.cells;
 
   return (
-    <div className={studio.focus ? "app focus" : "app"}>
+    <div
+      className="group/app grid min-h-svh grid-cols-[1fr] bg-canvas transition-[grid-template-columns] duration-base md:h-screen md:min-h-0 md:grid-cols-[1fr_var(--width-inspector-compact)] md:data-focus:grid-cols-[1fr_0] lg:grid-cols-[var(--width-rail)_1fr_var(--width-inspector)] lg:data-focus:grid-cols-[0_1fr_0]"
+      data-focus={studio.focus || undefined}
+    >
       <PatternRail
         tiles={tiles}
         activePattern={params.pattern}
@@ -198,7 +201,7 @@ export function App(): ReactElement {
         onSelectPattern={selectPattern}
       />
 
-      <main className="stage">
+      <main className="flex min-h-svh min-w-0 flex-col items-center gap-4 overflow-hidden px-3 pb-4 md:min-h-0 md:px-6">
         <StudioToolbar
           mode={mode}
           params={params}
@@ -234,7 +237,7 @@ export function App(): ReactElement {
           onPickImage={pickImage}
         />
 
-        <div className="meta mono">
+        <div className="-mt-2 shrink-0 font-mono text-fg-3 text-xs" data-region="output">
           {mode === "background" ? `${formatLabel}, ` : ""}
           {out.width}×{out.height},{" "}
           {pixel >= 1 ? `${Number(pixel.toFixed(1))} px cells` : `${params.cells} cells`},{" "}

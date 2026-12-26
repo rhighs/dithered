@@ -11,6 +11,7 @@ import {
 import type { Mode, Params } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import { ActivityFeed } from "../components/agent-view.tsx";
+import { Button } from "../components/button.tsx";
 import { Ic } from "../components/controls.tsx";
 import { fitBox } from "../components/thumb.tsx";
 import { advancePhase, NO_POINTER, pointerIn, Renderer } from "../renderer.ts";
@@ -252,18 +253,23 @@ export function ArtStage({
   const live = params.interact !== "none";
 
   return (
-    <div className={`frame${bridgeStatus === "busy" ? " working" : ""}`} ref={areaRef}>
+    <div
+      className="relative mt-2 grid min-h-0 flex-[1_1_0] place-items-center self-stretch overflow-hidden [anchor-name:--frame] max-md:mt-0"
+      ref={areaRef}
+    >
       {error ? (
-        <div className="error" role="alert">
+        <div
+          className="wrap-anywhere grid size-full max-h-120 max-w-120 place-content-center-safe justify-items-center gap-4 overflow-auto rounded-lg bg-danger-soft p-6 text-center text-danger-fg"
+          role="alert"
+        >
           <span>{error}</span>
-          <button type="button" className="go" onClick={() => setError(null)}>
-            Retry
-          </button>
+          <Button onClick={() => setError(null)}>Retry</Button>
         </div>
       ) : (
         <canvas
           ref={canvasRef}
-          className={`avatar ${mode}${live ? " live" : ""}`}
+          className={`pixelated checkerboard shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
+          data-mode={mode}
           style={{ width: view.width, height: view.height }}
           aria-label={`${params.pattern} ${mode}`}
           onPointerMove={live ? onPointer : undefined}
@@ -295,9 +301,13 @@ export function ArtStage({
       )}
       <ActivityFeed log={bridgeLog} />
       {params.pattern === "image" && !hasImage && !error ? (
-        <button type="button" className="empty" onClick={onPickImage}>
+        <button
+          type="button"
+          className="absolute inset-0 m-auto flex h-35 w-65 flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
+          onClick={onPickImage}
+        >
           <Ic name="upload" size={26} />
-          <strong>Drop an image</strong>
+          <strong className="font-semibold text-fg text-lg">Drop an image</strong>
           <span>or paste it, or click to choose a file</span>
         </button>
       ) : null}

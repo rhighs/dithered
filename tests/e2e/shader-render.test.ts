@@ -290,20 +290,22 @@ describe.runIf(findChromeBinary() !== null)("shader rendering (headless Chromium
         `Array.from(document.querySelectorAll("button")).find((button) => button.textContent?.includes("From image")).click()`,
       );
       return await browser.evaluate<string[]>(`new Promise((resolve) => setTimeout(() => resolve(
-        Array.from(document.querySelectorAll(".swatches input")).map((input) => input.value),
+        Array.from(document.querySelectorAll('input[aria-label^="Colour "]')).map((input) => input.value),
       ), 100))`);
     };
     const toastWith = async (text: string): Promise<string> =>
       await waitFor(async () => {
         const shown = await browser.evaluate<string>(
-          `document.querySelector(".toast")?.textContent ?? ""`,
+          `document.querySelector('[role="status"]')?.textContent ?? ""`,
         );
         return shown.includes(text) ? shown : null;
       });
 
     expect(
       await waitFor(() =>
-        browser.evaluate<boolean>(`Boolean(document.querySelector(".swatches"))`),
+        browser.evaluate<boolean>(
+          `Boolean(document.querySelector('input[aria-label^="Colour "]'))`,
+        ),
       ),
     ).toBe(true);
     expect(await paletteAfter("solid", ["#336699"])).toEqual(DEFAULTS.palette);
