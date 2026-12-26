@@ -18,6 +18,7 @@ import {
   nativeAvatarSide,
   outputSizeFor,
   readStoredLogo,
+  sameStill,
 } from "../../src/web/studio-persistence.ts";
 
 describe("same-origin bridge probe and URL helpers", () => {
@@ -97,10 +98,45 @@ describe("studio persistence and art derivation helpers", () => {
     const variations = buildVariations(image, "avatar", 1);
 
     expect(variations).toHaveLength(8);
-    for (const variation of variations) {
-      expect(variation).toMatchObject({ ...logo, fit: "contain" });
+    for (const { params } of variations) {
+      expect(params).toMatchObject({ ...logo, fit: "contain" });
     }
-    expect(variations.some((variation) => variation.pattern === "image")).toBe(true);
+    expect(variations.some(({ params }) => params.pattern === "image")).toBe(true);
+  });
+
+  test("keeps variation ids per slot and builds them from still fields only", () => {
+    const first = buildVariations(DEFAULTS, "avatar", 1);
+    const rerolled = buildVariations(DEFAULTS, "avatar", 2);
+    expect(new Set(first.map(({ id }) => id)).size).toBe(8);
+    expect(rerolled.map(({ id }) => id)).toEqual(first.map(({ id }) => id));
+    expect(rerolled).not.toEqual(first);
+    expect(buildVariations({ ...DEFAULTS, scale: 3 }, "avatar", 1)).toEqual(first);
+  });
+
+  test("sameStill ignores motion and pointer fields and notices every other change", () => {
+    const moving = {
+      ...DEFAULTS,
+      palette: [...DEFAULTS.palette],
+      animate: !DEFAULTS.animate,
+      drive: "scroll" as const,
+      speed: 4,
+      interact: "ripple" as const,
+      interactRadius: 2,
+      interactStrength: 3,
+      interactEase: 0,
+    };
+    expect(sameStill(DEFAULTS, moving)).toBe(true);
+    expect(sameStill(moving, DEFAULTS)).toBe(true);
+
+    for (const change of [
+      { scale: 3 },
+      { phase: 1 },
+      { steps: 4 },
+      { ditherMotion: "flow" as const },
+      { palette: ["#000000", "#ffffff"] },
+    ]) {
+      expect(sameStill(DEFAULTS, { ...moving, ...change }), JSON.stringify(change)).toBe(false);
+    }
   });
 
   test("awaits media readiness barrier in handleBridgeRequest before rendering", async () => {

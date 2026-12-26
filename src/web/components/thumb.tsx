@@ -1,14 +1,19 @@
 import { type ReactElement, useEffect, useRef } from "react";
-import { encode, type Params } from "../../core/params.ts";
+import type { Params } from "../../core/params.ts";
 import { Renderer } from "../renderer.ts";
+import { sameStill } from "../studio-persistence.ts";
+
+type ThumbJob = { visible: boolean; paint: (() => void) | null };
 
 let sharedRenderer: Renderer | null = null;
 
-const pendingThumbJobs = new Map<HTMLCanvasElement, () => void>();
+const thumbQueue = new Set<ThumbJob>();
 
 let thumbFrameId = 0;
 
 const THUMBS_PER_FRAME = 4;
+
+const VISIBLE_RATIO = 0.01;
 
 function thumbRenderer(): Renderer {
   if (!sharedRenderer) {
@@ -34,8 +39,14 @@ function flushThumbQueue(): void {
 
   let rendered = 0;
 
-  for (const [canvas, paint] of pendingThumbJobs) {
-    pendingThumbJobs.delete(canvas);
+  for (const job of thumbQueue) {
+    thumbQueue.delete(job);
+    if (!job.visible || !job.paint) {
+      continue;
+    }
+
+    const { paint } = job;
+    job.paint = null;
     paint();
     rendered++;
 
@@ -44,22 +55,50 @@ function flushThumbQueue(): void {
     }
   }
 
-  if (pendingThumbJobs.size > 0) {
+  if (thumbQueue.size > 0) {
     requestThumbFlush();
   }
 }
 
-function scheduleThumbPaint(canvas: HTMLCanvasElement, paint: () => void): () => void {
-  pendingThumbJobs.set(canvas, paint);
-  requestThumbFlush();
+function queueThumb(job: ThumbJob): void {
+  if (job.visible && job.paint) {
+    thumbQueue.add(job);
+    requestThumbFlush();
+  }
+}
 
-  return () => {
-    pendingThumbJobs.delete(canvas);
-    if (pendingThumbJobs.size === 0 && thumbFrameId !== 0) {
-      window.cancelAnimationFrame(thumbFrameId);
-      thumbFrameId = 0;
-    }
-  };
+function paintThumb(
+  canvas: HTMLCanvasElement,
+  params: Params,
+  width: number,
+  height: number,
+): void {
+  const pixelWidth = Math.round(width * devicePixelRatio);
+  const pixelHeight = Math.round(height * devicePixelRatio);
+  let renderer: Renderer;
+  try {
+    renderer = thumbRenderer();
+    renderer.render(params, pixelWidth, pixelHeight, params.phase);
+  } catch (error) {
+    console.error(error);
+    return;
+  }
+
+  canvas.width = pixelWidth;
+  canvas.height = pixelHeight;
+
+  const ctx = canvas.getContext("2d");
+  ctx?.clearRect(0, 0, pixelWidth, pixelHeight);
+  ctx?.drawImage(renderer.canvas, 0, 0);
+}
+
+export function useStill(params: Params): Params {
+  const ref = useRef(params);
+  if (!sameStill(ref.current, params)) {
+    ref.current = params;
+  }
+
+  return ref.current;
 }
 
 export function Thumb({
@@ -74,45 +113,45 @@ export function Thumb({
   version: number;
 }): ReactElement {
   const ref = useRef<HTMLCanvasElement>(null);
-  const latestParams = useRef(params);
-  latestParams.current = params;
-  const key = encode(params);
+  const jobRef = useRef<ThumbJob>({ visible: false, paint: null });
+  const still = useStill(params);
 
   useEffect(() => {
-    void key;
+    const canvas = ref.current;
+    const job = jobRef.current;
+    if (!canvas) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        job.visible = (entries.at(-1)?.intersectionRatio ?? 0) >= VISIBLE_RATIO;
+        queueThumb(job);
+      },
+      { threshold: VISIBLE_RATIO },
+    );
+
+    observer.observe(canvas);
+    return () => {
+      observer.disconnect();
+      thumbQueue.delete(job);
+    };
+  }, []);
+
+  useEffect(() => {
     void version;
     const canvas = ref.current;
     if (!canvas) {
       return;
     }
 
-    return scheduleThumbPaint(canvas, () => {
-      if (!canvas.isConnected) {
-        return;
-      }
+    jobRef.current.paint = () => paintThumb(canvas, still, width, height);
+    queueThumb(jobRef.current);
+  }, [still, width, height, version]);
 
-      const pixelWidth = Math.round(width * devicePixelRatio);
-      const pixelHeight = Math.round(height * devicePixelRatio);
-      const current = latestParams.current;
-      let renderer: Renderer;
-      try {
-        renderer = thumbRenderer();
-        renderer.render(current, pixelWidth, pixelHeight, current.phase);
-      } catch (error) {
-        console.error(error);
-        return;
-      }
-
-      canvas.width = pixelWidth;
-      canvas.height = pixelHeight;
-
-      const ctx = canvas.getContext("2d");
-      ctx?.clearRect(0, 0, pixelWidth, pixelHeight);
-      ctx?.drawImage(renderer.canvas, 0, 0);
-    });
-  }, [key, width, height, version]);
-
-  return <canvas ref={ref} className="thumb" style={{ width, height }} />;
+  return (
+    <canvas ref={ref} className="thumb" style={{ width, height, aspectRatio: width / height }} />
+  );
 }
 
 export function fitBox(

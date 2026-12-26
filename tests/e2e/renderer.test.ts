@@ -284,7 +284,9 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     const tiles = `Array.from(document.querySelectorAll("button.tile .thumb"), lab.fingerprint).join()`;
     await waitFor(() =>
       browser.evaluate<boolean>(
-        `Array.from(document.querySelectorAll(".thumb")).every((thumb) => lab.colors(thumb) > 1)`,
+        `Array.from(document.querySelectorAll(".thumb"))
+          .filter((thumb) => thumb.getBoundingClientRect().top < innerHeight - 1)
+          .every((thumb) => lab.colors(thumb) > 1)`,
       ),
     );
     const before = await browser.evaluate<string>(tiles);

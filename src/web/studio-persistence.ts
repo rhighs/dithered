@@ -147,10 +147,27 @@ export function isDeepEqual(left: unknown, right: unknown): boolean {
   );
 }
 
-export function buildVariations(params: Params, mode: Mode, variationSeed: number): Params[] {
+export function sameStill(left: Params, right: Params): boolean {
+  const { animate, drive, speed, interact, interactRadius, interactStrength, interactEase } = right;
+  const motion = {
+    animate,
+    drive,
+    speed,
+    interact,
+    interactRadius,
+    interactStrength,
+    interactEase,
+  };
+  return isDeepEqual({ ...left, ...motion }, right);
+}
+
+export type Variation = { id: string; params: Params };
+
+export function buildVariations(params: Params, mode: Mode, variationSeed: number): Variation[] {
   const random = rng(variationSeed * 7919 + params.seed);
-  return Array.from({ length: VARIATION_COUNT }, () =>
-    randomize(
+  return Array.from({ length: VARIATION_COUNT }, (_, slot) => ({
+    id: String(slot),
+    params: randomize(
       Math.floor(random() * 2 ** 31),
       {
         palette: params.palette,
@@ -165,5 +182,5 @@ export function buildVariations(params: Params, mode: Mode, variationSeed: numbe
       },
       mode,
     ),
-  );
+  }));
 }

@@ -1,10 +1,15 @@
 import type { ReactElement } from "react";
-import { encode, type Mode, type Params } from "../../core/params.ts";
+import type { Mode, Params } from "../../core/params.ts";
 import { Ic, Segmented } from "../components/controls.tsx";
 import { Thumb } from "../components/thumb.tsx";
 import type { VideoOptions } from "../export.ts";
 import { AspectGlyph } from "../panels/presets.tsx";
-import { AVATAR_SIZES, type AvatarSize, nativeAvatarSide } from "../studio-persistence.ts";
+import {
+  AVATAR_SIZES,
+  type AvatarSize,
+  nativeAvatarSide,
+  type Variation,
+} from "../studio-persistence.ts";
 
 export function VariationsStrip({
   variations,
@@ -13,7 +18,7 @@ export function VariationsStrip({
   onReroll,
   onSelect,
 }: {
-  variations: readonly Params[];
+  variations: readonly Variation[];
   thumbSize: { width: number; height: number };
   imageVersion: number;
   onReroll: () => void;
@@ -28,26 +33,23 @@ export function VariationsStrip({
         </button>
       </div>
       <div className="vrow">
-        {variations.map((variation) => {
-          const encoded = encode(variation);
-          return (
-            <button
-              key={encoded}
-              type="button"
-              className="vtile"
-              data-variation={encoded}
-              onClick={() => onSelect(variation)}
-              aria-label={`Use ${variation.pattern} variation`}
-            >
-              <Thumb
-                params={variation}
-                width={thumbSize.width}
-                height={thumbSize.height}
-                version={imageVersion}
-              />
-            </button>
-          );
-        })}
+        {variations.map(({ id, params }) => (
+          <button
+            key={id}
+            type="button"
+            className="vtile"
+            data-variation={id}
+            onClick={() => onSelect(params)}
+            aria-label={`Use ${params.pattern} variation`}
+          >
+            <Thumb
+              params={params}
+              width={thumbSize.width}
+              height={thumbSize.height}
+              version={imageVersion}
+            />
+          </button>
+        ))}
       </div>
     </div>
   );

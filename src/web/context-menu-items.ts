@@ -1,7 +1,6 @@
 import {
   carriedParams,
   type Design,
-  encode,
   type Mode,
   PATTERNS,
   type Params,
@@ -11,12 +10,13 @@ import {
 import type { MenuItem } from "./components/context-menu.tsx";
 import type { LoadedImage } from "./image.ts";
 import { HISTORY_KEYS } from "./shortcuts.ts";
+import type { Variation } from "./studio-persistence.ts";
 
 export type ContextMenuDeps = {
   mode: Mode;
   design: Design;
   params: Params;
-  variations: readonly Params[];
+  variations: readonly Variation[];
   image: LoadedImage | null;
   logo: LoadedImage | null;
   canUndo: boolean;
@@ -90,10 +90,8 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
     ];
   }
 
-  const variationKey = target?.closest<HTMLElement>("[data-variation]")?.dataset["variation"];
-  const variation = variationKey
-    ? deps.variations.find((item) => encode(item) === variationKey)
-    : undefined;
+  const slot = target?.closest<HTMLElement>("[data-variation]")?.dataset["variation"];
+  const variation = deps.variations.find((item) => item.id === slot);
 
   const logoItems: MenuItem[] = deps.logo
     ? [
@@ -112,7 +110,7 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       ? ([
           {
             label: "Use this variation",
-            run: () => deps.commitDesign({ ...deps.design, [deps.mode]: variation }),
+            run: () => deps.commitDesign({ ...deps.design, [deps.mode]: variation.params }),
           },
           "-",
         ] as MenuItem[])
