@@ -224,7 +224,9 @@ float pattern(vec2 q, vec2 p) {
   }
   if (uPattern == 17) {
     float band = fbm(vec2(q.x * 0.6, q.y * 0.15) + so + dr(0.3));
-    return clamp(0.5 + 0.5 * sin(q.x * 1.5 + band * 6.0) * (1.0 - abs(p.y) * 0.6) + p.y * -0.25, 0.0, 1.0);
+    float y = p.y * min(uRes.x, uRes.y) / uRes.y;
+    float amp = max(1.0 - abs(y) * 0.6, 0.0);
+    return clamp(0.5 + 0.5 * sin(q.x * 1.5 + band * 6.0) * amp + y * -0.25, 0.0, 1.0);
   }
   if (uPattern == 18) {
     float n = floor(k) + 2.0;
