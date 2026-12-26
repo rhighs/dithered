@@ -277,12 +277,14 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
       {
         name: "removed",
         fps: 12,
+        params: { pattern: "image" },
         change: `document.querySelector('[aria-label="Remove image"]').click()`,
         after: "",
       },
       {
-        name: "replaced",
+        name: "replaced in a blend",
         fps: 30,
+        params: { pattern: "ridges", vignette: 0, imageMix: 1 },
         change: `(() => {
           const files = new DataTransfer();
           files.items.add(window.replacement);
@@ -292,12 +294,13 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
         })()`,
         after: "black.png",
       },
-    ])(
+    ] as const)(
       "a video keeps the image it started with when that image is $name",
       async (scenario) => {
-        const { fps, change, after } = scenario;
+        const { fps, params, change, after } = scenario;
         const black = await solidPng("black.png", 64, 64, "#000000");
-        await api.setDesign({ mode: "avatar", params: { palette: ["#000000", "#ffffff"] } });
+        const palette = ["#000000", "#ffffff"];
+        await api.setDesign({ mode: "avatar", params: { ...params, palette } });
         await api.loadImage(await solidPng("white.png", 64, 64, "#ffffff"));
         await waitFor(async () => (await sectionCount("Image")) === "64×64");
 
