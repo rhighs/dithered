@@ -1,15 +1,23 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app.tsx";
+import { ErrorScreen } from "./components/error-screen.tsx";
 import "./styles/app.css";
 
-const root = document.getElementById("root");
+const container = document.getElementById("root");
 
-if (!root) {
+if (!container) {
   throw new Error("missing #root");
 }
 
-createRoot(root).render(
+const root = createRoot(container, {
+  onUncaughtError: (error) => {
+    reportError(error);
+    root.render(<ErrorScreen />);
+  },
+});
+
+root.render(
   <StrictMode>
     <App />
   </StrictMode>,
