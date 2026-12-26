@@ -51,7 +51,7 @@ export function createMcpServer(
   options: CreateMcpServerOptions = {},
 ): Server {
   const server = new Server(
-    { name: "dithered", version: options.version ?? "0.1.0" },
+    { name: "dithered", version: options.version ?? "0.2.0" },
     { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
   );
   const tools = createDesignTools(

@@ -71,7 +71,7 @@ export class DitheredEngine {
     this.store = options.store;
     this.bridge = options.bridge;
     this.baseUrl = options.baseUrl ?? "http://127.0.0.1:5199";
-    this.version = options.version ?? "0.1.0";
+    this.version = options.version ?? "0.2.0";
     this.capture = options.capture ?? screenshot;
     this.samplePixels = options.samplePixels ?? sampleImageRgba;
     this.fetchOptions = options.fetchOptions ?? {};

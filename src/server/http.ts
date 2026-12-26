@@ -63,7 +63,7 @@ export function readPackageVersion(): string {
   const manifest = bestEffort("the package manifest may be missing", () =>
     readFileSync(resolve(resolvePackageRoot(), "package.json"), "utf8"),
   );
-  return decodeOrNull(ManifestSchema, manifest)?.version ?? "0.1.0";
+  return decodeOrNull(ManifestSchema, manifest)?.version ?? "0.2.0";
 }
 
 export function formatPublicUrl(host: string, port: number): string {
