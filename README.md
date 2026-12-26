@@ -1,38 +1,100 @@
-# dithered
+<p align="center">
+  <img
+  alt="The word dithered in large pixels over a purple and blue dithered pattern"
+  src="assets/banner.png"
+  width="100%"
+>
+</p>
 
-A browser-based dithered art studio driven from the CLI, MCP, or browser. Design avatars and
-backgrounds over one WebGL2 shader, then export PNG images, live HTML embeds, or looping MP4 and
-WebM clips.
+<p align="center">
+  <b>Dithered avatars and backgrounds, from your browser, your terminal, or your agent.</b><br>
+  Change a design in one place and the open studio follows.<br>
+  Open source, and it runs on your own machine.
+</p>
+
+<img
+  alt="Four dithered commands run in a terminal, and the open studio changes with each one"
+  src="assets/demo.gif"
+  width="100%"
+>
+
+<p align="center">
+  <a href="https://github.com/rhighs/dithered/releases/latest"><img
+    alt="Latest release"
+    src="https://img.shields.io/github/v/release/rhighs/dithered?label=release"
+  ></a>
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-blue"></a>
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> |
+  <a href="#agent-setup-prompt">Agent setup</a> |
+  <a href="#studio">Studio</a> |
+  <a href="#cli">CLI</a> |
+  <a href="#mcp">MCP</a> |
+  <a href="#rest-api">REST API</a> |
+  <a href="#static-hosting">Static hosting</a> |
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+The demo is a real recording. The banner was made with the same commands, which also work without
+the studio open:
+
+```console
+$ dithered design set --mode background --params '{"pattern":"folds","cells":96}'
+background 1920x1080 (desktop-hd) | folds | seed 42 | 96 cells | bayer8 | #000000 #ffffff
+
+$ dithered render image --width 1200 --height 630 --out art.png
+Saved 1200x630 PNG (8.9 KB) to /home/you/art.png
+```
+
+- **One design, four ways in.** The studio, CLI, MCP tools, and REST API read and change the same
+  design.
+- **Repeatable.** The same recipe and seed give the same picture.
+- **Yours to export.** PNG, looping MP4 or WebM, or a single HTML file that keeps moving.
+
+If this is useful to you, a star helps other people find it.
 
 ## Install
 
-Requires Node.js 22.12 or later, Git, and [pnpm](https://pnpm.io).
+You need Node.js 22.12 or later, Git, and [pnpm](https://pnpm.io).
+
+macOS and Linux:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/rhighs/dithered/main/install.sh | sh
 ```
 
-On Windows, in PowerShell:
+Windows (PowerShell):
 
 ```powershell
 irm https://raw.githubusercontent.com/rhighs/dithered/main/install.ps1 | iex
 ```
 
-The installer clones the repository into `~/.local/share/dithered` (`%LOCALAPPDATA%\dithered\app` on
-Windows), builds the web app and CLI, and installs the `dithered` command into `~/.local/bin`
-(`%LOCALAPPDATA%\Programs\dithered` on Windows, added to your user `PATH`). Re-run the same command
-to update.
+This downloads the source to `~/.local/share/dithered`, builds it, and puts the `dithered` command
+in `~/.local/bin`. On Windows the folders are `%LOCALAPPDATA%\dithered\app` and
+`%LOCALAPPDATA%\Programs\dithered`, and the second one is added to your user `PATH`.
 
-Installer environment overrides:
+Then open the studio:
+
+```sh
+dithered serve
+```
+
+Run the install command again to update.
+
+### Install options
+
+Set these before running the installer:
 
 | Variable | Effect |
 | --- | --- |
-| `DITHERED_INSTALL_DIR` | Directory for the `dithered` command |
-| `DITHERED_HOME` | Directory for the built checkout |
-| `DITHERED_REF` | Git branch or tag to install (default `main`) |
+| `DITHERED_REF` | Git branch or tag to install, for example `v0.2.0` (default `main`) |
+| `DITHERED_HOME` | Folder for the built source |
+| `DITHERED_INSTALL_DIR` | Folder for the `dithered` command |
 | `DITHERED_NO_MODIFY_PATH=1` | Windows only: leave the user `PATH` unchanged |
 
-From a local checkout instead:
+### From source
 
 ```sh
 git clone https://github.com/rhighs/dithered
@@ -42,118 +104,126 @@ pnpm run build
 pnpm link --global
 ```
 
-## Quickstart
+## Agent setup prompt
 
-Start the local server and open the browser studio:
+Paste this into any agent with a shell:
 
-```sh
-dithered serve
+```text
+Install Dithered and connect it as an MCP server:
+
+1. Check that Node.js 22.12 or later, Git, and pnpm are installed. Ask me before installing any of them.
+2. Run `curl -fsSL https://raw.githubusercontent.com/rhighs/dithered/main/install.sh | sh` and make sure `~/.local/bin` is on `PATH`. On Windows run `irm https://raw.githubusercontent.com/rhighs/dithered/main/install.ps1 | iex` in PowerShell.
+3. Add a stdio MCP server named `dithered` that runs `dithered mcp` to your own configuration.
+4. Run `dithered status` and `dithered options`, then tell me what was set up and whether you need a restart.
+5. Tell me to run `dithered serve` if I want to watch the designs change in the browser.
 ```
 
-`dithered serve` listens on `http://127.0.0.1:5199`, serves the web app with live `/ws` sync, and
-exposes the REST API at `/api/v1` and Streamable HTTP MCP at `http://127.0.0.1:5199/mcp`. State is
-saved to `~/.local/state/dithered/state.json` unless overridden with `--state` or
-`DITHERED_STATE_FILE`.
+## Studio
 
-Drive the studio from a shell (live against a running server, or headlessly against the local state
-file when no server is running):
+<img
+  alt="The studio: patterns on the left, a dithered background, and its controls on the right"
+  src="assets/studio.png"
+  width="100%"
+>
 
-```sh
-dithered design set --mode background --params '{"pattern":"folds","cells":96}'
-dithered render image --width 512 --height 512 --out ./art.png
-dithered export html --mode background --placement inline --out ./embed.html
-```
+The studio has two modes, Avatar and Background. Both offer:
 
-Changes made through the CLI or MCP push live to connected browser tabs, and browser edits sync
-back to the server.
+- **Patterns:** 23 procedural patterns, or your own image. A loaded image can also be blended into
+  any pattern.
+- **Dither and cells:** ordered, noise, halftone, line, and crosshatch dithers over square, round,
+  diamond, or ASCII cells.
+- **Colour:** named palettes, up to eight colours of your own, or a palette taken from an image.
+- **Logo:** a PNG, JPEG, WebP, or SVG placed in the art, with its own size, tone, and halo.
+- **Motion:** a looping animation, and a reaction to the pointer in the studio and in HTML exports.
 
-## CLI reference
-
-Run `dithered --help` for full flag syntax. Main command groups:
+## CLI
 
 | Command | Purpose |
 | --- | --- |
-| `dithered serve`, `open`, `status`, `options`, `mcp` | Serve the studio, inspect status/options, or run stdio MCP |
-| `dithered design get`, `set`, `randomize`, `undo` | Read, patch, randomize, and undo avatar or background recipes |
-| `dithered media load-image`, `load-logo`, `clear` | Load a local file or HTTP(S) image/logo into the studio |
-| `dithered render image`, `video` | Render PNG snapshots or looping MP4/WebM clips |
-| `dithered export html` | Export self-contained HTML art embeds |
+| `dithered serve`, `open`, `status` | Start the studio, open it, or check on it |
+| `dithered options` | List patterns, dithers, palettes, formats, and every design parameter |
+| `dithered design get`, `set`, `randomize`, `undo` | Read and change the design |
+| `dithered media load-image`, `load-logo`, `clear` | Load an image or logo from a file or URL |
+| `dithered render image`, `video` | Save a PNG or a looping MP4 or WebM |
+| `dithered export html` | Save the art as a self-contained HTML file |
+| `dithered mcp` | Run the MCP server over stdio |
 
-Output switches to machine-readable JSON automatically when stdout is not a TTY or when `--json` is
-passed, and prints plain text on an interactive terminal.
+Run `dithered --help` for every flag. Commands talk to a running `dithered serve` when there is one,
+and otherwise work on the saved design directly. Output is plain text in a terminal and JSON when it
+is piped or when you pass `--json`.
 
-Environment variables:
+| Variable | Effect |
+| --- | --- |
+| `DITHERED_URL` | Server address (default `http://127.0.0.1:5199`) |
+| `DITHERED_STATE_FILE` | Saved design (default `~/.local/state/dithered/state.json`) |
+| `DITHERED_CHROME` | Chrome or Chromium to use for PNGs without an open studio |
 
-- `DITHERED_URL`: target server base URL (default `http://127.0.0.1:5199`).
-- `DITHERED_STATE_FILE`: path to the local JSON state file.
-- `DITHERED_CHROME`: path to a Chrome or Chromium executable for headless PNG captures.
-
-Exit codes:
-
-| Exit | Meaning |
+| Exit code | Meaning |
 | --- | --- |
 | `0` | Success |
 | `1` | Local or internal error |
-| `2` | Invalid flags, bad usage, or validation error |
-| `3` | Server unreachable, network failure, or no connected browser tab |
+| `2` | Wrong flags or an invalid value |
+| `3` | Server not reachable, or no studio tab open for a video |
 
-## MCP setup
+## MCP
 
-Dithered exposes 11 MCP tools matching the CLI surface: `describe_options`, `get_design`,
-`set_design`, `randomize`, `load_image`, `load_logo`, `clear_media`, `render_image`, `render_video`,
-`export_html`, and `undo`.
-
-Connect over Streamable HTTP while `dithered serve` is running:
-
-```sh
-claude mcp add --transport http dithered http://127.0.0.1:5199/mcp
-```
-
-Any other MCP client that supports Streamable HTTP can point at `http://127.0.0.1:5199/mcp`.
-
-Or run over stdio. The stdio runner attaches to `dithered serve` automatically when running, and
-operates headlessly on the local state file otherwise:
+Over stdio, for Claude Code and Codex:
 
 ```sh
 claude mcp add --scope user dithered -- dithered mcp
 codex mcp add dithered -- dithered mcp
 ```
 
-If `dithered` is not linked globally, replace `dithered mcp` with
-`node /path/to/dithered/dist-node/cli/index.js mcp`.
+Or over Streamable HTTP while `dithered serve` is running, for any client that supports it:
+
+```sh
+claude mcp add --transport http dithered http://127.0.0.1:5199/mcp
+```
+
+There are 11 tools: `describe_options`, `get_design`, `set_design`, `randomize`, `undo`,
+`load_image`, `load_logo`, `clear_media`, `render_image`, `render_video`, and `export_html`.
+
+## REST API
+
+`dithered serve` answers at `http://127.0.0.1:5199/api/v1`:
+
+```sh
+curl -s http://127.0.0.1:5199/api/v1/design
+```
 
 ## Static hosting
 
-`dist/` is a standalone static web app with two studio modes: Avatar and Background. After
-`pnpm run build`, deploy `dist/` to Cloudflare Pages, Netlify, S3, or nginx.
+`pnpm run build` writes the studio to `dist/` as a static site. Put that folder on any static host
+and it works on its own, with the design kept in the browser. The CLI, MCP server, and REST API need
+`dithered serve` or `dithered mcp` on your machine.
 
-On a static host, the design and logo stay in browser storage (`localStorage`). The browser probes
-`/__health` once on load and remains offline quietly when no `dithered serve` backend is available.
-CLI live sync, the REST API, and MCP require running `dithered serve` or `dithered mcp` locally.
-`dithered serve` has no authentication and binds to `127.0.0.1` by default; do not bind it to a
-public interface unless you intend to expose the studio without a login.
+## FAQ
 
-## Limits
+**Do I need an account or an API key?**
+No. There is no account, and the server listens on `127.0.0.1` only. It has no login, so do not bind
+it to a public address unless you want the studio open to anyone.
 
-- Headless PNG captures (`render image` and palette extraction from imported images) require Chrome
-  or Chromium installed locally, or `DITHERED_CHROME` set to the binary path.
-- Looping video export (`render video` and `render_video`) encodes via WebCodecs and requires a
-  connected browser tab open to `dithered serve`.
-- Image URL imports inside the browser require the remote server to allow CORS; CLI and MCP imports
-  fetch directly from Node.
-- State is single-user local JSON; there is no authentication or multi-user conflict resolution.
+**Why does a PNG need Chrome?**
+The art is drawn with WebGL2. With a studio tab open the CLI still renders PNGs through a local
+Chrome or Chromium, so one has to be installed or named in `DITHERED_CHROME`.
 
-## Uninstall
+**Why does a video need an open studio?**
+Videos are encoded by the browser with WebCodecs. Run `dithered serve` and keep the tab open while
+`dithered render video` runs.
 
-Remove the installed launcher, checkout, and local state:
+**Why does an image URL fail in the studio but work in the CLI?**
+A browser can only read images from sites that allow it with CORS. The CLI and MCP server download
+the file themselves.
 
-```sh
-rm -rf ~/.local/bin/dithered ~/.local/share/dithered ~/.local/state/dithered
-```
+**What happened to the desktop app?**
+Version 0.1.0 was a desktop app with slides. Since 0.2.0 Dithered is a local web studio with a CLI
+and an MCP server. The old release stays on the
+[releases page](https://github.com/rhighs/dithered/releases/tag/v0.1.0).
 
-On Windows, delete `%LOCALAPPDATA%\Programs\dithered`, `%LOCALAPPDATA%\dithered`, and
-`%USERPROFILE%\.local\state\dithered` (and remove `%LOCALAPPDATA%\Programs\dithered` from your user
-`PATH`).
+**How do I uninstall it?**
+Remove `~/.local/bin/dithered`, `~/.local/share/dithered`, and `~/.local/state/dithered`. On Windows
+remove `%LOCALAPPDATA%\Programs\dithered`, `%LOCALAPPDATA%\dithered`, and
+`%USERPROFILE%\.local\state\dithered`, then take the first one out of your user `PATH`.
 
 ## Development
 
@@ -162,9 +232,8 @@ pnpm install --frozen-lockfile
 pnpm check
 ```
 
-See [AGENTS.md](AGENTS.md) for contributor conventions.
+The browser tests need Chrome or Chromium and are skipped when none is found. Set `DITHERED_CHROME`
+to its path if it is not in a standard location.
 
-## License
-
-Licensed under the [MIT License](LICENSE). Report issues on
-[GitHub Issues](https://github.com/rhighs/dithered/issues).
+Contributions are welcome; [AGENTS.md](AGENTS.md) has the conventions. Report problems on
+[GitHub Issues](https://github.com/rhighs/dithered/issues). MIT licensed; see [LICENSE](LICENSE).
