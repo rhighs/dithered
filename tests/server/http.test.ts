@@ -76,7 +76,7 @@ afterEach(async () => {
 });
 
 describe("unified HTTP server and WebSocket hub", () => {
-  test("serves health, REST studio API, media, landing, exports, and static assets", async () => {
+  test("serves health, REST studio API, media, exports, and static assets", async () => {
     const dir = await makeTempDir();
     const distDir = join(dir, "dist");
     await mkdir(join(distDir, "assets"), { recursive: true });
@@ -147,33 +147,25 @@ describe("unified HTTP server and WebSocket hub", () => {
     expect(stateAfterClear.media.image).toBeNull();
     expect(stateAfterClear.media.logo).toBeNull();
 
-    const landing = await client.setLanding({
-      patch: { headline: "Unified Server Test" },
-      sections: [{ op: "add", layout: "text", patch: { headline: "Details", image: imagePath } }],
-    });
-    expect(landing.landing.headline).toBe("Unified Server Test");
-    expect(landing.landing.sections).toHaveLength(1);
-    expect(landing.landing.sections[0]?.image.startsWith("data:image/png;base64,")).toBe(true);
-
-    const heroRoot = await client.getLanding({ section: "page:hero" });
-    expect("section" in heroRoot).toBe(true);
-
     const exportedHtml = await client.exportHtml({ mode: "background", placement: "inline" });
     expect(exportedHtml.html).toContain("<canvas");
     expect(exportedHtml.placement).toBe("inline");
-
-    const exportedLanding = await client.exportLanding();
-    expect(exportedLanding.html).toContain("Unified Server Test");
 
     const renderedImage = await client.renderImage({ mode: "background", width: 64, height: 64 });
     expect(renderedImage.mime).toBe("image/png");
     expect(renderedImage.width).toBe(64);
 
-    const renderedLanding = await client.renderLanding({ device: "mobile", fullPage: false });
-    expect(renderedLanding).toHaveLength(1);
-    expect(renderedLanding[0]?.width).toBe(390);
-
     await expect(client.renderVideo({ mode: "background" })).rejects.toThrow("browser tab");
+
+    for (const [method, path] of [
+      ["GET", "/api/v1/landing"],
+      ["POST", "/api/v1/landing"],
+      ["POST", "/api/v1/render/landing"],
+      ["POST", "/api/v1/export/landing"],
+    ] as const) {
+      const removed = await fetch(`${server.url}${path}`, { method });
+      expect(removed.status).toBe(404);
+    }
 
     const assetRes = await fetch(`${server.url}/assets/app.js`);
     expect(assetRes.status).toBe(200);
@@ -279,7 +271,7 @@ describe("unified HTTP server and WebSocket hub", () => {
   });
 
   test.runIf(findChromeBinary() !== null)(
-    "renders design PNG and landing PNG headlessly with real Chromium and zero browser tabs",
+    "renders Avatar and Background PNGs headlessly with real Chromium and zero browser tabs",
     async () => {
       const dir = await makeTempDir();
       const server = await startDitheredServer({
@@ -296,20 +288,17 @@ describe("unified HTTP server and WebSocket hub", () => {
         params: { transparent: true, cells: 12 },
       });
 
-      const image = await client.renderImage({ mode: "background", width: 96, height: 96 });
-      const imageBytes = Buffer.from(image.data, "base64");
-      expect(image.mime).toBe("image/png");
-      expect(image.width).toBe(96);
-      expect(image.height).toBe(96);
-      expect(imageBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
-
-      const landingImages = await client.renderLanding({
-        device: "mobile",
-        section: "page:hero",
-      });
-      expect(landingImages).toHaveLength(1);
-      const landingBytes = Buffer.from(landingImages[0]?.data ?? "", "base64");
-      expect(landingBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+      for (const mode of ["avatar", "background"] as const) {
+        const image = await client.renderImage({ mode, width: 96, height: 96 });
+        const imageBytes = Buffer.from(image.data, "base64");
+        expect(image.mime).toBe("image/png");
+        expect(image.width).toBe(96);
+        expect(image.height).toBe(96);
+        expect(imageBytes.subarray(0, 8).equals(PNG_MAGIC)).toBe(true);
+        expect(imageBytes.readUInt32BE(16)).toBe(96);
+        expect(imageBytes.readUInt32BE(20)).toBe(96);
+      }
+      expect(server.engine.getStatus().tabs).toBe(0);
     },
     60_000,
   );

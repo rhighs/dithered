@@ -19,14 +19,6 @@ import type { ScreenshotOptions } from "./capture.ts";
 import { ServerError } from "./errors.ts";
 import type { StudioStateStore } from "./state-store.ts";
 
-export const LANDING_DEVICES = {
-  desktop: [1440, 900],
-  laptop: [1280, 720],
-  mobile: [390, 844],
-} as const;
-
-export type LandingDevice = keyof typeof LANDING_DEVICES;
-
 export type StatusResult = {
   readonly app: "dithered";
   readonly ok: true;
@@ -83,28 +75,6 @@ export type RenderVideoInput = {
   fps?: number;
   cycles?: number;
   note?: string;
-};
-
-export type RenderLandingInput = {
-  device?: LandingDevice;
-  devices?: readonly LandingDevice[];
-  width?: number;
-  height?: number;
-  scale?: number;
-  fullPage?: boolean;
-  section?: string;
-};
-
-export type RenderedLandingImage = {
-  readonly device?: LandingDevice;
-  readonly width: number;
-  readonly height: number;
-  readonly scale: number;
-  readonly fullPage: boolean;
-  readonly section?: string;
-  readonly mime: "image/png";
-  readonly data: string;
-  readonly bytes: number;
 };
 
 export type CaptureFn = (

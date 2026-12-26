@@ -3,15 +3,12 @@ import type {
   FileResult,
   HtmlResult,
   LandingResult,
-  LandingRootResult,
   MediaKind,
 } from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
-  GetLandingInput,
   RandomizeDesignInput,
   SetDesignInput,
-  SetLandingInput,
   StudioOptions,
   UndoInput,
 } from "../core/studio-state.ts";
@@ -27,9 +24,7 @@ import {
   type LoadImageInput,
   type LoadLogoInput,
   type MediaDesignResult,
-  type RenderedLandingImage,
   type RenderImageInput,
-  type RenderLandingInput,
   type RenderVideoInput,
   type StateResult,
   type StatusResult,
@@ -54,14 +49,10 @@ export interface DitheredBackend {
   loadImage(input: LoadImageInput): Promise<MediaDesignResult>;
   loadLogo(input: LoadLogoInput): Promise<MediaDesignResult>;
   clearMedia(what: MediaKind, note?: string): Promise<DesignResult>;
-  getLanding(input?: GetLandingInput): Promise<LandingResult | LandingRootResult>;
-  setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult>;
   undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult>;
   exportHtml(input?: ExportHtmlInput): Promise<HtmlResult>;
-  exportLanding(input?: { editor?: boolean }): Promise<LandingResult>;
   renderImage(input?: RenderImageInput): Promise<FileResult>;
   renderVideo(input?: RenderVideoInput): Promise<FileResult>;
-  renderLanding(input?: RenderLandingInput): Promise<RenderedLandingImage[]>;
   notify(message: string, level?: "ok" | "error"): void;
 }
 
@@ -125,16 +116,6 @@ export class EngineBackend implements DitheredBackend {
     return await this.engine.clearMedia(what, note);
   }
 
-  async getLanding(input?: GetLandingInput): Promise<LandingResult | LandingRootResult> {
-    await this.syncIfNeeded();
-    return this.engine.getLanding(input);
-  }
-
-  async setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult> {
-    await this.syncIfNeeded();
-    return await this.engine.setLanding(input);
-  }
-
   async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
     await this.syncIfNeeded();
     return await this.engine.undo(input);
@@ -145,11 +126,6 @@ export class EngineBackend implements DitheredBackend {
     return this.engine.exportHtml(input);
   }
 
-  async exportLanding(input?: { editor?: boolean }): Promise<LandingResult> {
-    await this.syncIfNeeded();
-    return this.engine.exportLanding(input);
-  }
-
   async renderImage(input?: RenderImageInput): Promise<FileResult> {
     await this.syncIfNeeded();
     return await this.engine.renderImage(input);
@@ -158,11 +134,6 @@ export class EngineBackend implements DitheredBackend {
   async renderVideo(input?: RenderVideoInput): Promise<FileResult> {
     await this.syncIfNeeded();
     return await this.engine.renderVideo(input);
-  }
-
-  async renderLanding(input?: RenderLandingInput): Promise<RenderedLandingImage[]> {
-    await this.syncIfNeeded();
-    return await this.engine.renderLanding(input);
   }
 
   notify(message: string, level: "ok" | "error" = "ok"): void {
@@ -247,14 +218,6 @@ export class AutoBackend implements DitheredBackend {
     return await (await this.target()).clearMedia(what, note);
   }
 
-  async getLanding(input?: GetLandingInput): Promise<LandingResult | LandingRootResult> {
-    return await (await this.target()).getLanding(input);
-  }
-
-  async setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult> {
-    return await (await this.target()).setLanding(input);
-  }
-
   async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
     return await (await this.target()).undo(input);
   }
@@ -263,20 +226,12 @@ export class AutoBackend implements DitheredBackend {
     return await (await this.target()).exportHtml(input);
   }
 
-  async exportLanding(input?: { editor?: boolean }): Promise<LandingResult> {
-    return await (await this.target()).exportLanding(input);
-  }
-
   async renderImage(input?: RenderImageInput): Promise<FileResult> {
     return await (await this.target()).renderImage(input);
   }
 
   async renderVideo(input?: RenderVideoInput): Promise<FileResult> {
     return await (await this.target()).renderVideo(input);
-  }
-
-  async renderLanding(input?: RenderLandingInput): Promise<RenderedLandingImage[]> {
-    return await (await this.target()).renderLanding(input);
   }
 
   notify(message: string, level: "ok" | "error" = "ok"): void {

@@ -27,14 +27,6 @@ export function cdpRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-export function cdpCoordinate(value: unknown): number {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    throw new Error("Chrome returned invalid screenshot coordinates.");
-  }
-
-  return value;
-}
-
 export async function withCdpPage<T>(
   html: string,
   width: number,

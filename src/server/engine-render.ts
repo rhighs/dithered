@@ -1,5 +1,5 @@
 import { buildRenderPage } from "../core/embed.ts";
-import { type FileResult, type LandingResult, VIDEO_DEFAULTS } from "../core/protocol.ts";
+import { type FileResult, VIDEO_DEFAULTS } from "../core/protocol.ts";
 import { DEFAULT_AVATAR_EXPORT_SIZE, type StudioState } from "../core/studio-state.ts";
 import { assertMode } from "../core/studio-validation.ts";
 import type { StudioBridge } from "./bridge.ts";
@@ -7,20 +7,12 @@ import {
   assertPositiveScale,
   assertRenderDimensions,
   type CaptureFn,
-  LANDING_DEVICES,
-  type LandingDevice,
-  type RenderedLandingImage,
   type RenderImageInput,
-  type RenderLandingInput,
   type RenderVideoInput,
 } from "./engine-contract.ts";
 import { ServerError } from "./errors.ts";
 
 const VIDEO_TIMEOUT_MS = 15 * 60_000;
-
-function isLandingDevice(value: unknown): value is LandingDevice {
-  return typeof value === "string" && Object.hasOwn(LANDING_DEVICES, value);
-}
 
 export async function renderDesignImage(
   state: StudioState,
@@ -150,103 +142,4 @@ export async function renderDesignVideo(
       ...(input.note !== undefined ? { note: input.note } : {}),
     },
   );
-}
-
-export async function renderLandingImages(
-  exported: LandingResult,
-  capture: CaptureFn,
-  input: RenderLandingInput = {},
-): Promise<RenderedLandingImage[]> {
-  if (input.scale !== undefined && typeof input.scale !== "number") {
-    throw new ServerError(400, "invalid-scale", "scale must be a finite number between 0 and 4.");
-  }
-
-  if (input.device !== undefined && !isLandingDevice(input.device)) {
-    throw new ServerError(
-      400,
-      "invalid-device",
-      'device must be "desktop", "laptop", or "mobile".',
-    );
-  }
-
-  if (
-    input.devices !== undefined &&
-    (!Array.isArray(input.devices) || !input.devices.every((entry) => isLandingDevice(entry)))
-  ) {
-    throw new ServerError(
-      400,
-      "invalid-devices",
-      'devices must be an array of "desktop", "laptop", or "mobile".',
-    );
-  }
-
-  if (
-    (input.width !== undefined &&
-      (typeof input.width !== "number" || !Number.isFinite(input.width))) ||
-    (input.height !== undefined &&
-      (typeof input.height !== "number" || !Number.isFinite(input.height)))
-  ) {
-    throw new ServerError(400, "invalid-dimensions", "width and height must be finite numbers.");
-  }
-
-  if (input.fullPage !== undefined && typeof input.fullPage !== "boolean") {
-    throw new ServerError(400, "invalid-full-page", "fullPage must be a boolean.");
-  }
-
-  if (input.section !== undefined && typeof input.section !== "string") {
-    throw new ServerError(400, "invalid-section", "section must be a string.");
-  }
-
-  const scale = input.scale ?? 1;
-  assertPositiveScale(scale);
-
-  const targets: { device?: LandingDevice; width: number; height: number }[] = [];
-
-  if (input.devices && input.devices.length > 0) {
-    for (const device of input.devices) {
-      const [width, height] = LANDING_DEVICES[device];
-      targets.push({ device, width, height });
-    }
-  } else if (input.width !== undefined || input.height !== undefined) {
-    const [fallbackWidth, fallbackHeight] = input.device
-      ? LANDING_DEVICES[input.device]
-      : LANDING_DEVICES.desktop;
-    const width = Math.round(input.width ?? fallbackWidth);
-    const height = Math.round(input.height ?? fallbackHeight);
-    assertRenderDimensions(width, height);
-    targets.push({
-      ...(input.device !== undefined ? { device: input.device } : {}),
-      width,
-      height,
-    });
-  } else {
-    const device = input.device ?? "desktop";
-    const [width, height] = LANDING_DEVICES[device];
-    targets.push({ device, width, height });
-  }
-
-  const images: RenderedLandingImage[] = [];
-  const defaultFullPage = exported.landing.sections.length > 0;
-  const fullPage = input.section !== undefined ? false : (input.fullPage ?? defaultFullPage);
-
-  for (const target of targets) {
-    const png = await capture(exported.html, target.width, target.height, scale, {
-      fullPage,
-      ...(input.section !== undefined ? { section: input.section } : {}),
-    });
-
-    images.push({
-      ...(target.device !== undefined ? { device: target.device } : {}),
-      width: target.width,
-      height: target.height,
-      scale,
-      fullPage,
-      ...(input.section !== undefined ? { section: input.section } : {}),
-      mime: "image/png",
-      data: png.toString("base64"),
-      bytes: png.byteLength,
-    });
-  }
-
-  return images;
 }

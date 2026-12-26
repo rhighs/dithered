@@ -7,7 +7,6 @@ import type {
   FileResult,
   HtmlResult,
   LandingResult,
-  LandingRootResult,
   MediaKind,
   StatePushMessage,
 } from "../core/protocol.ts";
@@ -16,70 +15,52 @@ import {
   clearMedia as applyClearMedia,
   randomizeDesign as applyRandomizeDesign,
   setDesign as applySetDesign,
-  setLanding as applySetLanding,
   setMedia as applySetMedia,
   undo as applyUndo,
   exportHtml as buildExportHtml,
-  exportLanding as buildExportLanding,
   describeOptions as buildStudioOptions,
   type ExportHtmlInput,
-  type GetLandingInput,
   type MediaAsset,
   type RandomizeDesignInput,
   getDesign as readDesign,
-  getLanding as readLanding,
   type SetDesignInput,
-  type SetLandingInput,
   type StudioOptions,
   type StudioState,
   type UndoInput,
 } from "../core/studio-state.ts";
-import {
-  inlineLandingUpdateInput,
-  loadImageAsset,
-  MAX_IMAGE_BYTES,
-  MAX_LOGO_BYTES,
-} from "./assets.ts";
+import { loadImageAsset, MAX_IMAGE_BYTES, MAX_LOGO_BYTES } from "./assets.ts";
 import type { StudioBridge } from "./bridge.ts";
 import { sampleImageRgba, screenshot } from "./capture.ts";
 import {
   type CaptureFn,
   type DitheredEngineOptions,
-  LANDING_DEVICES,
-  type LandingDevice,
   type LoadImageInput,
   type LoadLogoInput,
   type MediaDesignResult,
   type MediaSourceSpec,
-  type RenderedLandingImage,
   type RenderImageInput,
-  type RenderLandingInput,
   type RenderVideoInput,
   type SamplePixelsFn,
   type StateResult,
   type StatusResult,
   sanitizePushedDesign,
 } from "./engine-contract.ts";
-import { renderDesignImage, renderDesignVideo, renderLandingImages } from "./engine-render.ts";
+import { renderDesignImage, renderDesignVideo } from "./engine-render.ts";
 import { errorMessage, ServerError } from "./errors.ts";
 import type { StudioStateStore } from "./state-store.ts";
 
-export {
-  type CaptureFn,
-  type DitheredEngineOptions,
-  LANDING_DEVICES,
-  type LandingDevice,
-  type LoadImageInput,
-  type LoadLogoInput,
-  type MediaDesignResult,
-  type MediaSourceSpec,
-  type RenderedLandingImage,
-  type RenderImageInput,
-  type RenderLandingInput,
-  type RenderVideoInput,
-  type SamplePixelsFn,
-  type StateResult,
-  type StatusResult,
+export type {
+  CaptureFn,
+  DitheredEngineOptions,
+  LoadImageInput,
+  LoadLogoInput,
+  MediaDesignResult,
+  MediaSourceSpec,
+  RenderImageInput,
+  RenderVideoInput,
+  SamplePixelsFn,
+  StateResult,
+  StatusResult,
 };
 
 export class DitheredEngine {
@@ -279,20 +260,6 @@ export class DitheredEngine {
     );
   }
 
-  getLanding(input: GetLandingInput = {}): LandingResult | LandingRootResult {
-    return readLanding(this.store.getState(), input);
-  }
-
-  async setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult> {
-    const { note, ...rawLandingInput } = input;
-    const inlined = await inlineLandingUpdateInput(rawLandingInput);
-
-    return await this.store.mutate(
-      (state) => applySetLanding(state, inlined),
-      note !== undefined ? { note } : {},
-    );
-  }
-
   async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
     const { note, ...undoInput } = input;
     return await this.store.mutate(
@@ -305,20 +272,12 @@ export class DitheredEngine {
     return buildExportHtml(this.store.getState(), input);
   }
 
-  exportLanding(input: { editor?: boolean } = {}): LandingResult {
-    return buildExportLanding(this.store.getState(), input);
-  }
-
   async renderImage(input: RenderImageInput = {}): Promise<FileResult> {
     return await renderDesignImage(this.store.getState(), this.capture, input);
   }
 
   async renderVideo(input: RenderVideoInput = {}): Promise<FileResult> {
     return await renderDesignVideo(this.store.getState(), this.bridge, this.baseUrl, input);
-  }
-
-  async renderLanding(input: RenderLandingInput = {}): Promise<RenderedLandingImage[]> {
-    return await renderLandingImages(this.exportLanding(), this.capture, input);
   }
 
   async applyUiStatePush(message: StatePushMessage, sender?: WebSocket): Promise<StudioState> {
