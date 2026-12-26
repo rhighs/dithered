@@ -124,14 +124,16 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
     browser.evaluate(`motion.entrance(${JSON.stringify(selector)})`);
 
   test.each([
-    { id: "controls", width: 375, height: 812, outside: { x: 180, y: 300 } },
-    { id: "controls", width: 899, height: 900, outside: { x: 200, y: 400 } },
-    { id: "patterns", width: 375, height: 812, outside: { x: 340, y: 400 } },
-    { id: "patterns", width: 1100, height: 800, outside: { x: 500, y: 400 } },
-  ])(
-    "the $id button opens its drawer at $width and Close, Escape, and the backdrop close it",
-    async ({ id, width, height, outside }) => {
+    { id: "controls", width: 375, height: 812, over: ["main button", "Randomize"] },
+    { id: "controls", width: 899, height: 900, over: ["main button", "Randomize"] },
+    { id: "patterns", width: 375, height: 812, over: ["[aria-label=Mode] button", "Background"] },
+    { id: "patterns", width: 1100, height: 800, over: ["#controls header button", "Reset"] },
+  ] as const)(
+    "the $id button opens its drawer at $width and Close, Escape, and a press on the backdrop only close it",
+    async ({ id, width, height, over: [selector, text] }) => {
       await open(width, height);
+      await studio.slide("Scale", 3);
+      const design = await studio.settled();
       const trigger = `[popovertarget="${id}"]`;
       expect(await drawers()).toEqual([]);
 
@@ -148,8 +150,15 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
       }
 
       await studio.tap(trigger);
-      await studio.tap(outside);
+      await studio.tap(
+        await studio.onElement<{ x: number; y: number }>(
+          selector,
+          text,
+          "const { right, top, height } = el.getBoundingClientRect(); return { x: right - 6, y: top + height / 2 };",
+        ),
+      );
       expect(await drawers()).toEqual([]);
+      expect(await studio.settled()).toEqual(design);
     },
     60_000,
   );

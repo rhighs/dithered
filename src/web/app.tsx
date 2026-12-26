@@ -202,7 +202,7 @@ export function App(): ReactElement {
         onSelectPattern={selectPattern}
       />
 
-      <main className="@container/main flex min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden px-3 pb-safe-6 md:gap-4 md:px-6">
+      <main className="@container/main flex min-h-0 min-w-0 flex-col items-center gap-3 overflow-y-auto overflow-x-hidden px-3 pb-safe-6 group-has-[aside:popover-open]/app:pointer-events-none md:gap-4 md:px-6">
         <StudioToolbar
           mode={mode}
           params={params}

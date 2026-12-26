@@ -20,7 +20,7 @@ const SIDES = {
 };
 
 const INLINE =
-  "inert:invisible inert:opacity-0 motion-safe:transition-[translate,opacity,visibility] motion-safe:duration-base motion-safe:ease-[var(--ease-snappy),var(--ease-out),var(--ease-out)]";
+  "group-has-[aside:popover-open]/app:pointer-events-none inert:invisible inert:opacity-0 motion-safe:transition-[translate,opacity,visibility] motion-safe:duration-base motion-safe:ease-[var(--ease-snappy),var(--ease-out),var(--ease-out)]";
 
 const DRAWER = "drawer overflow-hidden p-safe-0 shadow-lg";
 
