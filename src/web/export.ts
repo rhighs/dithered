@@ -19,7 +19,7 @@ export function exclusive<T>(job: () => Promise<T>): Promise<T> {
   return run;
 }
 
-function releaseCanvas(renderer: Renderer): void {
+function releaseCanvas(renderer: Pick<Renderer, "canvas">): void {
   renderer.canvas.width = 1;
   renderer.canvas.height = 1;
 }
@@ -45,17 +45,28 @@ export async function renderPng(
   }
 }
 
+export type RenderedFile = { blob: Blob; width: number; height: number };
+
+export function videoSize(width: number, height: number): { width: number; height: number } {
+  return { width: width - (width % 2), height: height - (height % 2) };
+}
+
 export async function renderVideo(
-  renderer: Renderer,
+  renderer: Pick<Renderer, "canvas" | "renderExact" | "holdMedia">,
   params: Params,
-  width: number,
-  height: number,
+  requestedWidth: number,
+  requestedHeight: number,
   options: VideoOptions,
   onProgress?: (done: number) => void,
   signal?: AbortSignal,
-): Promise<Blob> {
-  const evenWidth = width - (width % 2);
-  const evenHeight = height - (height % 2);
+): Promise<RenderedFile> {
+  if (typeof VideoEncoder === "undefined") {
+    throw new Error(
+      "Video export needs WebCodecs, which is not available here. Open the studio over HTTPS or on localhost in a current browser.",
+    );
+  }
+
+  const { width, height } = videoSize(requestedWidth, requestedHeight);
   const {
     BufferTarget,
     CanvasSource,
@@ -66,70 +77,71 @@ export async function renderVideo(
     canEncodeVideo,
   } = await import("mediabunny");
 
-  const codec = options.format === "mp4" ? "avc" : "vp9";
-  if (!(await canEncodeVideo(codec, { width: evenWidth, height: evenHeight }))) {
+  const { format, fps } = options;
+  const codec = format === "mp4" ? "avc" : "vp9";
+  const encoding = { width, height, quality: QUALITY_HIGH, frameRate: fps };
+  if (!(await canEncodeVideo(codec, encoding))) {
     throw new Error(
-      `This browser can't encode ${options.format.toUpperCase()} at ${evenWidth}×${evenHeight}. Try WebM or a smaller size.`,
+      `This browser can't encode ${format.toUpperCase()} at ${width}×${height} and ${fps} fps. Try ${format === "mp4" ? "WebM or " : ""}a smaller size.`,
     );
   }
 
   const output = new Output({
     format:
-      options.format === "mp4"
-        ? new Mp4OutputFormat({ fastStart: "in-memory" })
-        : new WebMOutputFormat(),
+      format === "mp4" ? new Mp4OutputFormat({ fastStart: "in-memory" }) : new WebMOutputFormat(),
     target: new BufferTarget(),
   });
 
   try {
-    renderer.renderExact(params, evenWidth, evenHeight, params.phase);
-    renderer.holdMedia(true);
-
     const source = new CanvasSource(renderer.canvas, {
       codec,
       quality: QUALITY_HIGH,
       keyFrameInterval: 1,
     });
 
-    output.addVideoTrack(source, { frameRate: options.fps });
+    output.addVideoTrack(source, { frameRate: fps });
     await output.start();
 
-    const frames = Math.max(1, Math.round(options.seconds * options.fps));
-    const step = 1 / options.fps;
+    const frames = Math.max(1, Math.round(options.seconds * fps));
+    const step = 1 / fps;
 
     for (let i = 0; i < frames; i++) {
-      if (signal?.aborted) {
-        await output.cancel();
-        throw new DOMException("Export canceled", "AbortError");
-      }
-
+      signal?.throwIfAborted();
       const phase = params.phase + (Math.PI * 2 * options.cycles * i) / frames;
-      renderer.renderExact(params, evenWidth, evenHeight, phase);
+      renderer.renderExact(params, width, height, phase);
+      renderer.holdMedia(true);
       await source.add(i * step, step);
       onProgress?.((i + 1) / frames);
     }
 
+    signal?.throwIfAborted();
     await output.finalize();
+  } catch (error) {
+    await output.cancel();
+    throw error;
   } finally {
     renderer.holdMedia(false);
     releaseCanvas(renderer);
   }
 
-  const buffer = output.target.buffer;
+  signal?.throwIfAborted();
+  const { buffer } = output.target;
   if (!buffer) {
     throw new Error("video: encoder produced no data");
   }
 
-  return new Blob([buffer], { type: options.format === "mp4" ? "video/mp4" : "video/webm" });
+  const type = format === "mp4" ? "video/mp4" : "video/webm";
+  return { blob: new Blob([buffer], { type }), width, height };
 }
 
-export async function download(blob: Blob, name: string): Promise<boolean> {
+const DOWNLOAD_URL_MS = 60_000;
+
+export function download(blob: Blob, name: string): void {
   const anchor = document.createElement("a");
   anchor.href = URL.createObjectURL(blob);
   anchor.download = name;
   anchor.click();
-  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
-  return true;
+  setTimeout(() => URL.revokeObjectURL(anchor.href), DOWNLOAD_URL_MS);
 }
 
 export function fileName(params: Params, width: number, height: number, ext: string): string {

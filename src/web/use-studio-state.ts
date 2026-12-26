@@ -14,6 +14,7 @@ import {
   sanitize,
 } from "../core/params.ts";
 import type { Request, StateSyncMessage } from "../core/protocol.ts";
+import { advancePhase } from "../core/shader-uniforms.ts";
 import { pushHistory } from "../core/studio-model.ts";
 import { createStudioState, type MediaAsset, type StudioState } from "../core/studio-state.ts";
 import { type Job, useBridge } from "./bridge.ts";
@@ -60,16 +61,21 @@ export function useStudioState() {
   const [focus, setFocus] = useState(false);
   const [watching, setWatching] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
+  const toastTimerRef = useRef(0);
 
+  const phaseOffsetRef = useRef(0);
   const lastEditRef = useRef<{ key: string; at: number } | null>(null);
   const hasInitialHashRef = useRef(hasInitialDesignHash());
   const syncedFromServerRef = useRef(false);
   const { queueServerPush, cancelPendingPush, pushDirect, bindPushFn } = useServerPush();
 
   const showToast = useCallback((next: Toast, duration: number) => {
+    window.clearTimeout(toastTimerRef.current);
     setToast(next);
-    window.setTimeout(() => setToast((current) => (current === next ? null : current)), duration);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), duration);
   }, []);
+
+  useEffect(() => () => window.clearTimeout(toastTimerRef.current), []);
 
   const notify = useCallback(
     (message: string) => showToast({ message, undoable: false }, NOTICE_MS),
@@ -146,8 +152,10 @@ export function useStudioState() {
     <K extends keyof Params>(key: K, value: Params[K]) => {
       const current = stateRef.current.design;
       const active = current[current.mode];
+      const paused = key === "animate" && !value;
+      const phase = paused ? advancePhase(active.phase, phaseOffsetRef.current) : active.phase;
       commitDesign(
-        { ...current, [current.mode]: sanitize({ ...active, [key]: value }, active) },
+        { ...current, [current.mode]: sanitize({ ...active, phase, [key]: value }, active) },
         `${current.mode}.${key}`,
       );
     },
@@ -363,6 +371,7 @@ export function useStudioState() {
     bridge,
     media,
     exports,
+    phaseOffsetRef,
     getState,
     outputSize,
     commitDesign,

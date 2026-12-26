@@ -6,6 +6,11 @@ import { fitBox, Thumb } from "../components/thumb.tsx";
 
 const FORMAT_GROUPS = [...new Set(FORMATS.map((entry) => entry.group))];
 
+const PRESET_CARDS = PRESETS.map((preset) => {
+  const params = applyPreset(preset);
+  return { preset, preview: { ...params, cells: Math.min(params.cells, 64) } };
+});
+
 export function AspectGlyph({ width, height }: { width: number; height: number }): ReactElement {
   const scale = 14 / Math.max(width, height);
   return (
@@ -36,28 +41,20 @@ export function PresetsPanel({
   return (
     <Section title="Presets" count={active?.name}>
       <div className="presetgrid">
-        {PRESETS.map((preset) => {
-          const preview = applyPreset(preset);
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              className="pcard"
-              aria-pressed={active?.id === preset.id}
-              onClick={() => onApply(preset)}
-            >
-              <span className="pthumb" style={{ height: 76 }}>
-                <Thumb
-                  params={{ ...preview, cells: Math.min(preview.cells, 64) }}
-                  width={size.width}
-                  height={size.height}
-                  version={version}
-                />
-              </span>
-              <span>{preset.name}</span>
-            </button>
-          );
-        })}
+        {PRESET_CARDS.map(({ preset, preview }) => (
+          <button
+            key={preset.id}
+            type="button"
+            className="pcard"
+            aria-pressed={active?.id === preset.id}
+            onClick={() => onApply(preset)}
+          >
+            <span className="pthumb" style={{ height: 76 }}>
+              <Thumb params={preview} width={size.width} height={size.height} version={version} />
+            </span>
+            <span>{preset.name}</span>
+          </button>
+        ))}
       </div>
     </Section>
   );

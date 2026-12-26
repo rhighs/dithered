@@ -1,6 +1,7 @@
 import {
   type PointerEvent,
   type ReactElement,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -12,11 +13,14 @@ import type { Activity, BridgeStatus } from "../bridge.ts";
 import { ActivityFeed } from "../components/agent-view.tsx";
 import { Ic } from "../components/controls.tsx";
 import { fitBox } from "../components/thumb.tsx";
-import { NO_POINTER, phaseAt, pointerIn, Renderer } from "../renderer.ts";
+import { advancePhase, NO_POINTER, pointerIn, Renderer } from "../renderer.ts";
+
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 
 export function ArtStage({
   mode,
   params,
+  phaseOffsetRef,
   outputSize,
   imageVersion,
   hasImage,
@@ -26,6 +30,7 @@ export function ArtStage({
 }: {
   mode: Mode;
   params: Params;
+  phaseOffsetRef: RefObject<number>;
   outputSize: { width: number; height: number };
   imageVersion: number;
   hasImage: boolean;
@@ -39,10 +44,9 @@ export function ArtStage({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const rendererRef = useRef<Renderer | null>(null);
   const pointerRef = useRef({ x: 0, y: 0, on: 0, tx: 0, ty: 0, ton: 0 });
-  const scrubRef = useRef(0);
   const dirtyRef = useRef(true);
   const wakeRef = useRef<() => void>(() => {});
-  const artTimeRef = useRef(0);
+  const lastFrameRef = useRef<number | null>(null);
   const interactionTimeRef = useRef(0);
 
   useLayoutEffect(() => {
@@ -99,6 +103,10 @@ export function ArtStage({
 
   useEffect(() => {
     void imageVersion;
+    if (!params.animate) {
+      phaseOffsetRef.current = 0;
+    }
+
     const renderer = rendererRef.current;
     if (error || !renderer) {
       return;
@@ -109,25 +117,25 @@ export function ArtStage({
     const pixelHeight = Math.round(view.height * devicePixelRatio);
     const interactive = params.interact !== "none";
     const clocked = params.animate && params.drive === "time";
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const reduced = matchMedia(REDUCED_MOTION);
 
     let visible = true;
     let frame = 0;
-    let last = performance.now();
     dirtyRef.current = true;
 
     const canPaint = (): boolean => visible && !document.hidden;
     const canAnimate = (): boolean => canPaint() && document.hasFocus();
 
     const tick = (now: number): void => {
+      const lastFrame = lastFrameRef.current ?? now;
+      lastFrameRef.current = null;
       frame = 0;
       if (!canPaint()) {
         return;
       }
 
       const focused = document.hasFocus();
-      const dt = Math.min(0.1, (now - last) / 1000);
-      last = now;
+      const dt = Math.min(0.1, (now - lastFrame) / 1000);
       const pt = pointerRef.current;
       const ease = 1 - params.interactEase ** (dt * 60);
 
@@ -151,7 +159,7 @@ export function ArtStage({
         !reduced.matches;
 
       if (movingArt) {
-        artTimeRef.current += dt;
+        phaseOffsetRef.current = advancePhase(phaseOffsetRef.current, dt * params.speed);
       }
 
       if (ripple) {
@@ -160,17 +168,12 @@ export function ArtStage({
 
       if (movingArt || ripple || dirtyRef.current) {
         dirtyRef.current = false;
-        const scrolled =
-          params.animate && params.drive === "scroll" && !reduced.matches
-            ? scrubRef.current * params.speed
-            : 0;
-
         try {
           renderer.render(
             params,
             pixelWidth,
             pixelHeight,
-            phaseAt(params, artTimeRef.current) + scrolled,
+            params.phase + phaseOffsetRef.current,
             interactive ? pt : NO_POINTER,
             interactionTimeRef.current,
           );
@@ -185,23 +188,22 @@ export function ArtStage({
         interactive &&
         Math.abs(pt.tx - pt.x) + Math.abs(pt.ty - pt.y) + Math.abs(pt.ton - pt.on) > 1e-4;
       if (movingArt || ripple || easing) {
+        lastFrameRef.current = now;
         frame = requestAnimationFrame(tick);
       }
     };
 
     const schedule = (): void => {
-      if (frame || !canPaint()) {
-        return;
+      if (!frame && canPaint()) {
+        frame = requestAnimationFrame(tick);
       }
-
-      last = performance.now();
-      frame = requestAnimationFrame(tick);
     };
 
     const sync = (): void => {
       if (!canAnimate()) {
         cancelAnimationFrame(frame);
         frame = 0;
+        lastFrameRef.current = null;
         Object.assign(pointerRef.current, { on: 0, ton: 0 });
       }
 
@@ -234,14 +236,20 @@ export function ArtStage({
       wakeRef.current = () => {};
       Object.assign(pointerRef.current, { on: 0, ton: 0 });
     };
-  }, [params, view.width, view.height, imageVersion, error, showError]);
+  }, [params, phaseOffsetRef, view.width, view.height, imageVersion, error, showError]);
 
   const onPointer = useCallback((event: PointerEvent<HTMLCanvasElement>) => {
     const at = pointerIn(event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
     Object.assign(pointerRef.current, { tx: at.x, ty: at.y, ton: at.on });
-    dirtyRef.current = true;
     wakeRef.current();
   }, []);
+
+  const releasePointer = useCallback(() => {
+    pointerRef.current.ton = 0;
+    wakeRef.current();
+  }, []);
+
+  const live = params.interact !== "none";
 
   return (
     <div className={`frame${bridgeStatus === "busy" ? " working" : ""}`} ref={areaRef}>
@@ -255,22 +263,31 @@ export function ArtStage({
       ) : (
         <canvas
           ref={canvasRef}
-          className={`avatar ${mode}${params.interact !== "none" ? " live" : ""}`}
+          className={`avatar ${mode}${live ? " live" : ""}`}
           style={{ width: view.width, height: view.height }}
           aria-label={`${params.pattern} ${mode}`}
-          onPointerMove={onPointer}
-          onPointerDown={onPointer}
-          onPointerLeave={() => {
-            pointerRef.current.ton = 0;
-            dirtyRef.current = true;
-            wakeRef.current();
+          onPointerMove={live ? onPointer : undefined}
+          onPointerDown={live ? onPointer : undefined}
+          onPointerLeave={releasePointer}
+          onPointerCancel={releasePointer}
+          onPointerUp={(event) => {
+            if (event.pointerType !== "mouse") {
+              releasePointer();
+            }
           }}
           onWheel={(event) => {
-            if (!params.animate || params.drive !== "scroll") {
+            if (
+              !params.animate ||
+              params.drive !== "scroll" ||
+              matchMedia(REDUCED_MOTION).matches
+            ) {
               return;
             }
 
-            scrubRef.current += event.deltaY * 0.004;
+            phaseOffsetRef.current = advancePhase(
+              phaseOffsetRef.current,
+              event.deltaY * 0.004 * params.speed,
+            );
             dirtyRef.current = true;
             wakeRef.current();
           }}

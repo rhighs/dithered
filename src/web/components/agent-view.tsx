@@ -1,7 +1,7 @@
 import { type ReactElement, useEffect, useRef, useState } from "react";
 import type { Params } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
-import { phaseAt, Renderer } from "../renderer.ts";
+import { advancePhase, Renderer } from "../renderer.ts";
 import { fitBox } from "./thumb.tsx";
 
 const MARGIN = 48;
@@ -121,7 +121,8 @@ export function AgentView({
   const holder = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
-  const started = useRef(performance.now());
+  const phaseOffset = useRef(0);
+  const lastFrame = useRef<number | null>(null);
   const [box, setBox] = useState(() => ({ width: innerWidth, height: innerHeight }));
 
   useEffect(() => {
@@ -191,6 +192,10 @@ export function AgentView({
 
   useEffect(() => {
     void version;
+    if (!params.animate) {
+      phaseOffset.current = 0;
+    }
+
     const instance = renderer.current;
     if (!instance?.canvas.isConnected) {
       return;
@@ -226,13 +231,20 @@ export function AgentView({
     };
 
     const tick = (now: number): void => {
+      const dt = Math.min(0.1, (now - (lastFrame.current ?? now)) / 1000);
+      lastFrame.current = null;
       frame = 0;
       if (!instance.canvas.isConnected || document.hidden) {
         return;
       }
 
-      const phase = still ? params.phase : phaseAt(params, (now - started.current) / 1000);
+      if (shouldAnimate()) {
+        phaseOffset.current = advancePhase(phaseOffset.current, dt * params.speed);
+      }
+
+      const phase = still ? params.phase : params.phase + phaseOffset.current;
       if (paint(phase) && shouldAnimate()) {
+        lastFrame.current = now;
         frame = requestAnimationFrame(tick);
       }
     };
@@ -242,6 +254,7 @@ export function AgentView({
         if (frame !== 0) {
           cancelAnimationFrame(frame);
           frame = 0;
+          lastFrame.current = null;
         }
       } else {
         schedule();

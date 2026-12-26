@@ -10,7 +10,7 @@ import {
 } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { PatternRail, StudioOverlays, StudioToolbar } from "./components/studio-chrome.tsx";
-import { fitBox } from "./components/thumb.tsx";
+import { fitBox, useStill } from "./components/thumb.tsx";
 import { buildContextMenuItems } from "./context-menu-items.ts";
 import { firstImage } from "./image.ts";
 import { InspectorSidebar } from "./panels/inspector-sidebar.tsx";
@@ -110,10 +110,11 @@ export function App(): ReactElement {
     [params.pattern, studio],
   );
 
-  const tiles = useMemo(() => buildPatternTiles(params), [params]);
+  const still = useStill(params);
+  const tiles = useMemo(() => buildPatternTiles(still), [still]);
   const variations = useMemo(
-    () => buildVariations(params, mode, studio.variationSeed),
-    [params, mode, studio.variationSeed],
+    () => buildVariations(still, mode, studio.variationSeed),
+    [still, mode, studio.variationSeed],
   );
 
   const menuBuilderRef = useRef<(target: Element | null) => MenuItem[]>(() => []);
@@ -224,6 +225,7 @@ export function App(): ReactElement {
         <ArtStage
           mode={mode}
           params={params}
+          phaseOffsetRef={studio.phaseOffsetRef}
           outputSize={out}
           imageVersion={studio.media.imageVersion}
           hasImage={studio.media.image !== null}

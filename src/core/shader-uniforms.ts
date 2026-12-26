@@ -113,15 +113,17 @@ export function logoReach(width: number, height: number): { x: number; y: number
   return { x: reach(width), y: reach(height) };
 }
 
+const TURN = Math.PI * 2;
+
 export function stepPhase(phase: number, steps: number): number {
   if (steps <= 0) {
     return phase;
   }
 
-  const turn = Math.PI * 2;
-  return (Math.floor((phase / turn) * steps) / steps) * turn;
+  return (Math.floor((phase / TURN) * steps) / steps) * TURN;
 }
 
-export function phaseAt(params: Params, seconds: number): number {
-  return params.phase + (params.animate && params.drive === "time" ? seconds * params.speed : 0);
+export function advancePhase(phase: number, travel: number): number {
+  const next = (phase + travel) % TURN;
+  return next < 0 ? next + TURN : next;
 }

@@ -174,7 +174,7 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
 
       const results = {};
       results.png = [(await png()).type, size()];
-      results.video = [(await film()).type, size()];
+      results.video = [(await film()).blob.type, size()];
 
       const uncap = lab.capParameter("MAX_VIEWPORT_DIMS", new Int32Array([40, 40]));
       results.viewportPng = [await failure(png), size()];
@@ -284,7 +284,9 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     const tiles = `Array.from(document.querySelectorAll("button.tile .thumb"), lab.fingerprint).join()`;
     await waitFor(() =>
       browser.evaluate<boolean>(
-        `Array.from(document.querySelectorAll(".thumb")).every((thumb) => lab.colors(thumb) > 1)`,
+        `Array.from(document.querySelectorAll(".thumb"))
+          .filter((thumb) => thumb.getBoundingClientRect().top < innerHeight - 1)
+          .every((thumb) => lab.colors(thumb) > 1)`,
       ),
     );
     const before = await browser.evaluate<string>(tiles);
@@ -323,7 +325,10 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     expect(await limitToast()).toBe(true);
   }, 60_000);
 
-  test("repaints the agent canvas after a restored context and reports a failed render", async () => {
+  const agent = `document.querySelector(".watch .screen canvas")`;
+  const agentPaints = async (): Promise<boolean> =>
+    await waitFor(() => browser.evaluate<boolean>(`Boolean(${agent}) && lab.colors(${agent}) > 1`));
+  const mountAgentView = async (): Promise<void> => {
     await browser.evaluate<void>(`(async () => {
       const [react, dom, { AgentView }] = await Promise.all([
         import("/@id/react"),
@@ -338,19 +343,48 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
       window.hide = () => root.unmount();
       show(lab.params);
     })()`);
-    const agent = `document.querySelector(".watch .screen canvas")`;
-    const paints = async (): Promise<boolean> =>
-      await waitFor(() =>
-        browser.evaluate<boolean>(`Boolean(${agent}) && lab.colors(${agent}) > 1`),
-      );
-    expect(await paints()).toBe(true);
+    expect(await agentPaints()).toBe(true);
+  };
 
+  test("keeps the agent canvas moving forward through a speed change and holds it when it stops", async () => {
+    await mountAgentView();
+    const phases = await browser.evaluate<number[]>(`(async () => {
+      const sample = async (frames) => {
+        const seen = [];
+        for (let i = 0; i < frames; i++) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const gl = ${agent}.getContext("webgl2");
+          const program = gl.getParameter(gl.CURRENT_PROGRAM);
+          seen.push(gl.getUniform(program, gl.getUniformLocation(program, "uTime")));
+        }
+        return seen;
+      };
+      const moving = { ...lab.params, animate: true, drive: "time" };
+      show({ ...moving, speed: 1 });
+      const slow = await sample(20);
+      show({ ...moving, speed: 4 });
+      const fast = await sample(10);
+      show({ ...moving, animate: false });
+      await sample(5);
+      return [...slow, ...fast, ...(await sample(1))];
+    })()`);
+    const turn = Math.PI * 2;
+    const steps = phases
+      .slice(1, -1)
+      .map((phase, i) => (phase - defined(phases[i], "phase") + turn + 1e-5) % turn);
+    expect(Math.max(...steps)).toBeLessThanOrEqual(0.1 * 4 + 2e-5);
+    expect(steps.filter((step) => step > 1e-3).length).toBeGreaterThan(8);
+    expect(phases.at(-1)).toBe(0);
+  }, 60_000);
+
+  test("repaints the agent canvas after a restored context and reports a failed render", async () => {
+    await mountAgentView();
     await browser.evaluate<void>(`(async () => {
       window.agent = ${agent};
       await lab.lose(agent);
       await lab.restore(agent);
     })()`);
-    expect(await paints()).toBe(true);
+    expect(await agentPaints()).toBe(true);
 
     await browser.evaluate<void>(`(() => {
       window.uncap = lab.capParameter("MAX_TEXTURE_SIZE", 48);

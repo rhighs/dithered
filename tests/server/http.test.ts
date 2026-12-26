@@ -271,6 +271,32 @@ describe("unified HTTP server and WebSocket hub", () => {
     }
   });
 
+  test("rejects video lengths, frame rates, and loop counts out of range before asking a tab", async () => {
+    const dir = await makeTempDir();
+    const server = await startDitheredServer({ port: 0, stateFile: join(dir, "state.json") });
+    runningServers.push(server);
+    const requestTab = vi.spyOn(server.bridge, "requestTab");
+
+    for (const [name, values] of Object.entries({
+      seconds: [0, 0.9, 60.1, -1],
+      fps: [11, 61],
+      cycles: [0, 17],
+    })) {
+      for (const value of values) {
+        const response = await fetch(`${server.url}/api/v1/render/video`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ [name]: value }),
+        });
+        expect(response.status, `${name} ${value}`).toBe(400);
+        expect(await response.json(), `${name} ${value}`).toMatchObject({
+          error: { code: `invalid-${name}` },
+        });
+      }
+    }
+    expect(requestTab).not.toHaveBeenCalled();
+  });
+
   test("ignores malformed frames and restarts the timeout when a request moves to another tab", async () => {
     const dir = await makeTempDir();
     const server = await startDitheredServer({ port: 0, stateFile: join(dir, "state.json") });
