@@ -59,7 +59,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
 
   const sectionCount = (title: string): Promise<string | null> =>
     browser.evaluate(`(() => {
-      const heading = Array.from(document.querySelectorAll("section h5 button"))
+      const heading = Array.from(document.querySelectorAll("details summary"))
         .find((entry) => entry.firstChild.textContent === ${JSON.stringify(title)});
       return heading.lastChild.textContent;
     })()`);
@@ -313,7 +313,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
           VideoEncoder.prototype.encode = function (frame, ...rest) {
             ctx.drawImage(frame, 0, 0, 1, 1);
             const [light] = ctx.getImageData(0, 0, 1, 1).data;
-            encoded.push({ light, image: document.querySelector("section span[title]")?.textContent ?? "" });
+            encoded.push({ light, image: document.querySelector("details span[title]")?.textContent ?? "" });
             if (encoded.length === 3) ${change};
             return native.call(this, frame, ...rest);
           };
@@ -379,7 +379,7 @@ describe.runIf(findChromeBinary() !== null)("studio media (headless Chromium)", 
         localStorage.setItem("dither.design", ${JSON.stringify(design)});
       })()`);
       await browser.navigate(url);
-      await waitFor(() => exists("section"));
+      await waitFor(() => exists("details"));
     };
 
     const requested = (): Promise<string[]> =>

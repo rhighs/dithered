@@ -304,18 +304,19 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
 
     const randomize = 'main [data-tip^="Randomize"]';
     await browser.hoverAt(randomize);
+    await waitFor(() =>
+      browser.evaluate<boolean>(`Boolean(document.querySelector("[role=tooltip]:popover-open"))`),
+    );
     const hit = await browser.evaluate<string>(`(() => {
-      const style = document.createElement("style");
-      style.textContent = "[data-tip]::after { pointer-events: auto !important }";
-      document.head.append(style);
       const feed = document.querySelector('${feed}');
       feed.style.cssText = "top: -40px; left: 0; width: 100%";
       const box = document.querySelector('${randomize}').getBoundingClientRect();
       const under = document.querySelector('[data-region="toolbar"]').getBoundingClientRect().bottom - 2;
       return [box.bottom + 12, under].map((y) =>
-        feed.contains(document.elementFromPoint(box.left + box.width / 2, y)) ? "feed" : "toolbar").join();
+        document.elementFromPoint(box.left + box.width / 2, y).closest("[role=tooltip], [data-region=toolbar]")).map((el) =>
+        el?.dataset.region ?? el?.role ?? "feed").join();
     })()`);
-    expect(hit).toBe("toolbar,toolbar");
+    expect(hit).toBe("tooltip,toolbar");
   }, 60_000);
 
   test("entrances only fade or rise and every easing suits what it moves", async () => {
@@ -336,8 +337,9 @@ describe.runIf(findChromeBinary() !== null)("studio layers (headless Chromium)",
 
     await studio.click("[data-agent]");
     const fade = ["opacity 0 cubic-bezier", "opacity 1 cubic-bezier"];
-    expect((await entrance('[role="dialog"]')).sort()).toEqual(fade);
+    expect((await entrance("dialog")).sort()).toEqual(fade);
     await browser.press("Escape");
+    await waitFor(() => browser.evaluate<boolean>(`document.querySelector("dialog") === null`));
 
     await browser.evaluate<void>(`window.dispatchEvent(new DragEvent("dragover", {
       dataTransfer: (() => {

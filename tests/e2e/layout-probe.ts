@@ -25,7 +25,7 @@ export type LayoutReport = {
 };
 
 const PROBE = `window.layout = (() => {
-  const CONTROLS = "button, select, input:not([type=file], [type=color]), label:has(> input[type=color])";
+  const CONTROLS = "button, summary, select, input:not([type=file], [type=color]), label:has(> input[type=color])";
   const box = (el) => {
     const { left, top, right, bottom, width, height } = el.getBoundingClientRect();
     return { left, top, right, bottom, width, height };

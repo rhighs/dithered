@@ -85,7 +85,7 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     onElement<void>(selector, text, "el.focus();");
 
   const focusField = (label: string): Promise<void> =>
-    onElement<void>("section label[for]", label, "el.control.focus();");
+    onElement<void>("details label[for]", label, "el.control.focus();");
 
   const history = (): Promise<{ undo: boolean; redo: boolean }> =>
     browser.evaluate(`({
@@ -153,10 +153,10 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect(await history()).toEqual({ undo: false, redo: true });
 
     await click('fieldset[aria-label="Mode"] button', "Background");
-    await click("section button", "Full HD");
+    await click("details button", "Full HD");
     expect(await history()).toEqual({ undo: false, redo: true });
 
-    await click("section button", "iPhone");
+    await click("details button", "iPhone");
     expect((await settled()).format).toEqual({ id: "iphone", width: 1179, height: 2556 });
     await undo();
     expect((await settled()).format).toEqual(DEFAULT_DESIGN.format);
@@ -370,12 +370,12 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
 
     await click('[data-pattern="image"]');
     await onElement<void>(
-      "section label[for]",
+      "details label[for]",
       "Pattern",
       `el.control.value = "image"; el.control.dispatchEvent(new Event("change", { bubbles: true }));`,
     );
     expect(
-      await onElement<string>("section label[for]", "Pattern", "return el.control.value;"),
+      await onElement<string>("details label[for]", "Pattern", "return el.control.value;"),
     ).toBe("checker");
     await openMenu('[data-pattern="image"]');
     expect(
@@ -396,10 +396,10 @@ describe.runIf(findChromeBinary() !== null)("studio editing (headless Chromium)"
     expect((await settled()).avatar.pattern).toBe("checker");
 
     const sections = await browser.evaluate<string[]>(
-      `Array.from(document.querySelectorAll("section h5 span:first-child")).map((el) => el.textContent)`,
+      `Array.from(document.querySelectorAll("details h5")).map((el) => el.textContent)`,
     );
     expect(sections).toEqual(expect.arrayContaining(["Image", "Interaction"]));
-    await onElement<void>("section label", "Image URL", "");
+    await onElement<void>("details label", "Image URL", "");
 
     await browser.evaluate<void>(`(async () => {
       const canvas = document.createElement("canvas");
