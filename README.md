@@ -1,9 +1,9 @@
 <p align="center">
   <img
-  alt="The word dithered in large pixels over a purple and blue dithered pattern"
-  src="assets/banner.png"
-  width="100%"
->
+    alt="The word dithered in large pixels over a purple and blue dithered pattern"
+    src="assets/banner.png"
+    width="100%"
+  >
 </p>
 
 <p align="center">
@@ -12,11 +12,13 @@
   Open source, and it runs on your own machine.
 </p>
 
-<img
-  alt="Four dithered commands run in a terminal, and the open studio changes with each one"
-  src="assets/demo.gif"
-  width="100%"
->
+<p align="center">
+  <img
+    alt="Four dithered commands run in a terminal, and the open studio changes with each one"
+    src="assets/demo.gif"
+    width="100%"
+  >
+</p>
 
 <p align="center">
   <a href="https://github.com/rhighs/dithered/releases/latest"><img
@@ -120,11 +122,13 @@ Install Dithered and connect it as an MCP server:
 
 ## Studio
 
-<img
-  alt="The studio: patterns on the left, a dithered background, and its controls on the right"
-  src="assets/studio.png"
-  width="100%"
->
+<p align="center">
+  <img
+    alt="The studio: patterns on the left, a dithered background, and its controls on the right"
+    src="assets/studio.png"
+    width="100%"
+  >
+</p>
 
 The studio has two modes, Avatar and Background. Both offer:
 
