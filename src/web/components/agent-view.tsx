@@ -1,12 +1,12 @@
-import { type ReactElement, useEffect, useRef, useState } from "react";
+import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Params } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import { advancePhase, Renderer } from "../renderer.ts";
+import { Button } from "./button.tsx";
 import { fitBox } from "./thumb.tsx";
+import { tip } from "./tooltip.tsx";
 
-const MARGIN = 48;
-
-const CAPTION = 56;
+const SWALLOWED = ["dragover", "drop", "paste", "contextmenu"];
 
 const LINGER_MS = 6000;
 
@@ -80,8 +80,8 @@ export function AgentBadge({
       type="button"
       className="flex min-h-control-sm min-w-control-sm max-w-max flex-[1_1_5rem] items-center justify-center gap-1.5 rounded-full bg-accent-soft px-2 font-medium text-accent-fg text-sm @max-md/main:flex-none @3xl/main:basis-8"
       data-agent={status}
-      data-tip="Watch the agent's canvas"
       onClick={onWatch}
+      {...tip("Watch the agent's canvas")}
     >
       <i
         className={`size-1.5 shrink-0 rounded-full ${failed ? "bg-danger" : "bg-accent"} ${status === "busy" ? "motion-safe:animate-pulse" : ""}`}
@@ -166,26 +166,60 @@ export function AgentView({
   version: number;
   onClose: () => void;
 }): ReactElement {
+  const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
+  const caption = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const phaseOffset = useRef(0);
   const lastFrame = useRef<number | null>(null);
   const [box, setBox] = useState(() => ({ width: innerWidth, height: innerHeight }));
 
-  useEffect(() => {
-    const onResize = (): void => setBox({ width: innerWidth, height: innerHeight });
-    addEventListener("resize", onResize);
-    return () => removeEventListener("resize", onResize);
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    const text = caption.current;
+    if (!el || !text) {
+      return;
+    }
+
+    const measure = (): void => {
+      const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(el);
+      setBox({
+        width: innerWidth - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight),
+        height:
+          innerHeight -
+          Number.parseFloat(paddingTop) -
+          Number.parseFloat(paddingBottom) -
+          text.offsetHeight,
+      });
+    };
+
+    const onBackdropClick = (event: MouseEvent): void => {
+      const { left, top, right, bottom } = el.getBoundingClientRect();
+      const { target, clientX: x, clientY: y } = event;
+      if (target === el && (x < left || x > right || y < top || y > bottom)) {
+        el.close();
+      }
+    };
+
+    el.showModal();
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(text);
+    addEventListener("resize", measure);
+    if (!("closedBy" in HTMLDialogElement.prototype)) {
+      el.addEventListener("click", onBackdropClick);
+    }
+
+    return () => {
+      observer.disconnect();
+      removeEventListener("resize", measure);
+      el.removeEventListener("click", onBackdropClick);
+    };
   }, []);
 
   useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      event.stopImmediatePropagation();
-      if (event.key === "Escape") {
-        onClose();
-      }
-    };
+    const onKey = (event: KeyboardEvent): void => event.stopImmediatePropagation();
 
     const swallow = (event: Event): void => {
       event.stopImmediatePropagation();
@@ -193,17 +227,17 @@ export function AgentView({
     };
 
     addEventListener("keydown", onKey, true);
-    for (const type of ["dragover", "drop", "paste"]) {
+    for (const type of SWALLOWED) {
       addEventListener(type, swallow, true);
     }
 
     return () => {
       removeEventListener("keydown", onKey, true);
-      for (const type of ["dragover", "drop", "paste"]) {
+      for (const type of SWALLOWED) {
         removeEventListener(type, swallow, true);
       }
     };
-  }, [onClose]);
+  }, []);
 
   useEffect(() => {
     const host = holder.current;
@@ -231,12 +265,7 @@ export function AgentView({
     };
   }, []);
 
-  const view = fitBox(
-    width,
-    height,
-    Math.max(64, box.width - 2 * MARGIN),
-    Math.max(64, box.height - 2 * MARGIN - CAPTION),
-  );
+  const view = fitBox(width, height, Math.max(64, box.width), Math.max(64, box.height));
 
   useEffect(() => {
     void version;
@@ -340,32 +369,26 @@ export function AgentView({
   const step = current ?? last;
 
   return (
-    <div
-      className="scheme-dark fixed inset-0 z-60 flex animate-fade cursor-zoom-out flex-col items-center justify-center gap-4 bg-black p-safe-4 text-fg"
-      role="dialog"
-      aria-modal="true"
+    <dialog
+      ref={dialog}
+      closedby="any"
       aria-label="Agent canvas, read-only"
-      tabIndex={-1}
-      onClick={onClose}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          onClose();
-        }
-      }}
+      className="scheme-dark m-auto max-h-none max-w-none animate-fade flex-col items-center overflow-auto overscroll-contain bg-black p-safe-3 text-fg backdrop:animate-fade backdrop:bg-black open:flex sm:p-safe-12"
+      onClose={onClose}
     >
       <div
         ref={holder}
-        className={`grid place-items-center [&_canvas]:pixelated ${failed ? "[&_canvas]:hidden" : ""}`}
+        className={`grid shrink-0 place-items-center [&_canvas]:pixelated ${failed ? "[&_canvas]:hidden" : ""}`}
         style={{ width: view.width, height: view.height }}
       >
         {failed ? <span className="font-mono text-fg-3 text-xs">{failed}</span> : null}
       </div>
-      <div
-        className="flex max-w-[min(960px,calc(100vw-96px))] items-center gap-3 text-sm"
-        aria-live="polite"
-      >
-        <StatusDot state={current ? "running" : (last?.state ?? "idle")} />
-        <span className="truncate">
+      <div ref={caption} className="flex max-w-240 shrink-0 items-center gap-3 pt-4 text-sm">
+        <p className="wrap-anywhere min-w-0" aria-live="polite">
+          <StatusDot
+            state={current ? "running" : (last?.state ?? "idle")}
+            className="mr-2 inline-block"
+          />
           {step
             ? step.title
             : status === "offline"
@@ -375,11 +398,14 @@ export function AgentView({
           {current?.progress !== undefined ? (
             <span className="font-mono"> {Math.round(current.progress * 100)}%</span>
           ) : null}
-        </span>
-        <span className="shrink-0 font-mono text-fg-3 text-xs">
-          {label}, {width}×{height}, read-only. Esc closes
-        </span>
+          <span className="ml-3 font-mono text-fg-3 text-xs">
+            {label}, {width}×{height}, read-only
+          </span>
+        </p>
+        <Button variant="ghost" size="sm" onClick={() => dialog.current?.close()}>
+          Close
+        </Button>
       </div>
-    </div>
+    </dialog>
   );
 }

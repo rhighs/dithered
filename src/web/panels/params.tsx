@@ -19,6 +19,8 @@ import { Button, Chip } from "../components/button.tsx";
 import { Ic, Row, Section, Segmented, Select, Slider, Switch } from "../components/controls.tsx";
 import { ColorSwatch, Field, Hint } from "../components/field.tsx";
 import { useStableKeys } from "../components/stable-keys.ts";
+import { tip } from "../components/tooltip.tsx";
+import { useScrollPreview } from "../use-media-query.ts";
 
 export type SetParam = <K extends keyof Params>(key: K, value: Params[K]) => void;
 
@@ -64,6 +66,7 @@ export function ParamsPanel({
   const swatchKeys = useStableKeys(palette.length, "swatch");
   const setPalette = (next: string[]): void => set("palette", next);
   const paletteName = PALETTES.find((entry) => entry.colors.join() === palette.join())?.name;
+  const hasScrollPreview = useScrollPreview(params);
   const grids = mode === "avatar" ? [16, 32, 48, 64, 128] : [96, 140, 180, 240, 320];
 
   return (
@@ -270,7 +273,7 @@ export function ParamsPanel({
               variant="ghost"
               size="sm"
               onClick={onExtract}
-              data-tip="Its dominant colours, one per swatch"
+              {...tip("Its dominant colours, one per swatch")}
             >
               <Ic name="image" size={12} /> From image
             </Button>
@@ -284,8 +287,8 @@ export function ParamsPanel({
               className="flex min-h-control-sm overflow-hidden rounded-xs ring ring-border aria-pressed:ring-[1.5px] aria-pressed:ring-inverse aria-pressed:ring-offset-2 aria-pressed:ring-offset-pane motion-safe:transition-[scale] motion-safe:ease-spring motion-safe:hover:scale-106"
               aria-pressed={entry.name === paletteName}
               onClick={() => setPalette(entry.colors)}
-              data-tip={entry.name}
               aria-label={entry.name}
+              {...tip(entry.name, "")}
             >
               {entry.colors.map((swatchColor) => (
                 <i
@@ -341,7 +344,7 @@ export function ParamsPanel({
         <Hint>
           {params.drive === "time"
             ? "Loops on its own. Video exports always use time."
-            : "Moves as the page scrolls, in the HTML embed. Scroll the wheel over the preview to try it."}
+            : `Moves as the page scrolls, in the HTML embed.${hasScrollPreview ? " To try it, use the slider under the preview or the wheel over it." : ""}`}
         </Hint>
         <Slider
           label="Speed"

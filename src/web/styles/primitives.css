@@ -27,6 +27,28 @@
   }
 }
 
+@position-try --menu-after-tall {
+  position-area: inline-end span-all;
+  margin-block: 0;
+}
+
+@position-try --menu-before-tall {
+  position-area: inline-start span-all;
+  margin-block: 0;
+}
+
+@position-try --menu-over-end {
+  position-area: span-all span-inline-end;
+  justify-self: end;
+  margin: 0 0 0 --spacing(12);
+}
+
+@position-try --menu-over-start {
+  position-area: span-all span-inline-start;
+  justify-self: start;
+  margin: 0 --spacing(12) 0 0;
+}
+
 @utility drawer {
   position: fixed;
   translate: var(--drawer-away);
@@ -67,6 +89,63 @@
     transition-duration: var(--transition-duration-base);
     transition-timing-function: var(--ease-snappy);
     transition-behavior: allow-discrete;
+  }
+}
+
+@utility menu-under {
+  @supports (position-area: block-end) {
+    inset: auto;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks:
+      flip-inline,
+      flip-block,
+      flip-block flip-inline;
+  }
+}
+
+@utility menu-after {
+  @supports (position-area: block-end) {
+    inset: auto;
+    position-area: inline-end span-block-end;
+    position-try-fallbacks:
+      flip-inline, --menu-after-tall, --menu-before-tall, --menu-over-end, --menu-over-start;
+  }
+}
+
+@utility tip-centered {
+  @supports (position-area: block-end) {
+    inset: auto;
+    position-area: block-end;
+    position-try-fallbacks: flip-block;
+  }
+}
+
+@utility focus-ring-within {
+  &:has(:focus-visible) {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 1px;
+  }
+}
+
+@utility disclosure {
+  @supports (interpolate-size: allow-keywords) {
+    @media (prefers-reduced-motion: no-preference) {
+      interpolate-size: allow-keywords;
+
+      &::details-content {
+        height: 0;
+        overflow: clip;
+        overflow-clip-margin: --spacing(1);
+        transition-property: height, content-visibility;
+        transition-duration: var(--transition-duration-base);
+        transition-timing-function: var(--ease-out);
+        transition-behavior: allow-discrete;
+      }
+
+      &[open]::details-content {
+        height: auto;
+      }
+    }
   }
 }
 
@@ -134,39 +213,6 @@
 
     &:focus-visible::-webkit-slider-thumb {
       box-shadow: 0 0 0 2px var(--color-focus);
-    }
-  }
-
-  [data-tip] {
-    position: relative;
-
-    &:is(:hover, :focus-visible)::after {
-      content: attr(data-tip);
-      position: absolute;
-      top: calc(100% + 6px);
-      left: 50%;
-      z-index: 20;
-      padding: 3px 7px;
-      border-radius: var(--radius-xs);
-      background: var(--color-inverse);
-      box-shadow: var(--shadow-sm);
-      color: var(--color-on-inverse);
-      font-family: var(--font-sans);
-      font-size: var(--text-xs);
-      font-weight: var(--font-weight-medium);
-      white-space: nowrap;
-      pointer-events: none;
-      transform: translateX(-50%);
-
-      @media (forced-colors: active) {
-        border: 1px solid;
-      }
-    }
-
-    &[data-tip-align="end"]::after {
-      right: 0;
-      left: auto;
-      transform: none;
     }
   }
 

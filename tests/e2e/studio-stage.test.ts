@@ -223,7 +223,13 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
       browser.send("Emulation.setEmulatedMedia", {
         features: [{ name: "prefers-reduced-motion", value }],
       });
+    const hasPreview = (): Promise<boolean> =>
+      browser.evaluate(
+        `Boolean(document.querySelector('main [aria-label="Reset Scroll preview"]'))`,
+      );
+    expect(await hasPreview()).toBe(true);
     await reduce("reduce");
+    await waitFor(async () => !(await hasPreview()));
     const before = await lastPhase();
     await wheel(100);
     expect(await lastPhase()).toBe(before);
@@ -269,7 +275,7 @@ describe.runIf(findChromeBinary() !== null)("studio stage (headless Chromium)", 
     await studio.slide("Speed", 3);
     await studio.click('[role="toolbar"] button[data-tip*="Space"]');
     await studio.click('fieldset[aria-label="Driven by"] button', "Scroll");
-    await studio.click("section button", "Swirl");
+    await studio.click("details button", "Swirl");
     for (const label of ["Radius", "Strength", "Smoothing"]) {
       await studio.slide(label, 0.5);
     }

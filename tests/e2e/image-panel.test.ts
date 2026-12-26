@@ -112,8 +112,8 @@ describe.runIf(findChromeBinary() !== null)("image panel (headless Chromium)", (
 
   const imagePanel = (): Promise<string[]> =>
     browser.evaluate<string[]>(`(() => {
-      const panel = Array.from(document.querySelectorAll("#controls section"))
-        .find((entry) => entry.querySelector("h5 span").textContent === "Image");
+      const panel = Array.from(document.querySelectorAll("#controls details"))
+        .find((entry) => entry.querySelector("h5").textContent === "Image");
       return Array.from(panel.querySelectorAll("label, fieldset"))
         .map((entry) => entry.getAttribute("aria-label") ?? entry.textContent);
     })()`);

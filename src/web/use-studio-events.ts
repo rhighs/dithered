@@ -1,12 +1,14 @@
 import { type RefObject, useEffect } from "react";
 import type { Mode, Params } from "../core/params.ts";
-import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
+import type { MenuItem, MenuSource } from "./components/context-menu.tsx";
 import { firstImage } from "./image.ts";
 import { controlUsesKey, isDrawerOpen, isMenuOpen, isTypingTarget } from "./shortcuts.ts";
 
+export type DropKind = "image" | "logo";
+
 export function useDropAndPaste(options: {
   logoZoneRef: RefObject<HTMLDivElement | null>;
-  onDraggingChange: (dragging: boolean) => void;
+  onDraggingChange: (over: DropKind | null) => void;
   onImageFile: (file: File | null) => void;
   onLogoFile: (file: File | null) => void;
 }): void {
@@ -31,7 +33,7 @@ export function useDropAndPaste(options: {
       );
     };
 
-    const stopDragging = (): void => onDraggingChange(false);
+    const stopDragging = (): void => onDraggingChange(null);
 
     const onDragOver = (event: DragEvent): void => {
       if (!hasFiles(event)) {
@@ -39,8 +41,7 @@ export function useDropAndPaste(options: {
       }
 
       event.preventDefault();
-      onDraggingChange(true);
-      logoZoneRef.current?.toggleAttribute("data-hot", isOverLogo(event));
+      onDraggingChange(isOverLogo(event) ? "logo" : "image");
     };
 
     const onDragLeave = (event: DragEvent): void => {
@@ -229,22 +230,55 @@ export function useStudioKeyboardShortcuts(options: {
 
 export function useContextMenuListeners(options: {
   getMenuItems: (target: Element | null) => MenuItem[];
-  onOpenMenu: (menu: MenuAt) => void;
+  onOpenMenu: (source: MenuSource, items: MenuItem[]) => void;
 }): void {
   const { getMenuItems, onOpenMenu } = options;
 
   useEffect(() => {
+    const heldPointers = new Set<number>();
+    let openOnRelease: (() => void) | null = null;
+
+    const onPointerDown = ({ pointerId, pointerType }: PointerEvent): void => {
+      if (pointerType !== "mouse") {
+        heldPointers.add(pointerId);
+      }
+    };
+
+    const onPointerEnd = ({ pointerId }: PointerEvent): void => {
+      heldPointers.delete(pointerId);
+      if (openOnRelease && heldPointers.size === 0) {
+        window.setTimeout(openOnRelease);
+        openOnRelease = null;
+      }
+    };
+
     const onContextMenu = (event: MouseEvent): void => {
-      if (isTypingTarget(event.target)) {
+      if (event.defaultPrevented || isTypingTarget(event.target)) {
         return;
       }
 
       event.preventDefault();
       const target = event.target instanceof Element ? event.target : null;
-      onOpenMenu({ x: event.clientX, y: event.clientY, items: getMenuItems(target) });
+      const open = (): void =>
+        onOpenMenu({ x: event.clientX, y: event.clientY }, getMenuItems(target));
+
+      if (heldPointers.size > 0) {
+        openOnRelease = open;
+      } else {
+        open();
+      }
     };
 
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerEnd, true);
+    window.addEventListener("pointercancel", onPointerEnd, true);
     window.addEventListener("contextmenu", onContextMenu);
-    return () => window.removeEventListener("contextmenu", onContextMenu);
+
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerEnd, true);
+      window.removeEventListener("pointercancel", onPointerEnd, true);
+      window.removeEventListener("contextmenu", onContextMenu);
+    };
   }, [getMenuItems, onOpenMenu]);
 }

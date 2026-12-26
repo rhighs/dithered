@@ -145,7 +145,7 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
 
   test("the demo page download names its file in a toast", async () => {
     await openStudio();
-    await studio.click("section button", "Demo page");
+    await studio.click("details button", "Demo page");
     const { pattern, seed } = DEFAULT_DESIGN.avatar;
     await toastShows(`Saved dither-${pattern}-${seed}.html`);
     expect(await saved()).toEqual([`dither-${pattern}-${seed}.html`]);
@@ -155,7 +155,7 @@ describe.runIf(findChromeBinary() !== null)("studio exports (headless Chromium)"
     await openStudio();
     await browser.evaluate<void>(`navigator.clipboard.writeText = () => Promise.resolve()`);
 
-    await studio.click("section button", "Copy HTML");
+    await studio.click("details button", "Copy HTML");
     for (let copies = 0; copies < 2; copies++) {
       await studio.wait(1500);
       await studio.click('button[aria-label="Copy share link"]');

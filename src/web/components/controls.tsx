@@ -14,9 +14,11 @@ import ImageUploadIcon from "@hugeicons/core-free-icons/ImageUploadIcon";
 import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
 import MinusSignIcon from "@hugeicons/core-free-icons/MinusSignIcon";
 import Moon02Icon from "@hugeicons/core-free-icons/Moon02Icon";
+import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
 import PauseIcon from "@hugeicons/core-free-icons/PauseIcon";
 import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
+import RotateCcwIcon from "@hugeicons/core-free-icons/RotateCcwIcon";
 import ShuffleIcon from "@hugeicons/core-free-icons/ShuffleIcon";
 import SlidersHorizontalIcon from "@hugeicons/core-free-icons/SlidersHorizontalIcon";
 import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
@@ -30,10 +32,11 @@ import {
   type ReactElement,
   type ReactNode,
   useId,
-  useState,
+  useRef,
 } from "react";
 import type { ThemePreference } from "../theme.ts";
 import { Field } from "./field.tsx";
+import { tip } from "./tooltip.tsx";
 
 const ICONS = {
   shuffle: ShuffleIcon,
@@ -61,6 +64,8 @@ const ICONS = {
   invert: ContrastIcon,
   focus: FullScreenIcon,
   sliders: SlidersHorizontalIcon,
+  more: MoreHorizontalIcon,
+  reset: RotateCcwIcon,
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -78,7 +83,7 @@ export function Ic({ name, size = 14 }: { name: IconName; size?: number }): Reac
 }
 
 export const CHEVRON =
-  "after:-mt-0.75 after:mr-0.5 after:ml-1.5 after:box-content after:size-1.5 after:rotate-45 after:border-fg-4 after:border-r-[1.5px] after:border-b-[1.5px] motion-safe:after:transition-[rotate] motion-safe:after:duration-base aria-[expanded=false]:after:mt-0 aria-[expanded=false]:after:-rotate-45";
+  "before:mr-2 before:box-content before:size-1.5 before:shrink-0 before:-rotate-45 before:border-fg-4 before:border-r-[1.5px] before:border-b-[1.5px] motion-safe:before:transition-[rotate] motion-safe:before:duration-base aria-expanded:before:-mt-0.75 aria-expanded:before:rotate-45 group-open/section:before:-mt-0.75 group-open/section:before:rotate-45";
 
 export function Section({
   title,
@@ -91,31 +96,16 @@ export function Section({
   defaultOpen?: boolean;
   children: ReactNode;
 }): ReactElement {
-  const id = useId();
-  const [open, setOpen] = useState(defaultOpen);
-
   return (
-    <section className="border-border border-b">
-      <h5>
-        <button
-          type="button"
-          className={`flex min-h-control w-full select-none items-center gap-1.75 px-3 py-2.5 text-left font-semibold text-fg-2 text-xs uppercase tracking-caps ${CHEVRON}`}
-          aria-expanded={open}
-          aria-controls={id}
-          onClick={() => setOpen(!open)}
-        >
-          <span>{title}</span>
-          {count ? (
-            <span className="ml-auto font-medium text-fg-3 normal-case tracking-normal">
-              {count}
-            </span>
-          ) : null}
-        </button>
-      </h5>
-      <div className="flex flex-col gap-3 px-3 pb-4" id={id} hidden={!open}>
-        {children}
-      </div>
-    </section>
+    <details className="group/section disclosure border-border border-b" open={defaultOpen}>
+      <summary
+        className={`flex min-h-control cursor-pointer select-none items-center px-3 py-2.5 text-xs -outline-offset-2 [&::-webkit-details-marker]:hidden ${CHEVRON}`}
+      >
+        <h5 className="font-semibold text-fg-2 uppercase tracking-caps">{title}</h5>
+        {count ? <span className="ml-auto pl-2 font-medium text-fg-3">{count}</span> : null}
+      </summary>
+      <div className="flex flex-col gap-3 px-3 pb-4">{children}</div>
+    </details>
   );
 }
 
@@ -175,11 +165,9 @@ export function Segmented<T extends string>({
             className="flex min-h-control-sm flex-1 select-none items-center justify-center gap-1.25 whitespace-nowrap rounded-segment px-1 font-medium text-fg-3 text-sm hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
             aria-pressed={option.value === value}
             aria-label={hasVisibleText ? undefined : option.tip}
-            aria-description={hasVisibleText ? option.tip : undefined}
-            title={option.tip}
             tabIndex={option.value === value ? 0 : -1}
-            data-tip={option.tip}
             onClick={() => onChange(option.value)}
+            {...(option.tip ? tip(option.tip, hasVisibleText ? option.tip : "") : {})}
           >
             {option.label}
           </button>
@@ -232,6 +220,7 @@ export function Slider({
   onChange: (next: number) => void;
 }): ReactElement {
   const id = useId();
+  const input = useRef<HTMLInputElement>(null);
   const pct = Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100));
   const shown = format ? format(value) : step >= 1 ? String(Math.round(value)) : value.toFixed(2);
 
@@ -241,24 +230,38 @@ export function Slider({
         htmlFor={id}
         className="cursor-default select-none text-fg-2 text-sm"
         onDoubleClick={() => onChange(reset)}
-        title="Double-click to reset"
       >
         {label}
       </label>
       <output htmlFor={id} className="font-mono text-fg-3 text-xs">
         {shown}
       </output>
-      <input
-        id={id}
-        type="range"
-        className="col-span-full h-control-sm w-full focus-visible:outline-hidden"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        style={{ "--pct": `${pct}%` } as CSSProperties}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
+      <div className="col-span-full flex">
+        <input
+          ref={input}
+          id={id}
+          type="range"
+          className="h-control-sm w-full min-w-0 focus-visible:outline-hidden"
+          min={min}
+          max={max}
+          step={step}
+          value={value}
+          style={{ "--pct": `${pct}%` } as CSSProperties}
+          onChange={(event) => onChange(Number(event.target.value))}
+        />
+        <button
+          type="button"
+          className={`grid size-control-sm shrink-0 place-items-center rounded-xs text-fg-3 hover:text-fg ${value === reset ? "invisible" : ""}`}
+          aria-label={`Reset ${label}`}
+          onClick={() => {
+            onChange(reset);
+            input.current?.focus();
+          }}
+          {...tip(`Reset ${label}`, "")}
+        >
+          <Ic name="reset" size={12} />
+        </button>
+      </div>
     </div>
   );
 }
@@ -317,8 +320,8 @@ export function QuickToggle({
       className="grid min-h-control-sm min-w-control place-items-center rounded-sm text-fg-3 transition-colors hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
       aria-pressed={on}
       aria-label={label}
-      data-tip={`${label} (${keyHint})`}
       onClick={onClick}
+      {...tip(`${label} (${keyHint})`)}
     >
       <Ic name={icon} size={15} />
     </button>
@@ -354,9 +357,8 @@ export function ThemeToggle({
           className="grid size-control-sm place-items-center rounded-xs text-fg-3 hover:text-fg aria-pressed:bg-raised aria-pressed:text-fg aria-pressed:shadow-raised"
           aria-pressed={value === choice.value}
           aria-label={choice.label}
-          data-tip={choice.label}
-          data-tip-align="end"
           onClick={() => onChange(choice.value)}
+          {...tip(choice.label, "")}
         >
           <Ic name={choice.icon} size={13} />
         </button>

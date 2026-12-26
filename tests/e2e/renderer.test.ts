@@ -325,7 +325,7 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
     expect(await limitToast()).toBe(true);
   }, 60_000);
 
-  const agent = `document.querySelector('[role="dialog"] canvas')`;
+  const agent = `document.querySelector('dialog canvas')`;
   const agentPaints = async (): Promise<boolean> =>
     await waitFor(() => browser.evaluate<boolean>(`Boolean(${agent}) && lab.colors(${agent}) > 1`));
   const mountAgentView = async (): Promise<void> => {
@@ -391,12 +391,12 @@ describe.runIf(findChromeBinary() !== null)("WebGL renderer (headless Chromium)"
       lab.setSourceImage(lab.image);
       show({ ...lab.params });
     })()`);
-    await waitFor(async () => (await textOf('[role="dialog"] > :first-child')).includes("48×48"));
+    await waitFor(async () => (await textOf("dialog > :first-child")).includes("48×48"));
     await browser.evaluate<void>(`(() => {
       uncap();
       show({ ...lab.params });
     })()`);
-    await waitFor(async () => (await textOf('[role="dialog"] > :first-child')) === "");
+    await waitFor(async () => (await textOf("dialog > :first-child")) === "");
 
     await browser.evaluate<void>(`hide()`);
     await waitFor(() => browser.evaluate<boolean>(`agent.getContext("webgl2").isContextLost()`));

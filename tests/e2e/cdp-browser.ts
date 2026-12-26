@@ -41,6 +41,7 @@ const NAMED_KEYS: Readonly<Record<string, { code: string; keyCode: number; text?
   Backspace: { code: "Backspace", keyCode: 8 },
   Enter: { code: "Enter", keyCode: 13, text: "\r" },
   Escape: { code: "Escape", keyCode: 27 },
+  Tab: { code: "Tab", keyCode: 9 },
   " ": { code: "Space", keyCode: 32, text: " " },
   ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
   ArrowUp: { code: "ArrowUp", keyCode: 38 },

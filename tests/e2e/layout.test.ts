@@ -185,7 +185,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
         await studio.addLogo(LONG_NAME);
         await startWork();
         await browser.evaluate<void>(
-          `document.querySelectorAll('h5 button[aria-expanded="false"]').forEach((el) => el.click())`,
+          `document.querySelectorAll('details:not([open]) > summary').forEach((el) => el.click())`,
         );
 
         for (const [width, height] of VIEWPORTS) {
@@ -292,7 +292,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
       await open(design);
       await studio.addLogo(LONG_NAME);
       await browser.evaluate<void>(
-        `document.querySelectorAll('h5 button[aria-expanded="false"]').forEach((el) => el.click())`,
+        `document.querySelectorAll('details:not([open]) > summary').forEach((el) => el.click())`,
       );
 
       for (const [touch, width, height] of [
@@ -359,8 +359,8 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
         browser.evaluate<boolean>(`Boolean(document.querySelector("[data-agent]"))`),
       );
       await studio.click("[data-agent]");
-      await clear('[role="dialog"] canvas');
-      await clear('[role="dialog"] [aria-live]');
+      await clear("dialog canvas");
+      await clear("dialog [aria-live]");
       await browser.press("Escape");
     });
   }, 60_000);
@@ -369,7 +369,7 @@ describe.runIf(findChromeBinary() !== null)("studio layout (headless Chromium)",
     await open(background("desktop-hd"));
     const columns = (): Promise<number> =>
       studio.onElement(
-        "section button[aria-label][aria-pressed]:has(> i)",
+        "details button[aria-label][aria-pressed]:has(> i)",
         null,
         `return getComputedStyle(el.parentElement).gridTemplateColumns.split(" ").length;`,
       );

@@ -334,7 +334,7 @@ describe.runIf(findChromeBinary() !== null)("shader rendering (headless Chromium
     const slidersReach = async (reach: readonly string[]): Promise<boolean> =>
       await waitFor(async () => {
         const maxima = await browser.evaluate<string[]>(`["X", "Y"].map((name) => {
-          const section = Array.from(document.querySelectorAll("section")).find((entry) => entry.textContent?.startsWith("Logo"));
+          const section = Array.from(document.querySelectorAll("details")).find((entry) => entry.textContent?.startsWith("Logo"));
           const label = Array.from(section?.querySelectorAll("label") ?? []).find((entry) => entry.textContent === name);
           return label?.control?.max ?? "";
         })`);

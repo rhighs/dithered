@@ -3,6 +3,7 @@ import { FORMATS, type Format, formatOf } from "../../core/params.ts";
 import { Button } from "../components/button.tsx";
 import { Ic, Section } from "../components/controls.tsx";
 import { Caption } from "../components/field.tsx";
+import { tip } from "../components/tooltip.tsx";
 
 const FORMAT_GROUPS = [...new Set(FORMATS.map((entry) => entry.group))];
 
@@ -106,10 +107,10 @@ export function FormatPanel({
             variant="ghost"
             size="icon-sm"
             aria-label="Swap width and height"
-            data-tip="Rotate"
             onClick={() =>
               onChange(formatOf("custom", { width: format.height, height: format.width }))
             }
+            {...tip("Rotate")}
           >
             <Ic name="swap" size={12} />
           </Button>

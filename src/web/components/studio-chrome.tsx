@@ -1,8 +1,11 @@
 import { type ReactElement, type RefObject, useLayoutEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { type Mode, PATTERNS, type Params, type PatternId } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import { HISTORY_KEYS } from "../shortcuts.ts";
 import type { ThemePreference } from "../theme.ts";
+import { useLayerHost } from "../use-layer-host.ts";
+import type { DropKind } from "../use-studio-events.ts";
 import type { Toast } from "../use-studio-state.ts";
 import { AgentBadge, AgentView } from "./agent-view.tsx";
 import { Button } from "./button.tsx";
@@ -10,6 +13,7 @@ import { ContextMenu, type MenuAt } from "./context-menu.tsx";
 import { Ic, QuickToggle, Segmented, ThemeToggle } from "./controls.tsx";
 import { closeDrawer, Pane } from "./pane.tsx";
 import { Thumb } from "./thumb.tsx";
+import { Tooltip, tip } from "./tooltip.tsx";
 
 const COLLAPSED = "@max-md/main:w-control @max-md/main:px-0";
 
@@ -161,7 +165,7 @@ export function StudioToolbar({
         </Button>
       </div>
       <div className="flex basis-full gap-2 @md/main:contents">
-        <Button className={COLLAPSED} onClick={onRandomize} data-tip="Randomize (R)">
+        <Button className={COLLAPSED} onClick={onRandomize} {...tip("Randomize (R)")}>
           <Ic name="dice" /> <span className="@max-md/main:sr-only">Randomize</span>
         </Button>
         <div className="flex gap-2">
@@ -170,8 +174,8 @@ export function StudioToolbar({
             size="icon"
             onClick={onUndo}
             disabled={!canUndo}
-            data-tip={`Undo (${HISTORY_KEYS.undo})`}
             aria-label="Undo"
+            {...tip(`Undo (${HISTORY_KEYS.undo})`)}
           >
             <Ic name="undo" />
           </Button>
@@ -181,13 +185,13 @@ export function StudioToolbar({
             className="*:-scale-x-100"
             onClick={onRedo}
             disabled={!canRedo}
-            data-tip={`Redo (${HISTORY_KEYS.redo})`}
             aria-label="Redo"
+            {...tip(`Redo (${HISTORY_KEYS.redo})`)}
           >
             <Ic name="undo" />
           </Button>
         </div>
-        <div className="flex min-h-control min-w-25">
+        <div className="focus-ring-within flex min-h-control min-w-25 rounded-sm">
           <span className="grid shrink-0 place-items-center rounded-l-sm border border-border bg-sunken px-2 text-fg-3 text-sm">
             Seed
           </span>
@@ -276,6 +280,40 @@ function ToastNotice({ toast, onUndo }: { toast: Toast; onUndo: () => void }): R
   );
 }
 
+function DropOverlay({
+  over,
+  logoZoneRef,
+}: {
+  over: DropKind;
+  logoZoneRef: RefObject<HTMLDivElement | null>;
+}): ReactElement {
+  const ref = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => ref.current?.showPopover(), []);
+
+  return (
+    <div
+      ref={ref}
+      popover="manual"
+      data-region="drop"
+      className="scheme-dark pointer-events-none inset-0 grid size-auto animate-fade grid-rows-[2fr_1fr] place-items-center gap-4 bg-scrim p-safe-6 text-center text-fg sm:grid-cols-[2fr_1fr] sm:grid-rows-1"
+    >
+      <div className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent border-dashed">
+        <Ic name="upload" size={32} />
+        <strong className="font-semibold text-2xl">Drop to dither</strong>
+      </div>
+      <div
+        ref={logoZoneRef}
+        data-hot={over === "logo" || undefined}
+        className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent/75 border-dotted transition-colors duration-base data-hot:border-accent data-hot:border-dashed data-hot:bg-accent/18"
+      >
+        <Ic name="image" size={28} />
+        <strong className="font-semibold text-2xl">Drop as logo</strong>
+      </div>
+    </div>
+  );
+}
+
 export function StudioOverlays({
   dragging,
   logoZoneRef,
@@ -292,7 +330,7 @@ export function StudioOverlays({
   toast,
   onUndo,
 }: {
-  dragging: boolean;
+  dragging: DropKind | null;
   logoZoneRef: RefObject<HTMLDivElement | null>;
   watching: boolean;
   params: Params;
@@ -303,30 +341,16 @@ export function StudioOverlays({
   imageVersion: number;
   onStopWatching: () => void;
   menu: MenuAt | null;
-  onCloseMenu: () => void;
+  onCloseMenu: (id: number) => void;
   toast: Toast | null;
   onUndo: () => void;
 }): ReactElement {
+  const host = useLayerHost();
+  const notice = toast ? <ToastNotice toast={toast} onUndo={onUndo} /> : null;
+
   return (
     <>
-      {dragging ? (
-        <div
-          data-region="drop"
-          className="scheme-dark pointer-events-none fixed inset-0 z-50 grid animate-fade grid-rows-[2fr_1fr] place-items-center gap-4 bg-scrim p-safe-6 text-center text-fg sm:grid-cols-[2fr_1fr] sm:grid-rows-1"
-        >
-          <div className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent border-dashed">
-            <Ic name="upload" size={32} />
-            <strong className="font-semibold text-2xl">Drop to dither</strong>
-          </div>
-          <div
-            ref={logoZoneRef}
-            className="flex size-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-accent/75 border-dotted transition-colors duration-base data-hot:border-accent data-hot:border-dashed data-hot:bg-accent/18"
-          >
-            <Ic name="image" size={28} />
-            <strong className="font-semibold text-2xl">Drop as logo</strong>
-          </div>
-        </div>
-      ) : null}
+      {dragging ? <DropOverlay over={dragging} logoZoneRef={logoZoneRef} /> : null}
 
       {watching ? (
         <AgentView
@@ -341,9 +365,13 @@ export function StudioOverlays({
         />
       ) : null}
 
-      {menu ? <ContextMenu at={menu} onClose={onCloseMenu} /> : null}
+      {menu ? (
+        <ContextMenu key={menu.id} at={menu} host={host} onClose={() => onCloseMenu(menu.id)} />
+      ) : null}
 
-      {toast ? <ToastNotice toast={toast} onUndo={onUndo} /> : null}
+      {host ? createPortal(notice, host) : notice}
+
+      <Tooltip />
     </>
   );
 }

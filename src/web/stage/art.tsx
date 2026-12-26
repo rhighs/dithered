@@ -9,14 +9,14 @@ import {
   useState,
 } from "react";
 import type { Mode, Params } from "../../core/params.ts";
+import { TURN } from "../../core/shader-uniforms.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import { ActivityFeed } from "../components/agent-view.tsx";
 import { Button } from "../components/button.tsx";
-import { Ic } from "../components/controls.tsx";
+import { Ic, Slider } from "../components/controls.tsx";
 import { fitBox } from "../components/thumb.tsx";
 import { advancePhase, NO_POINTER, pointerIn, Renderer } from "../renderer.ts";
-
-const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+import { REDUCED_MOTION, useScrollPreview } from "../use-media-query.ts";
 
 export function ArtStage({
   mode,
@@ -49,6 +49,8 @@ export function ArtStage({
   const wakeRef = useRef<() => void>(() => {});
   const lastFrameRef = useRef<number | null>(null);
   const interactionTimeRef = useRef(0);
+  const hasScrollPreview = useScrollPreview(params);
+  const [scrolled, setScrolled] = useState(0);
 
   useLayoutEffect(() => {
     const el = areaRef.current;
@@ -102,6 +104,7 @@ export function ArtStage({
     if (!params.animate) {
       phaseOffsetRef.current = 0;
     }
+    setScrolled(phaseOffsetRef.current);
 
     const renderer = rendererRef.current;
     if (error || !renderer) {
@@ -245,68 +248,83 @@ export function ArtStage({
     wakeRef.current();
   }, []);
 
+  const scrollTo = (phase: number): void => {
+    phaseOffsetRef.current = phase;
+    setScrolled(phase);
+    dirtyRef.current = true;
+    wakeRef.current();
+  };
+
   const live = params.interact !== "none";
 
   return (
-    <div
-      className="relative isolate grid min-h-48 flex-[1_1_0] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center self-stretch p-2 md:p-4"
-      data-region="frame"
-      ref={areaRef}
-    >
-      {error ? (
-        <div
-          className="wrap-anywhere grid size-full max-h-120 max-w-120 place-content-center-safe justify-items-center gap-4 overflow-auto rounded-lg bg-danger-soft p-6 text-center text-danger-fg"
-          role="alert"
-        >
-          <span>{error}</span>
-          <Button onClick={() => setError(null)}>Retry</Button>
+    <>
+      <div
+        className="relative isolate grid min-h-48 flex-[1_1_0] grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center self-stretch p-2 md:p-4"
+        data-region="frame"
+        ref={areaRef}
+      >
+        {error ? (
+          <div
+            className="wrap-anywhere grid size-full max-h-120 max-w-120 place-content-center-safe justify-items-center gap-4 overflow-auto rounded-lg bg-danger-soft p-6 text-center text-danger-fg"
+            role="alert"
+          >
+            <span>{error}</span>
+            <Button onClick={() => setError(null)}>Retry</Button>
+          </div>
+        ) : (
+          <canvas
+            ref={canvasRef}
+            className={`pixelated checkerboard max-h-full max-w-full shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
+            data-mode={mode}
+            style={{ width: view.width, height: view.height }}
+            aria-label={`${params.pattern} ${mode}`}
+            onPointerMove={live ? onPointer : undefined}
+            onPointerDown={live ? onPointer : undefined}
+            onPointerLeave={releasePointer}
+            onPointerCancel={releasePointer}
+            onPointerUp={(event) => {
+              if (event.pointerType !== "mouse") {
+                releasePointer();
+              }
+            }}
+            onWheel={
+              hasScrollPreview
+                ? (event) => {
+                    const travel = event.deltaY * 0.004 * params.speed;
+                    scrollTo(advancePhase(phaseOffsetRef.current, travel));
+                  }
+                : undefined
+            }
+          />
+        )}
+        <ActivityFeed log={bridgeLog} />
+        {params.pattern === "image" && !hasImage && !error ? (
+          <button
+            type="button"
+            className="absolute inset-2 m-auto flex h-35 max-h-full w-65 max-w-full flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
+            onClick={onPickImage}
+          >
+            <Ic name="upload" size={26} />
+            <strong className="font-semibold text-fg text-lg">Drop an image</strong>
+            <span>or paste it, or click to choose a file</span>
+          </button>
+        ) : null}
+      </div>
+      {hasScrollPreview && !error ? (
+        <div className="w-full max-w-80 shrink-0">
+          <Slider
+            label="Scroll preview"
+            value={scrolled}
+            min={0}
+            max={TURN}
+            step={0.01}
+            reset={0}
+            format={(value) => `${Math.round((value / TURN) * 100)}%`}
+            onChange={scrollTo}
+          />
         </div>
-      ) : (
-        <canvas
-          ref={canvasRef}
-          className={`pixelated checkerboard max-h-full max-w-full shadow-lg forced-color-adjust-none ${mode === "avatar" ? "rounded-lg" : "rounded-sm"} ${live ? "cursor-crosshair touch-none" : ""} ${bridgeStatus === "busy" ? "outline-2 outline-accent outline-offset-4 motion-safe:animate-working" : ""}`}
-          data-mode={mode}
-          style={{ width: view.width, height: view.height }}
-          aria-label={`${params.pattern} ${mode}`}
-          onPointerMove={live ? onPointer : undefined}
-          onPointerDown={live ? onPointer : undefined}
-          onPointerLeave={releasePointer}
-          onPointerCancel={releasePointer}
-          onPointerUp={(event) => {
-            if (event.pointerType !== "mouse") {
-              releasePointer();
-            }
-          }}
-          onWheel={(event) => {
-            if (
-              !params.animate ||
-              params.drive !== "scroll" ||
-              matchMedia(REDUCED_MOTION).matches
-            ) {
-              return;
-            }
-
-            phaseOffsetRef.current = advancePhase(
-              phaseOffsetRef.current,
-              event.deltaY * 0.004 * params.speed,
-            );
-            dirtyRef.current = true;
-            wakeRef.current();
-          }}
-        />
-      )}
-      <ActivityFeed log={bridgeLog} />
-      {params.pattern === "image" && !hasImage && !error ? (
-        <button
-          type="button"
-          className="absolute inset-2 m-auto flex h-35 max-h-full w-65 max-w-full flex-col items-center justify-center gap-1 rounded-lg border-[1.5px] border-border-strong border-dashed bg-surface/88 text-fg-2 text-sm shadow-md backdrop-blur-[6px] hover:border-accent hover:text-accent-fg"
-          onClick={onPickImage}
-        >
-          <Ic name="upload" size={26} />
-          <strong className="font-semibold text-fg text-lg">Drop an image</strong>
-          <span>or paste it, or click to choose a file</span>
-        </button>
       ) : null}
-    </div>
+    </>
   );
 }

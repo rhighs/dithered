@@ -47,8 +47,8 @@ const COLORS = `(() => {
       add(el.value || el.placeholder, 4.5, getComputedStyle(el, empty ? "::placeholder" : null).color, el);
     }
     for (const el of document.querySelectorAll("svg")) add("icon", 3, getComputedStyle(el).stroke, el);
-    for (const el of document.querySelectorAll("h5 button")) {
-      add("chevron " + el.textContent, 3, getComputedStyle(el, "::after").borderRightColor, el);
+    for (const el of document.querySelectorAll("summary")) {
+      add("chevron " + el.textContent, 3, getComputedStyle(el, "::before").borderRightColor, el);
     }
     for (const el of document.querySelectorAll("[data-agent] i, [aria-live] i")) {
       add("status dot", 3, getComputedStyle(el).backgroundColor, el, el.parentElement);
@@ -62,13 +62,13 @@ type Measured = { what: string; min: number; ratio: number };
 
 const VARIATION = "[data-variation]";
 
-const NAMED_PALETTE = "section button[aria-label][aria-pressed]:has(> i)";
+const NAMED_PALETTE = "details button[aria-label][aria-pressed]:has(> i)";
 
 const RUNNING = {
   badge: "[data-agent] i",
   row: '[aria-label="Agent activity"] li:last-child > i',
   stage: "canvas[data-mode]",
-  caption: '[role="dialog"] [aria-live] i',
+  caption: "dialog [aria-live] i",
 };
 
 const still = (mode: Design["mode"]): Design => ({
@@ -166,7 +166,7 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
 
       await open(still("background"));
       await browser.evaluate<void>(
-        `document.querySelectorAll('h5 button[aria-expanded="false"]').forEach((el) => el.click())`,
+        `document.querySelectorAll('details:not([open]) > summary').forEach((el) => el.click())`,
       );
       await expectReadable("background", [
         "patterns",
@@ -207,7 +207,7 @@ describe.runIf(findChromeBinary() !== null)("studio theme (headless Chromium)", 
       ]);
 
       await studio.click("[data-agent]");
-      await expectReadable("agent canvas", ["preview", "read-only. Esc closes", "status dot"]);
+      await expectReadable("agent canvas", ["preview", "read-only", "Close", "status dot"]);
     },
     60_000,
   );

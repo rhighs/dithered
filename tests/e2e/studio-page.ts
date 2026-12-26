@@ -45,6 +45,9 @@ export type StudioPage = {
   readonly safeArea: (insets: { top?: number; bottom?: number }) => Promise<void>;
   readonly pointAt: (selector: string) => Promise<{ x: number; y: number }>;
   readonly tap: (at: string | { x: number; y: number }) => Promise<void>;
+  readonly touchTap: (selector: string) => Promise<void>;
+  readonly rightClick: (x: number, y: number) => Promise<void>;
+  readonly wheel: (at: { x: number; y: number }, deltaY: number) => Promise<void>;
   readonly addLogo: (name: string) => Promise<void>;
   readonly wait: (ms: number) => Promise<void>;
   readonly frames: (count: number) => Promise<void>;
@@ -159,6 +162,36 @@ export function studioPage(browser: CdpBrowserSession): StudioPage {
           clickCount: 1,
         });
       }
+    },
+
+    touchTap: async (selector) => {
+      const point = await pointAt(selector);
+      await browser.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
+      await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    },
+
+    rightClick: async (x, y) => {
+      await browser.moveTo(x, y);
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await browser.send("Input.dispatchMouseEvent", {
+          type,
+          x,
+          y,
+          button: "right",
+          buttons: type === "mousePressed" ? 2 : 0,
+          clickCount: 1,
+        });
+        await wait(20);
+      }
+    },
+
+    wheel: async (at, deltaY) => {
+      await browser.send("Input.dispatchMouseEvent", {
+        ...at,
+        type: "mouseWheel",
+        deltaX: 0,
+        deltaY,
+      });
     },
 
     addLogo: async (name) => {

@@ -246,7 +246,7 @@ describe.runIf(findChromeBinary() !== null)(
       await clickButton(browser, "[data-agent]");
       const watchedLabel = async (label: string): Promise<boolean> =>
         await browser.evaluate<boolean>(
-          `Boolean(document.querySelector('[role="dialog"] canvas')) && (document.querySelector('[role="dialog"] [aria-live]')?.textContent ?? "").includes(${JSON.stringify(label)})`,
+          `Boolean(document.querySelector('dialog canvas')) && (document.querySelector('dialog [aria-live]')?.textContent ?? "").includes(${JSON.stringify(label)})`,
         );
       expect(
         await waitFor(
@@ -257,9 +257,12 @@ describe.runIf(findChromeBinary() !== null)(
       await api.setDesign({ mode: "avatar", params: { seed: 91 }, note: "watch transition" });
       expect(await waitFor(async () => await watchedLabel("avatar, 1024×1024"))).toBe(true);
 
-      await browser.evaluate<void>(`document.querySelector('[role="dialog"]')?.click()`);
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        const press = { type, x: 5, y: 5, button: "left", clickCount: 1 };
+        await browser.send("Input.dispatchMouseEvent", press);
+      }
       expect(
-        await browser.evaluate<boolean>(`document.querySelector('[role="dialog"]') === null`),
+        await waitFor(() => browser.evaluate<boolean>(`document.querySelector("dialog") === null`)),
       ).toBe(true);
       await clickModeTab(browser, "Background");
 

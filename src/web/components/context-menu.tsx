@@ -1,4 +1,15 @@
-import { type ReactElement, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type KeyboardEvent,
+  type ReactElement,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { type PopoverSide, showPopoverBeside } from "../popover-placement.ts";
 
 export type MenuItem =
   | {
@@ -12,9 +23,11 @@ export type MenuItem =
     }
   | "-";
 
+export type MenuSource = HTMLElement | { x: number; y: number };
+
 export type MenuAt = {
-  x: number;
-  y: number;
+  id: number;
+  source: MenuSource;
   items: MenuItem[];
 };
 
@@ -24,72 +37,93 @@ function isUsableEntry(item: MenuItem): item is Entry {
   return item !== "-" && !item.disabled;
 }
 
-type PanelProps = {
-  x: number;
-  y: number;
-  flip?: number;
-  items: MenuItem[];
-  onClose: () => void;
-  focusFirst: boolean;
-  onBack?: () => void;
+const ENABLED_ITEMS = ":scope > [role=menuitem]:not([aria-disabled=true])";
+
+const PLACES = {
+  pointer: "menu-under -mt-0.75 -ml-0.75",
+  button: "menu-under m-1",
+  item: "menu-after mx-1.25 -mt-1.25",
 };
 
-function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProps): ReactElement {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ x, y, ready: false });
-  const [open, setOpen] = useState<{
-    index: number;
-    x: number;
-    y: number;
-    flip: number;
-    keys: boolean;
-  } | null>(null);
+function MenuPanel({
+  id,
+  panel,
+  source,
+  place,
+  items,
+  focusFirst,
+  returnTo,
+  onChoose,
+  onClosed,
+}: {
+  id?: string;
+  panel: RefObject<HTMLDivElement | null>;
+  source: HTMLElement;
+  place: keyof typeof PLACES;
+  items: MenuItem[];
+  focusFirst: boolean;
+  returnTo: HTMLElement | null;
+  onChoose: () => void;
+  onClosed: () => void;
+}): ReactElement {
+  const menuId = useId();
+  const submenu = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<{ index: number; source: HTMLElement; keys: boolean } | null>(
+    null,
+  );
+  const side: PopoverSide = place === "item" ? "after" : "under";
 
   useLayoutEffect(() => {
-    const el = ref.current;
-    if (!el) {
-      return;
+    if (panel.current) {
+      showPopoverBeside(panel.current, source, side);
     }
-
-    if (el.popover) {
-      el.showPopover();
-    }
-
-    const rect = el.getBoundingClientRect();
-    const pad = 8;
-    const nextX = x + rect.width > innerWidth - pad ? Math.max(pad, (flip ?? x) - rect.width) : x;
-    const nextY =
-      y + rect.height > innerHeight - pad ? Math.max(pad, innerHeight - pad - rect.height) : y;
-    setPos({ x: nextX, y: nextY, ready: true });
-  }, [x, y, flip]);
+  }, [panel, source, side]);
 
   useEffect(() => {
-    if (pos.ready && focusFirst) {
-      ref.current
-        ?.querySelector<HTMLElement>(":scope > [role=menuitem]:not([aria-disabled=true])")
-        ?.focus();
+    if (focusFirst) {
+      panel.current?.querySelector<HTMLElement>(ENABLED_ITEMS)?.focus();
     }
-  }, [pos.ready, focusFirst]);
-
-  const buttons = (): HTMLElement[] => [
-    ...(ref.current?.querySelectorAll<HTMLElement>(
-      ":scope > [role=menuitem]:not([aria-disabled=true])",
-    ) ?? []),
-  ];
-
-  const openSubmenu = (index: number, el: HTMLElement, keys = false): void => {
-    const rect = el.getBoundingClientRect();
-    setOpen({ index, x: rect.right - 4, y: rect.top - 5, flip: rect.left + 4, keys });
-  };
+  }, [panel, focusFirst]);
 
   const choose = (entry: Entry, index: number, el: HTMLElement): void => {
     if (entry.items) {
-      openSubmenu(index, el, true);
+      setOpen({ index, source: el, keys: true });
       return;
     }
 
-    onClose();
+    onChoose();
     entry.run?.();
+  };
+
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === "Tab") {
+      onChoose();
+      return;
+    }
+
+    const list = [...(panel.current?.querySelectorAll<HTMLElement>(ENABLED_ITEMS) ?? [])];
+    const currentIndex =
+      document.activeElement instanceof HTMLElement ? list.indexOf(document.activeElement) : -1;
+
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      event.stopPropagation();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      list[(currentIndex + step + list.length) % list.length]?.focus();
+    } else if (event.key === "ArrowLeft" && place === "item") {
+      event.preventDefault();
+      event.stopPropagation();
+      panel.current?.hidePopover();
+    } else if (event.key === "ArrowRight") {
+      const el = list[currentIndex];
+      const index = Number(el?.dataset["index"]);
+      const item = items[index];
+      if (el && item && item !== "-" && item.items) {
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen({ index, source: el, keys: true });
+      }
+    }
   };
 
   const keyedItems = (() => {
@@ -107,35 +141,22 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
 
   return (
     <div
-      ref={ref}
-      popover={onBack ? undefined : "manual"}
-      className="fixed max-h-[calc(100dvh-1rem)] min-w-55 max-w-80 animate-fade-fast select-none overflow-y-auto overscroll-contain rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu motion-safe:animate-zoom-fast forced-colors:outline"
+      ref={panel}
+      id={id}
+      popover="auto"
+      className={`max-h-[calc(100dvh-1rem)] min-w-55 max-w-80 animate-fade-fast select-none overflow-y-auto overscroll-contain rounded-md bg-raised p-1.25 text-fg text-sm shadow-menu motion-safe:animate-zoom-fast forced-colors:outline ${PLACES[place]}`}
       role="menu"
-      style={{ left: pos.x, top: pos.y, visibility: pos.ready ? "visible" : "hidden" }}
       onContextMenu={(event) => event.preventDefault()}
-      onKeyDown={(event) => {
-        const list = buttons();
-        const currentIndex =
-          document.activeElement instanceof HTMLElement ? list.indexOf(document.activeElement) : -1;
-
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          event.stopPropagation();
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          list[(currentIndex + step + list.length) % list.length]?.focus();
-        } else if (event.key === "ArrowLeft" && onBack) {
-          event.preventDefault();
-          event.stopPropagation();
-          onBack();
-        } else if (event.key === "ArrowRight") {
-          const el = list[currentIndex];
-          const index = Number(el?.dataset["index"]);
-          const item = items[index];
-          if (el && item && item !== "-" && item.items) {
-            event.preventDefault();
-            event.stopPropagation();
-            openSubmenu(index, el, true);
-          }
+      onKeyDown={onKeyDown}
+      onBeforeToggle={({ target, currentTarget, newState }) => {
+        const isClosing = target === currentTarget && newState === "closed";
+        if (isClosing && currentTarget.contains(document.activeElement)) {
+          returnTo?.focus({ preventScroll: true });
+        }
+      }}
+      onToggle={({ target, currentTarget, newState }) => {
+        if (target === currentTarget && newState === "closed") {
+          onClosed();
         }
       }}
     >
@@ -151,15 +172,18 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
             aria-disabled={item.disabled || undefined}
             aria-haspopup={item.items ? "menu" : undefined}
             aria-expanded={item.items ? open?.index === index : undefined}
+            popoverTarget={item.items ? `${menuId}-${index}` : undefined}
+            popoverTargetAction={item.items ? "show" : undefined}
             className={`grid min-h-control w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
-            onMouseEnter={(event) => {
-              event.currentTarget.focus();
-              if (item.items && !item.disabled) {
-                if (open?.index !== index) {
-                  openSubmenu(index, event.currentTarget);
-                }
-              } else {
-                setOpen(null);
+            onMouseMove={(event) => {
+              if (isUsableEntry(item)) {
+                event.currentTarget.focus({ preventScroll: true });
+              }
+
+              if (!isUsableEntry(item) || !item.items) {
+                submenu.current?.hidePopover();
+              } else if (open?.index !== index) {
+                setOpen({ index, source: event.currentTarget, keys: false });
               }
             }}
             onClick={(event) => {
@@ -182,59 +206,84 @@ function MenuPanel({ x, y, flip, items, onClose, focusFirst, onBack }: PanelProp
       )}
       {open && openSubItems ? (
         <MenuPanel
-          x={open.x}
-          y={open.y}
-          flip={open.flip}
+          key={open.index}
+          id={`${menuId}-${open.index}`}
+          panel={submenu}
+          source={open.source}
+          place="item"
           items={openSubItems}
-          onClose={onClose}
           focusFirst={open.keys}
-          onBack={() => {
-            const idx = open.index;
-            setOpen(null);
-            ref.current?.querySelector<HTMLElement>(`:scope > [data-index="${idx}"]`)?.focus();
-          }}
+          returnTo={open.source}
+          onChoose={onChoose}
+          onClosed={() => setOpen(null)}
         />
       ) : null}
     </div>
   );
 }
 
-export function ContextMenu({ at, onClose }: { at: MenuAt; onClose: () => void }): ReactElement {
-  const root = useRef<HTMLDivElement>(null);
+export function ContextMenu({
+  at,
+  host,
+  onClose,
+}: {
+  at: MenuAt;
+  host: Element | null;
+  onClose: () => void;
+}): ReactElement {
+  const panel = useRef<HTMLDivElement>(null);
+  const [layer] = useState(host);
+  const [pointer, setPointer] = useState<HTMLElement | null>(null);
+  const button = at.source instanceof HTMLElement ? at.source : null;
+  const [focused] = useState(() => document.activeElement);
+  const returnTo = button ?? (focused instanceof HTMLElement ? focused : null);
+  const source = button ?? pointer;
 
   useEffect(() => {
-    const onPointerDown = (event: Event): void => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) {
-        onClose();
+    const close = (): void => panel.current?.hidePopover();
+    const onWheel = (event: WheelEvent): void => {
+      if (!(event.target instanceof Node && panel.current?.contains(event.target))) {
+        close();
       }
     };
 
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }
-    };
-
-    window.addEventListener("pointerdown", onPointerDown, true);
-    window.addEventListener("keydown", onKeyDown, true);
-    window.addEventListener("resize", onClose);
-    window.addEventListener("blur", onClose);
-    window.addEventListener("wheel", onClose, { passive: true });
+    window.addEventListener("resize", close);
+    window.addEventListener("blur", close);
+    window.addEventListener("wheel", onWheel, { passive: true });
 
     return () => {
-      window.removeEventListener("pointerdown", onPointerDown, true);
-      window.removeEventListener("keydown", onKeyDown, true);
-      window.removeEventListener("resize", onClose);
-      window.removeEventListener("blur", onClose);
-      window.removeEventListener("wheel", onClose);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("blur", close);
+      window.removeEventListener("wheel", onWheel);
     };
-  }, [onClose]);
+  }, []);
+
+  const menu = source ? (
+    <MenuPanel
+      panel={panel}
+      source={source}
+      place={button ? "button" : "pointer"}
+      items={at.items}
+      focusFirst
+      returnTo={returnTo}
+      onChoose={() => panel.current?.hidePopover()}
+      onClosed={onClose}
+    />
+  ) : null;
 
   return (
-    <div ref={root}>
-      <MenuPanel x={at.x} y={at.y} items={at.items} onClose={onClose} focusFirst />
-    </div>
+    <>
+      {at.source instanceof HTMLElement ? null : (
+        <span
+          ref={setPointer}
+          className="pointer-events-none fixed"
+          style={{
+            left: `clamp(3px, ${at.source.x}px, 100vw - 3px)`,
+            top: `clamp(3px, ${at.source.y}px, 100dvh - 3px)`,
+          }}
+        />
+      )}
+      {layer ? createPortal(menu, layer) : menu}
+    </>
   );
 }
