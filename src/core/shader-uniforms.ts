@@ -98,17 +98,12 @@ export function designUniforms(params: Params): DesignUniforms {
   };
 }
 
-export function pointerIn(
-  rect: FrameRect,
-  clientX: number,
-  clientY: number,
-): { x: number; y: number } {
+export function pointerIn(rect: FrameRect, clientX: number, clientY: number): Pointer {
   const half = Math.min(rect.width, rect.height) / 2;
+  const x = (clientX - rect.left - rect.width / 2) / half;
+  const y = -(clientY - rect.top - rect.height / 2) / half;
 
-  return {
-    x: (clientX - rect.left - rect.width / 2) / half,
-    y: -(clientY - rect.top - rect.height / 2) / half,
-  };
+  return half > 0 && Number.isFinite(x) && Number.isFinite(y) ? { x, y, on: 1 } : NO_POINTER;
 }
 
 export function logoReach(width: number, height: number): { x: number; y: number } {

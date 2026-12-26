@@ -19,6 +19,7 @@ export type CdpBrowserErrors = {
 export type CdpBrowserSession = {
   readonly navigate: (url: string) => Promise<void>;
   readonly evaluate: <T>(expression: string) => Promise<T>;
+  readonly moveTo: (x: number, y: number) => Promise<void>;
   readonly errors: () => CdpBrowserErrors;
   readonly close: () => Promise<void>;
 };
@@ -288,9 +289,14 @@ export async function openCdpBrowser(
       return cdpRecord(evaluated["result"])["value"] as T;
     };
 
+    const moveTo = async (x: number, y: number): Promise<void> => {
+      await request("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    };
+
     return {
       navigate,
       evaluate,
+      moveTo,
       errors: () => ({
         consoleErrors: [...consoleErrors],
         pageErrors: [...pageErrors],
