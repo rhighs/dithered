@@ -244,7 +244,7 @@ export function App(): ReactElement {
       />
 
       <div
-        className="@container/main flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden group-has-[:is(nav,aside):popover-open]/app:pointer-events-none scroll-py-2 tall:scroll-pt-48"
+        className="@container/main flex min-h-0 min-w-0 flex-col overflow-y-auto overflow-x-hidden group-has-[:is(nav,aside):popover-open]/app:pointer-events-none scroll-py-2 tall:scroll-pt-0"
         data-region="column"
       >
         <StudioToolbar
@@ -272,7 +272,7 @@ export function App(): ReactElement {
 
         <main
           aria-label="Canvas"
-          className="relative flex min-w-0 shrink-0 grow flex-col items-center gap-3 px-3 pt-3 pb-safe-6 md:gap-4 md:px-6 md:pt-4"
+          className="relative flex min-w-0 shrink-0 grow flex-col items-center gap-3 px-3 pt-3 pb-safe-6 md:gap-4 md:px-6 md:pt-4 tall:**:scroll-mt-[calc(var(--toolbar-height)+--spacing(2))]"
         >
           <h1
             ref={headingRef}

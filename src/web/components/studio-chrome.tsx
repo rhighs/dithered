@@ -22,6 +22,14 @@ const THEMES: readonly { value: ThemePreference; label: ReactElement; tip: strin
   { value: "dark", label: <Ic name="moon" size={13} />, tip: "Dark" },
 ];
 
+function shareHeight(toolbar: HTMLElement): () => void {
+  const observer = new ResizeObserver(() =>
+    toolbar.parentElement?.style.setProperty("--toolbar-height", `${toolbar.offsetHeight}px`),
+  );
+  observer.observe(toolbar, { box: "border-box" });
+  return () => observer.disconnect();
+}
+
 export function StudioToolbar({
   mode,
   params,
@@ -67,6 +75,7 @@ export function StudioToolbar({
 }): ReactElement {
   return (
     <header
+      ref={shareHeight}
       className="z-2 flex min-h-11 shrink-0 flex-wrap items-center gap-2 border-border border-b bg-canvas px-3 py-2 [anchor-name:--toolbar] tall:sticky tall:top-0 md:px-4 lg:gap-y-1.5 lg:py-1.5"
       data-region="toolbar"
     >
