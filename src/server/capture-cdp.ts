@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
+import * as Schema from "effect/Schema";
+import { decodeInput, decodeOrNull, JsonObject } from "../core/decode.ts";
+import { errorMessage, RenderError } from "../core/errors.ts";
 import {
   findChromeBinary,
   registerCaptureDir,
@@ -15,30 +18,40 @@ import { errnoCode } from "./errors.ts";
 
 const CAPTURE_TIMEOUT_MS = 60_000;
 
-export type CdpClient = {
-  request: (method: string, params?: Record<string, unknown>) => Promise<Record<string, unknown>>;
-};
+type CdpRequest = <S extends Schema.ConstraintDecoder<unknown>>(
+  schema: S,
+  method: string,
+  params?: typeof JsonObject.Type,
+) => Promise<S["Type"]>;
 
-export function cdpRecord(value: unknown): Record<string, unknown> {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    throw new Error("Chrome returned an invalid debugger response.");
-  }
+const CdpTargets = Schema.Array(
+  Schema.Struct({ type: Schema.String, webSocketDebuggerUrl: Schema.optionalKey(Schema.String) }),
+);
 
-  return value as Record<string, unknown>;
-}
+const CdpMessage = Schema.fromJsonString(
+  Schema.Struct({
+    id: Schema.optionalKey(Schema.Finite),
+    method: Schema.optionalKey(Schema.String),
+    result: Schema.optionalKey(JsonObject),
+    error: Schema.optionalKey(Schema.Struct({ message: Schema.String })),
+  }),
+);
+
+const Navigation = Schema.Struct({ errorText: Schema.optionalKey(Schema.String) });
 
 export async function withCdpPage<T>(
   html: string,
   width: number,
   height: number,
   scale: number,
-  run: (cdp: CdpClient) => Promise<T>,
+  run: (request: CdpRequest) => Promise<T>,
 ): Promise<T> {
   const chrome = findChromeBinary();
   if (!chrome) {
-    throw new Error(
-      "Headless rendering needs Chrome or Chromium installed (or DITHERED_CHROME set to its binary).",
-    );
+    throw new RenderError({
+      message:
+        "Headless rendering needs Chrome or Chromium installed (or DITHERED_CHROME set to its binary).",
+    });
   }
 
   const dir = await mkdtemp(resolve(tmpdir(), "dithered-capture-"));
@@ -53,7 +66,7 @@ export async function withCdpPage<T>(
 
   const pending = new Map<
     number,
-    { resolve: (value: Record<string, unknown>) => void; reject: (error: Error) => void }
+    { resolve: (value: unknown) => void; reject: (error: Error) => void }
   >();
 
   const failRequests = (error: Error): void => {
@@ -64,34 +77,40 @@ export async function withCdpPage<T>(
     pending.clear();
   };
 
-  const request = (
-    method: string,
-    params: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => {
+  const send = (method: string, params: typeof JsonObject.Type): Promise<unknown> => {
     if (controller.signal.aborted) {
       return Promise.reject(controller.signal.reason);
     }
 
     if (!socket || socket.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error("Chrome debugger disconnected."));
+      return Promise.reject(new RenderError({ message: "Chrome debugger disconnected." }));
     }
 
     const id = ++sequence;
-    const {
-      promise,
-      resolve: resolveReq,
-      reject: rejectReq,
-    } = Promise.withResolvers<Record<string, unknown>>();
+    const { promise, resolve: resolveReq, reject: rejectReq } = Promise.withResolvers<unknown>();
     pending.set(id, { resolve: resolveReq, reject: rejectReq });
 
     try {
       socket.send(JSON.stringify({ id, method, params }));
     } catch (error) {
       pending.delete(id);
-      rejectReq(error instanceof Error ? error : new Error(String(error)));
+      rejectReq(error instanceof Error ? error : new RenderError({ message: String(error) }));
     }
 
     return promise;
+  };
+
+  const request: CdpRequest = async (schema, method, params = {}) => {
+    const result = await send(method, params);
+
+    try {
+      return decodeInput(schema, result);
+    } catch (cause) {
+      throw new RenderError({
+        message: `Chrome returned an invalid ${method} response: ${errorMessage(cause)}`,
+        cause,
+      });
+    }
   };
 
   try {
@@ -109,7 +128,7 @@ export async function withCdpPage<T>(
         const error =
           controller.signal.reason instanceof Error
             ? controller.signal.reason
-            : new Error(String(controller.signal.reason));
+            : new RenderError({ message: String(controller.signal.reason) });
         failRequests(error);
         aborted.reject(error);
       },
@@ -117,18 +136,22 @@ export async function withCdpPage<T>(
     );
 
     spawned.proc.once("error", (error) => {
-      controller.abort(new Error(`Could not launch Chrome: ${error.message}`));
+      controller.abort(new RenderError({ message: `Could not launch Chrome: ${error.message}` }));
     });
 
     spawned.proc.once("exit", (code, signal) => {
       controller.abort(
-        new Error(`Chrome exited before completing the render (${signal ?? code}).`),
+        new RenderError({
+          message: `Chrome exited before completing the render (${signal ?? code}).`,
+        }),
       );
     });
 
     timer = setTimeout(() => {
       controller.abort(
-        new Error("Chrome render timed out after 60 seconds while loading or capturing the page."),
+        new RenderError({
+          message: "Chrome render timed out after 60 seconds while loading or capturing the page.",
+        }),
       );
     }, CAPTURE_TIMEOUT_MS);
 
@@ -157,25 +180,17 @@ export async function withCdpPage<T>(
       });
 
       if (!response.ok) {
-        throw new Error(`Chrome debugger returned HTTP ${response.status}.`);
+        throw new RenderError({ message: `Chrome debugger returned HTTP ${response.status}.` });
       }
 
-      const targets: unknown = await response.json();
-      if (!Array.isArray(targets)) {
-        throw new Error("Chrome debugger returned an invalid target list.");
+      const targets = decodeOrNull(CdpTargets, await response.json());
+      const target = targets?.find((entry) => entry.type === "page" && entry.webSocketDebuggerUrl);
+
+      if (!target?.webSocketDebuggerUrl) {
+        throw new RenderError({ message: "Chrome debugger did not expose a page target." });
       }
 
-      const target = targets
-        .map(cdpRecord)
-        .find(
-          (entry) => entry["type"] === "page" && typeof entry["webSocketDebuggerUrl"] === "string",
-        );
-
-      if (typeof target?.["webSocketDebuggerUrl"] !== "string") {
-        throw new Error("Chrome debugger did not expose a page target.");
-      }
-
-      const endpoint = new URL(target["webSocketDebuggerUrl"]);
+      const endpoint = new URL(target.webSocketDebuggerUrl);
       endpoint.hostname = "127.0.0.1";
       socket = new WebSocket(endpoint.toString());
 
@@ -183,54 +198,62 @@ export async function withCdpPage<T>(
       socket.addEventListener("open", () => connected.resolve(), { once: true });
       socket.addEventListener(
         "error",
-        () => connected.reject(new Error("Could not connect to Chrome debugger.")),
+        () =>
+          connected.reject(new RenderError({ message: "Could not connect to Chrome debugger." })),
         { once: true },
       );
       socket.addEventListener(
         "close",
-        () => connected.reject(new Error("Chrome debugger closed before connecting.")),
+        () =>
+          connected.reject(
+            new RenderError({ message: "Chrome debugger closed before connecting." }),
+          ),
         { once: true },
       );
 
       await connected.promise;
 
       socket.addEventListener("message", (event) => {
-        try {
-          const message = cdpRecord(JSON.parse(String(event.data)));
-          if (message["method"] === "Page.loadEventFired") {
-            loadPage?.();
-          }
+        const message = decodeOrNull(CdpMessage, event.data);
+        if (!message) {
+          controller.abort(
+            new RenderError({ message: "Chrome sent an invalid debugger message." }),
+          );
+          return;
+        }
 
-          if (typeof message["id"] !== "number") {
-            return;
-          }
-          const waiting = pending.get(message["id"]);
-          if (!waiting) {
-            return;
-          }
-          pending.delete(message["id"]);
+        if (message.method === "Page.loadEventFired") {
+          loadPage?.();
+        }
 
-          if (message["error"]) {
-            waiting.reject(
-              new Error(`Chrome debugger: ${String(cdpRecord(message["error"])["message"])}`),
-            );
-          } else {
-            waiting.resolve(cdpRecord(message["result"]));
-          }
-        } catch (error) {
-          controller.abort(new Error(`Invalid Chrome debugger message: ${String(error)}`));
+        if (message.id === undefined) {
+          return;
+        }
+        const waiting = pending.get(message.id);
+        pending.delete(message.id);
+
+        if (message.error) {
+          waiting?.reject(
+            new RenderError({ message: `Chrome debugger: ${message.error.message}` }),
+          );
+        } else {
+          waiting?.resolve(message.result);
         }
       });
 
       socket.addEventListener("close", () => {
-        controller.abort(new Error("Chrome debugger disconnected before completing the render."));
+        controller.abort(
+          new RenderError({
+            message: "Chrome debugger disconnected before completing the render.",
+          }),
+        );
       });
       socket.addEventListener("error", () => {
-        controller.abort(new Error("Chrome debugger connection failed."));
+        controller.abort(new RenderError({ message: "Chrome debugger connection failed." }));
       });
 
-      await request("Page.enable");
-      await request("Emulation.setDeviceMetricsOverride", {
+      await request(JsonObject, "Page.enable");
+      await request(JsonObject, "Emulation.setDeviceMetricsOverride", {
         width,
         height,
         deviceScaleFactor: scale,
@@ -243,21 +266,25 @@ export async function withCdpPage<T>(
       loadPage = loaded.resolve;
 
       await Promise.all([
-        request("Page.navigate", { url: pathToFileURL(pagePath).href }).then((result) => {
-          if (result["errorText"]) {
-            throw new Error(`Chrome could not load the render page: ${result["errorText"]}`);
-          }
-        }),
+        request(Navigation, "Page.navigate", { url: pathToFileURL(pagePath).href }).then(
+          ({ errorText }) => {
+            if (errorText) {
+              throw new RenderError({
+                message: `Chrome could not load the render page: ${errorText}`,
+              });
+            }
+          },
+        ),
         loaded.promise,
       ]);
 
-      return await run({ request });
+      return await run(request);
     };
 
     return await Promise.race([execute(), aborted.promise]);
   } finally {
     clearTimeout(timer);
-    controller.abort(new Error("Render finished."));
+    controller.abort(new RenderError({ message: "Render finished." }));
 
     try {
       socket?.close();

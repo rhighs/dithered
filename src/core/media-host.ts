@@ -1,3 +1,5 @@
+import { MediaError } from "./errors.ts";
+
 export type HostValidationOptions = {
   allowPrivateHosts?: boolean;
 };
@@ -250,19 +252,19 @@ export function validateImageUrl(source: string, options: HostValidationOptions 
   try {
     url = new URL(source.trim());
   } catch {
-    throw new Error("Enter a complete HTTP(S) image URL.");
+    throw new MediaError({ message: "Enter a complete HTTP(S) image URL." });
   }
 
   if (url.protocol !== "http:" && url.protocol !== "https:") {
-    throw new Error("Image downloads require an HTTP(S) URL.");
+    throw new MediaError({ message: "Image downloads require an HTTP(S) URL." });
   }
 
   if (url.username || url.password) {
-    throw new Error("Image URLs cannot include embedded credentials.");
+    throw new MediaError({ message: "Image URLs cannot include embedded credentials." });
   }
 
   if (!options.allowPrivateHosts && isPrivateOrReservedHost(url.hostname)) {
-    throw new Error(PRIVATE_HOST_ERROR);
+    throw new MediaError({ message: PRIVATE_HOST_ERROR });
   }
 
   return url;

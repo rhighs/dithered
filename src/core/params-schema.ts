@@ -1,3 +1,6 @@
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+
 export const PATTERNS = [
   { id: "linear", label: "Linear" },
   { id: "radial", label: "Radial" },
@@ -134,69 +137,130 @@ export type DitherMotionId = (typeof DITHER_MOTIONS)[number]["id"];
 
 export type FormatId = (typeof FORMATS)[number]["id"];
 
-export type Format = {
-  id: FormatId;
-  width: number;
-  height: number;
-};
-
-export type Mode = "avatar" | "background";
-
 export type PalettePreset = {
   name: string;
   colors: string[];
 };
 
-export type Params = {
-  pattern: PatternId;
-  seed: number;
-  cells: number;
-  scale: number;
-  warp: number;
-  rotation: number;
-  twist: number;
-  detail: number;
-  phase: number;
-  contrast: number;
-  bias: number;
-  gamma: number;
-  vignette: number;
-  ditherMode: DitherId;
-  ditherAmount: number;
-  palette: string[];
-  shift: number;
-  invert: boolean;
-  shape: ShapeId;
-  background: string;
-  transparent: boolean;
-  animate: boolean;
-  speed: number;
-  fit: FitId;
-  colorMap: ColorMapId;
-  centerX: number;
-  centerY: number;
-  stretch: number;
-  mirror: MirrorId;
-  grain: number;
-  cellStyle: CellStyleId;
-  cellGap: number;
-  interact: InteractionId;
-  interactRadius: number;
-  interactStrength: number;
-  interactEase: number;
-  drive: DriveId;
-  ditherMotion: DitherMotionId;
-  ditherSpeed: number;
-  steps: number;
-  logo: boolean;
-  logoSize: number;
-  logoTone: number;
-  logoMix: number;
-  logoHalo: number;
-  logoColors: boolean;
-  logoX: number;
-  logoY: number;
-};
+export type Bounds = { readonly min: number; readonly max: number; readonly int?: true };
+
+export const PARAM_BOUNDS = {
+  seed: { min: 0, max: 999, int: true },
+  cells: { min: 4, max: 512, int: true },
+  scale: { min: 0.05, max: 12 },
+  warp: { min: 0, max: 4 },
+  rotation: { min: -360, max: 360 },
+  twist: { min: -6, max: 6 },
+  detail: { min: 1, max: 8, int: true },
+  phase: { min: 0, max: 100 },
+  contrast: { min: 0, max: 5 },
+  bias: { min: -1, max: 1 },
+  gamma: { min: 0.1, max: 5 },
+  vignette: { min: 0, max: 1 },
+  ditherAmount: { min: 0, max: 4 },
+  shift: { min: 0, max: 7, int: true },
+  speed: { min: 0, max: 8 },
+  centerX: { min: -3, max: 3 },
+  centerY: { min: -3, max: 3 },
+  stretch: { min: -2, max: 2 },
+  grain: { min: 0, max: 1 },
+  cellGap: { min: 0, max: 0.9 },
+  interactRadius: { min: 0.05, max: 3 },
+  interactStrength: { min: 0, max: 3 },
+  interactEase: { min: 0, max: 0.99 },
+  ditherSpeed: { min: 1, max: 8, int: true },
+  steps: { min: 0, max: 120, int: true },
+  logoSize: { min: 0.05, max: 2 },
+  logoTone: { min: 0, max: 1 },
+  logoMix: { min: 0, max: 1 },
+  logoHalo: { min: 0, max: 1 },
+  logoX: { min: -4, max: 4 },
+  logoY: { min: -4, max: 4 },
+} as const satisfies Readonly<Record<string, Bounds>>;
+
+export const FORMAT_SIDE: Bounds = { min: 16, max: 4096, int: true };
+
+export function choiceOf<T extends string>(choices: readonly { readonly id: T }[]) {
+  return Schema.Literals(choices.map((choice) => choice.id));
+}
+
+export const ParamsSchema = Schema.Struct({
+  pattern: choiceOf(PATTERNS),
+  seed: Schema.Finite,
+  cells: Schema.Finite,
+  scale: Schema.Finite,
+  warp: Schema.Finite,
+  rotation: Schema.Finite,
+  twist: Schema.Finite,
+  detail: Schema.Finite,
+  phase: Schema.Finite,
+  contrast: Schema.Finite,
+  bias: Schema.Finite,
+  gamma: Schema.Finite,
+  vignette: Schema.Finite,
+  ditherMode: choiceOf(DITHERS),
+  ditherAmount: Schema.Finite,
+  palette: Schema.mutable(Schema.Array(Schema.String)),
+  shift: Schema.Finite,
+  invert: Schema.Boolean,
+  shape: choiceOf(SHAPES),
+  background: Schema.String,
+  transparent: Schema.Boolean,
+  animate: Schema.Boolean,
+  speed: Schema.Finite,
+  fit: choiceOf(FITS),
+  colorMap: choiceOf(COLOR_MAPS),
+  centerX: Schema.Finite,
+  centerY: Schema.Finite,
+  stretch: Schema.Finite,
+  mirror: choiceOf(MIRRORS),
+  grain: Schema.Finite,
+  cellStyle: choiceOf(CELL_STYLES),
+  cellGap: Schema.Finite,
+  interact: choiceOf(INTERACTIONS),
+  interactRadius: Schema.Finite,
+  interactStrength: Schema.Finite,
+  interactEase: Schema.Finite,
+  drive: choiceOf(DRIVES),
+  ditherMotion: choiceOf(DITHER_MOTIONS),
+  ditherSpeed: Schema.Finite,
+  steps: Schema.Finite,
+  logo: Schema.Boolean,
+  logoSize: Schema.Finite,
+  logoTone: Schema.Finite,
+  logoMix: Schema.Finite,
+  logoHalo: Schema.Finite,
+  logoColors: Schema.Boolean,
+  logoX: Schema.Finite,
+  logoY: Schema.Finite,
+});
+
+export type Params = typeof ParamsSchema.Type;
+
+export const ParamsPatchSchema = ParamsSchema.mapFields(Struct.map(Schema.optionalKey));
+
+export const ParamKeySchema = Schema.Literals(Struct.keys(ParamsSchema.fields));
+
+export const ModeSchema = Schema.Literals(["avatar", "background"]);
+
+export type Mode = typeof ModeSchema.Type;
+
+export const FormatSchema = Schema.Struct({
+  id: choiceOf(FORMATS),
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
+
+export type Format = typeof FormatSchema.Type;
+
+export const DesignSchema = Schema.Struct({
+  mode: ModeSchema,
+  avatar: ParamsSchema,
+  background: ParamsSchema,
+  format: FormatSchema,
+});
+
+export type Design = typeof DesignSchema.Type;
 
 const LOGO_KEYS = [
   "logo",
@@ -215,10 +279,3 @@ export function carriedParams(params: Params): Partial<Params> {
 
   return Object.fromEntries(keys.map((key) => [key, params[key]]));
 }
-
-export type Design = {
-  mode: Mode;
-  avatar: Params;
-  background: Params;
-  format: Format;
-};

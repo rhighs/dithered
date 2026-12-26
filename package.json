@@ -37,11 +37,11 @@
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "effect": "^4.2.1",
     "mediabunny": "^1.65.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "ws": "^8.18.3",
-    "zod": "^4.6.7"
+    "ws": "^8.18.3"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.5",

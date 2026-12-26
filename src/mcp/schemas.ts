@@ -1,159 +1,156 @@
 import { existsSync, lstatSync, realpathSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, resolve, sep } from "node:path";
-import { z } from "zod";
+import * as Schema from "effect/Schema";
+import * as Struct from "effect/Struct";
+import { InvalidInput } from "../core/errors.ts";
 import {
-  CELL_STYLES,
-  COLOR_MAPS,
-  DITHER_MOTIONS,
-  DITHERS,
-  DRIVES,
-  FITS,
-  FORMATS,
-  INTERACTIONS,
-  MIRRORS,
-  PATTERNS,
-  SHAPES,
+  type Bounds,
+  FORMAT_SIDE,
+  FormatSchema,
+  ModeSchema,
+  PARAM_BOUNDS,
+  ParamsSchema,
 } from "../core/params.ts";
-import type { DesignResult, FileResult } from "../core/protocol.ts";
+import type { DesignResult } from "../core/protocol.ts";
 
-export function ids<T extends readonly { id: string }[]>(
-  list: T,
-): [T[number]["id"], ...T[number]["id"][]] {
-  return list.map((item) => item.id) as [T[number]["id"], ...T[number]["id"][]];
+export function numberIn({ min, max, int }: Bounds): Schema.Codec<number> {
+  const bounds = Schema.isBetween({ minimum: min, maximum: max });
+  return int ? Schema.Int.check(bounds) : Schema.Finite.check(bounds);
 }
 
-function exactPartial<S extends Record<string, z.ZodType>>(
-  shape: S,
-): z.ZodObject<{ [K in keyof S]: z.ZodExactOptional<S[K]> }> {
-  const entries = Object.entries(shape).map(([key, schema]) => [key, z.exactOptional(schema)]);
-  return z.object(Object.fromEntries(entries) as { [K in keyof S]: z.ZodExactOptional<S[K]> });
-}
+const bounded = (key: keyof typeof PARAM_BOUNDS) => numberIn(PARAM_BOUNDS[key]);
 
-export type DefinedProperties<T> = {
-  [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
-} & {
-  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
-};
+export const modeSchema = Schema.optionalKey(
+  ModeSchema.annotate({
+    description: "Which tab to act on. Defaults to the current design mode.",
+  }),
+);
 
-export function omitUndefined<T extends Record<string, unknown>>(obj: T): DefinedProperties<T> {
-  const out: Record<string, unknown> = {};
+export const noteSchema = Schema.optionalKey(
+  Schema.String.check(Schema.isMaxLength(200)).annotate({
+    description:
+      "One short line on what you are going for, shown live in connected browser tabs beside this step.",
+  }),
+);
 
-  for (const [key, value] of Object.entries(obj)) {
-    if (value !== undefined) {
-      out[key] = value;
-    }
-  }
+const hexSchema = Schema.String.check(Schema.isPattern(/^#[0-9a-fA-F]{6}$/u));
 
-  return out as DefinedProperties<T>;
-}
+const { fields } = ParamsSchema;
 
-export const modeSchema = z
-  .enum(["avatar", "background"])
-  .exactOptional()
-  .describe("Which tab to act on. Defaults to the current design mode.");
-
-export const noteSchema = z
-  .string()
-  .max(200)
-  .exactOptional()
-  .describe(
-    "One short line on what you are going for, shown live in connected browser tabs beside this step.",
-  );
-
-const hexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
-
-export const paramsSchema = exactPartial({
-  pattern: z.enum(ids(PATTERNS)),
-  seed: z.number().int().min(0).max(999).describe("Varies noise, cell layout and light direction"),
-  cells: z
-    .number()
-    .int()
-    .min(4)
-    .max(512)
-    .describe(
+export const paramsSchema = Schema.Struct({
+  pattern: fields.pattern,
+  seed: bounded("seed").annotate({ description: "Varies noise, cell layout and light direction" }),
+  cells: bounded("cells").annotate({
+    description:
       "Cells across the shorter output side; ASCII needs roughly 8 output pixels per cell, so use at most shortSide/8 cells for legibility",
-    ),
-  scale: z.number().min(0.05).max(12).describe("Zoom of the pattern; higher = busier"),
-  warp: z.number().min(0).max(4).describe("Noise distortion of the domain"),
-  rotation: z.number().min(-360).max(360).describe("Degrees"),
-  twist: z.number().min(-6).max(6).describe("Swirl that grows with distance from centre"),
-  detail: z.number().int().min(1).max(8).describe("Octaves / ring count / arm count"),
-  phase: z.number().min(0).max(100).describe("Animation phase in radians; 2pi is one full loop"),
-  contrast: z.number().min(0).max(5),
-  bias: z.number().min(-1).max(1).describe("Shifts tone toward the dark (-) or light (+) end"),
-  gamma: z.number().min(0.1).max(5),
-  vignette: z.number().min(0).max(1),
-  ditherMode: z.enum(ids(DITHERS)),
-  ditherAmount: z.number().min(0).max(4).describe("Spread of dither between palette steps"),
-  palette: z.array(hexSchema).min(2).max(8).describe("Ordered dark to light colour ramp"),
-  shift: z.number().int().min(0).max(7).describe("Rotates palette assignment"),
-  invert: z.boolean(),
-  shape: z.enum(ids(SHAPES)).describe("Avatar mask; backgrounds ignore it"),
-  background: hexSchema.describe("Colour outside the avatar and in pixel or ASCII gaps"),
-  transparent: z.boolean().describe("Transparent outside the avatar and in pixel or ASCII gaps"),
-  animate: z.boolean().describe("Animate the live preview"),
-  speed: z.number().min(0).max(8).describe("Preview animation speed"),
-  fit: z.enum(ids(FITS)).describe("Image pattern: cover crops to fill, contain letterboxes"),
-  colorMap: z
-    .enum(ids(COLOR_MAPS))
-    .describe("Image pattern: nearest = photo in palette colours, ramp = luminance gradient map"),
-  centerX: z.number().min(-3).max(3).describe("Pattern centre offset, frame units"),
-  centerY: z.number().min(-3).max(3),
-  stretch: z
-    .number()
-    .min(-2)
-    .max(2)
-    .describe("Anisotropic squash: negative widens, positive heightens"),
-  mirror: z.enum(ids(MIRRORS)).describe("Fold the pattern for symmetry"),
-  grain: z.number().min(0).max(1).describe("Per-pixel noise before the palette snap"),
-  cellStyle: z.enum(ids(CELL_STYLES)).describe("Square, round dots, diamond, or ASCII characters"),
-  cellGap: z.number().min(0).max(0.9).describe("Inset within each pixel or character cell"),
-  interact: z.enum(ids(INTERACTIONS)).describe("Pointer effect in live preview and HTML embed"),
-  interactRadius: z.number().min(0.05).max(3).describe("Pointer effect radius, frame units"),
-  interactStrength: z.number().min(0).max(3),
-  interactEase: z.number().min(0).max(0.99).describe("Pointer smoothing: 0 sticks, ~0.9 trails"),
-  drive: z.enum(ids(DRIVES)).describe("What drives animation in the embed: time loop or scroll"),
-  ditherMotion: z.enum(ids(DITHER_MOTIONS)).describe("How the dither moves while animating"),
-  ditherSpeed: z.number().int().min(1).max(8).describe("Dither motion cycles per loop"),
-  steps: z
-    .number()
-    .int()
-    .min(0)
-    .max(120)
-    .describe("Hold frames: 0 smooth, 6-16 choppy sprite feel"),
-  logo: z.boolean().describe("Show the logo loaded with load_logo, dithered into the pattern"),
-  logoSize: z.number().min(0.05).max(2).describe("Logo longer side as share of frame short side"),
-  logoTone: z
-    .number()
-    .min(0)
-    .max(1)
-    .describe(
+  }),
+  scale: bounded("scale").annotate({ description: "Zoom of the pattern; higher = busier" }),
+  warp: bounded("warp").annotate({ description: "Noise distortion of the domain" }),
+  rotation: bounded("rotation").annotate({ description: "Degrees" }),
+  twist: bounded("twist").annotate({ description: "Swirl that grows with distance from centre" }),
+  detail: bounded("detail").annotate({ description: "Octaves / ring count / arm count" }),
+  phase: bounded("phase").annotate({
+    description: "Animation phase in radians; 2pi is one full loop",
+  }),
+  contrast: bounded("contrast"),
+  bias: bounded("bias").annotate({
+    description: "Shifts tone toward the dark (-) or light (+) end",
+  }),
+  gamma: bounded("gamma"),
+  vignette: bounded("vignette"),
+  ditherMode: fields.ditherMode,
+  ditherAmount: bounded("ditherAmount").annotate({
+    description: "Spread of dither between palette steps",
+  }),
+  palette: Schema.mutable(
+    Schema.Array(hexSchema).check(Schema.isMinLength(2), Schema.isMaxLength(8)),
+  ).annotate({ description: "Ordered dark to light colour ramp" }),
+  shift: bounded("shift").annotate({ description: "Rotates palette assignment" }),
+  invert: Schema.Boolean,
+  shape: fields.shape.annotate({ description: "Avatar mask; backgrounds ignore it" }),
+  background: hexSchema.annotate({
+    description: "Colour outside the avatar and in pixel or ASCII gaps",
+  }),
+  transparent: Schema.Boolean.annotate({
+    description: "Transparent outside the avatar and in pixel or ASCII gaps",
+  }),
+  animate: Schema.Boolean.annotate({ description: "Animate the live preview" }),
+  speed: bounded("speed").annotate({ description: "Preview animation speed" }),
+  fit: fields.fit.annotate({
+    description: "Image pattern: cover crops to fill, contain letterboxes",
+  }),
+  colorMap: fields.colorMap.annotate({
+    description: "Image pattern: nearest = photo in palette colours, ramp = luminance gradient map",
+  }),
+  centerX: bounded("centerX").annotate({ description: "Pattern centre offset, frame units" }),
+  centerY: bounded("centerY"),
+  stretch: bounded("stretch").annotate({
+    description: "Anisotropic squash: negative widens, positive heightens",
+  }),
+  mirror: fields.mirror.annotate({ description: "Fold the pattern for symmetry" }),
+  grain: bounded("grain").annotate({ description: "Per-pixel noise before the palette snap" }),
+  cellStyle: fields.cellStyle.annotate({
+    description: "Square, round dots, diamond, or ASCII characters",
+  }),
+  cellGap: bounded("cellGap").annotate({
+    description: "Inset within each pixel or character cell",
+  }),
+  interact: fields.interact.annotate({
+    description: "Pointer effect in live preview and HTML embed",
+  }),
+  interactRadius: bounded("interactRadius").annotate({
+    description: "Pointer effect radius, frame units",
+  }),
+  interactStrength: bounded("interactStrength"),
+  interactEase: bounded("interactEase").annotate({
+    description: "Pointer smoothing: 0 sticks, ~0.9 trails",
+  }),
+  drive: fields.drive.annotate({
+    description: "What drives animation in the embed: time loop or scroll",
+  }),
+  ditherMotion: fields.ditherMotion.annotate({
+    description: "How the dither moves while animating",
+  }),
+  ditherSpeed: bounded("ditherSpeed").annotate({ description: "Dither motion cycles per loop" }),
+  steps: bounded("steps").annotate({
+    description: "Hold frames: 0 smooth, 6-16 choppy sprite feel",
+  }),
+  logo: Schema.Boolean.annotate({
+    description: "Show the logo loaded with load_logo, dithered into the pattern",
+  }),
+  logoSize: bounded("logoSize").annotate({
+    description: "Logo longer side as share of frame short side",
+  }),
+  logoTone: bounded("logoTone").annotate({
+    description:
       "Logo position on palette ramp: 0 darkest, 1 lightest; scales own shading when logoColors is on",
-    ),
-  logoMix: z.number().min(0).max(1).describe("Logo solidity; below 1 the pattern dithers through"),
-  logoHalo: z.number().min(0).max(1).describe("Ring of opposite tone around the logo"),
-  logoColors: z.boolean().describe("Keep the logo's own light and dark instead of flat tone"),
-  logoX: z.number().min(-4).max(4).describe("Logo centre X, frame units"),
-  logoY: z.number().min(-4).max(4).describe("Logo centre Y, frame units"),
-});
+  }),
+  logoMix: bounded("logoMix").annotate({
+    description: "Logo solidity; below 1 the pattern dithers through",
+  }),
+  logoHalo: bounded("logoHalo").annotate({ description: "Ring of opposite tone around the logo" }),
+  logoColors: Schema.Boolean.annotate({
+    description: "Keep the logo's own light and dark instead of flat tone",
+  }),
+  logoX: bounded("logoX").annotate({ description: "Logo centre X, frame units" }),
+  logoY: bounded("logoY").annotate({ description: "Logo centre Y, frame units" }),
+}).mapFields(Struct.map(Schema.optionalKey));
 
-export const formatInputSchema = z
-  .object({
-    id: z.enum(ids(FORMATS)),
-    width: z.number().int().min(16).max(4096).exactOptional().describe("Only for id 'custom'"),
-    height: z.number().int().min(16).max(4096).exactOptional().describe("Only for id 'custom'"),
-  })
-  .exactOptional()
-  .describe(
-    "Output dimensions in background mode; choose custom for badges, icons, loading loops and component art",
-  );
+const formatSide = Schema.optionalKey(
+  numberIn(FORMAT_SIDE).annotate({ description: "Only for id 'custom'" }),
+);
 
-export const sizeSchema = {
-  width: z.number().int().min(8).max(4096).exactOptional(),
-  height: z.number().int().min(8).max(4096).exactOptional(),
-};
+export const formatInputSchema = Schema.optionalKey(
+  Schema.Struct({ id: FormatSchema.fields.id, width: formatSide, height: formatSide }).annotate({
+    description:
+      "Output dimensions in background mode; choose custom for badges, icons, loading loops and component art",
+  }),
+);
+
+const side = Schema.optionalKey(numberIn({ min: 8, max: 4096, int: true }));
+
+export const sizeSchema = { width: side, height: side };
 
 export function defaultOutDir(override?: string): string {
   return (
@@ -176,7 +173,7 @@ export function resolveOutPath(
 ): string {
   const raw = path ?? fallback;
   if (raw.includes("\0")) {
-    throw new Error("Output path cannot contain null bytes.");
+    throw new InvalidInput({ message: "Output path cannot contain null bytes." });
   }
 
   const root = resolve(outDir.replace(/^~(?=\/)/, homedir()));
@@ -184,7 +181,7 @@ export function resolveOutPath(
   const target = isAbsolute(expanded) ? resolve(expanded) : resolve(root, expanded);
 
   if ((options.confineToOutDir || !isAbsolute(expanded)) && !isInside(root, target)) {
-    throw new Error(`Output path must stay inside ${root}.`);
+    throw new InvalidInput({ message: `Output path must stay inside ${root}.` });
   }
 
   if (options.confineToOutDir) {
@@ -204,28 +201,19 @@ export function resolveOutPath(
       if (existsSync(cursor)) {
         const realCursor = realpathSync(cursor);
         if (realCursor !== realRoot && !isInside(realRoot, realCursor)) {
-          throw new Error(`Output path must stay inside ${root}.`);
+          throw new InvalidInput({ message: `Output path must stay inside ${root}.` });
         }
       }
 
       if (existsSync(target) && lstatSync(target).isSymbolicLink()) {
-        throw new Error(`Output path cannot overwrite a symbolic link inside ${root}.`);
+        throw new InvalidInput({
+          message: `Output path cannot overwrite a symbolic link inside ${root}.`,
+        });
       }
     }
   }
 
   return target;
-}
-
-export async function saveBase64File(path: string, file: FileResult): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, Buffer.from(file.data, "base64"));
-}
-
-export function jsonToolResult(value: unknown): {
-  content: [{ type: "text"; text: string }];
-} {
-  return { content: [{ type: "text", text: JSON.stringify(value, null, 2) }] };
 }
 
 export function designSummary(result: DesignResult): string {

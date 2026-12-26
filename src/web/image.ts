@@ -1,3 +1,4 @@
+import { MediaError } from "../core/errors.ts";
 import { extractPalette } from "../core/params.ts";
 import { type MediaAsset, normalizeMediaAsset } from "../core/studio-model.ts";
 
@@ -34,9 +35,9 @@ function decodeViaElement(blob: Blob, name: string): Promise<HTMLImageElement> {
       URL.revokeObjectURL(url);
       return img;
     },
-    () => {
+    (cause) => {
       URL.revokeObjectURL(url);
-      throw new Error(`${name} could not be decoded as an image`);
+      throw new MediaError({ message: `${name} could not be decoded as an image`, cause });
     },
   );
 }
@@ -91,7 +92,7 @@ async function decodeBitmap(blob: Blob, name: string): Promise<ImageBitmap> {
 
 export async function loadImage(blob: Blob, name: string): Promise<LoadedImage> {
   if (!isImage(blob, name)) {
-    throw new Error(`${name} is not an image`);
+    throw new MediaError({ message: `${name} is not an image` });
   }
 
   const bitmap = await decodeBitmap(blob, name);

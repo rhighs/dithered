@@ -1,14 +1,21 @@
-import type { Placement } from "./embed.ts";
-import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
+import * as Schema from "effect/Schema";
+import { JsonObject } from "./decode.ts";
+import { PlacementSchema } from "./embed.ts";
+import { type Design, DesignSchema, ModeSchema } from "./params.ts";
+import { MediaAssetSchema, StudioMediaSchema } from "./studio-model.ts";
 
-export type VideoFormat = "mp4" | "webm";
+export const VideoFormatSchema = Schema.Literals(["mp4", "webm"]);
 
-export type VideoOptions = {
-  format: VideoFormat;
-  seconds: number;
-  fps: number;
-  cycles: number;
-};
+export type VideoFormat = typeof VideoFormatSchema.Type;
+
+const VideoOptionsSchema = Schema.Struct({
+  format: VideoFormatSchema,
+  seconds: Schema.Finite,
+  fps: Schema.Finite,
+  cycles: Schema.Finite,
+});
+
+export type VideoOptions = typeof VideoOptionsSchema.Type;
 
 export const VIDEO_DEFAULTS: VideoOptions = {
   format: "mp4",
@@ -17,123 +24,97 @@ export const VIDEO_DEFAULTS: VideoOptions = {
   cycles: 1,
 };
 
-export type MediaKind = "image" | "logo";
+export const MediaKindSchema = Schema.Literals(["image", "logo"]);
 
-export type MediaSnapshot = {
-  readonly data: string;
-  readonly mime: string;
-  readonly name: string;
-  readonly dataUrl: string;
-};
+export type MediaKind = typeof MediaKindSchema.Type;
 
-export type StudioMediaSnapshot = {
-  readonly image: MediaSnapshot | null;
-  readonly logo: MediaSnapshot | null;
-};
+export const HealthSchema = Schema.Struct({
+  app: Schema.Literal("dithered"),
+  ok: Schema.Literal(true),
+});
 
-export type Request =
-  | { type: "get_design" }
-  | {
-      type: "set_design";
-      mode?: Mode;
-      params?: Partial<Params>;
-      reset?: boolean;
-      preset?: string;
-      format?: { id: FormatId; width?: number; height?: number };
-    }
-  | { type: "randomize"; mode?: Mode; seed?: number; keep?: (keyof Params)[] }
-  | {
-      type: "set_image";
-      mode?: Mode;
-      data: string;
-      mime: string;
-      name: string;
-      extractPalette?: number;
-      fit?: FitId;
-      colorMap?: ColorMapId;
-    }
-  | {
-      type: "set_logo";
-      mode?: Mode;
-      data: string;
-      mime: string;
-      name: string;
-      patch?: Partial<Params>;
-    }
-  | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
-  | { type: "undo"; steps?: number }
-  | { type: "clear_media"; what: MediaKind }
-  | { type: "render_image"; mode?: Mode; width?: number; height?: number }
-  | {
-      type: "render_video";
-      mode?: Mode;
-      width?: number;
-      height?: number;
-      format: VideoFormat;
-      seconds: number;
-      fps: number;
-      cycles: number;
-    };
+export const DesignResultSchema = Schema.Struct({ design: DesignSchema, url: Schema.String });
 
-export type DesignResult = {
-  design: Design;
-  url: string;
-};
+export type DesignResult = typeof DesignResultSchema.Type;
 
-export type FileResult = {
-  mime: string;
-  data: string;
-  width: number;
-  height: number;
-  bytes: number;
-};
+export const FileResultSchema = Schema.Struct({
+  mime: Schema.String,
+  data: Schema.String,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  bytes: Schema.Finite,
+});
 
-export type HtmlResult = {
-  html: string;
-  placement: Placement;
-  width: number;
-  height: number;
-};
+export type FileResult = typeof FileResultSchema.Type;
 
-export type Result = DesignResult | FileResult | HtmlResult;
+export const HtmlResultSchema = Schema.Struct({
+  html: Schema.String,
+  placement: PlacementSchema,
+  width: Schema.Finite,
+  height: Schema.Finite,
+});
 
-export type Envelope = {
-  id: number;
-  request: Request;
-  note?: string;
-};
+export type HtmlResult = typeof HtmlResultSchema.Type;
 
-export type Notice = {
-  notice: string;
-  level: "ok" | "error";
-};
+const RenderVideoRequestSchema = Schema.Struct({
+  type: Schema.Literal("render_video"),
+  mode: ModeSchema,
+  width: Schema.Finite,
+  height: Schema.Finite,
+  ...VideoOptionsSchema.fields,
+});
 
-export type StateSyncMessage = {
-  type: "state_sync";
-  revision: number;
-  design: Design;
-  media: StudioMediaSnapshot;
-  note?: string;
-};
+export type RenderVideoRequest = typeof RenderVideoRequestSchema.Type;
 
-export type StatePushMessage = {
-  type: "state_push";
-  design?: Design;
-  media?: {
-    image?: MediaSnapshot | null;
-    logo?: MediaSnapshot | null;
-  };
-};
+const EnvelopeSchema = Schema.Struct({
+  id: Schema.Finite,
+  request: RenderVideoRequestSchema,
+  note: Schema.optionalKey(Schema.String),
+});
 
-export type ServerToTabMessage = Envelope | Notice | StateSyncMessage;
+export type Envelope = typeof EnvelopeSchema.Type;
 
-export type Reply =
-  | { id: number; ok: true; result: Result }
-  | { id: number; ok: false; error: string };
+const NoticeSchema = Schema.Struct({
+  notice: Schema.String,
+  level: Schema.Literals(["ok", "error"]),
+});
 
-export type Hello = {
-  hello: "dither";
-  url: string;
-};
+export type Notice = typeof NoticeSchema.Type;
 
-export type TabToServerMessage = Hello | Reply | StatePushMessage;
+const StateSyncSchema = Schema.Struct({
+  type: Schema.Literal("state_sync"),
+  revision: Schema.Finite,
+  design: DesignSchema,
+  media: StudioMediaSchema,
+  note: Schema.optionalKey(Schema.String),
+});
+
+export type StateSyncMessage = typeof StateSyncSchema.Type;
+
+export const ServerMessageSchema = Schema.Union([EnvelopeSchema, NoticeSchema, StateSyncSchema]);
+
+export type ServerToTabMessage = typeof ServerMessageSchema.Type;
+
+export const StatePushSchema = Schema.Struct({
+  type: Schema.Literal("state_push"),
+  design: Schema.optionalKey(JsonObject),
+  media: Schema.optionalKey(
+    Schema.Struct({
+      image: Schema.optionalKey(Schema.NullOr(MediaAssetSchema)),
+      logo: Schema.optionalKey(Schema.NullOr(MediaAssetSchema)),
+    }),
+  ),
+});
+
+export type StatePush = typeof StatePushSchema.Type;
+
+export type StatePushMessage = StatePush & { readonly design?: Design };
+
+export const ReplySchema = Schema.Union([
+  Schema.Struct({ id: Schema.Finite, ok: Schema.Literal(true), result: FileResultSchema }),
+  Schema.Struct({ id: Schema.Finite, ok: Schema.Literal(false), error: Schema.String }),
+]);
+
+export type Reply = typeof ReplySchema.Type;
+
+export type Hello = { readonly hello: "dither"; readonly url: string };

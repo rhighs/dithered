@@ -1,4 +1,3 @@
-import { isValidationError } from "../core/safety.ts";
 import {
   type DitheredBackend,
   EngineBackend,
@@ -6,7 +5,7 @@ import {
   probeServerHealth,
 } from "../server/backend.ts";
 import { type CaptureFn, DitheredEngine, type SamplePixelsFn } from "../server/engine.ts";
-import { errorMessage, ServerError } from "../server/errors.ts";
+import { toServerError } from "../server/errors.ts";
 import { readPackageVersion } from "../server/http.ts";
 import { StudioStateStore } from "../server/state-store.ts";
 import { type CliConfig, CliError, EXIT_ERROR, EXIT_SERVER, EXIT_USAGE } from "./config.ts";
@@ -80,27 +79,14 @@ export function mapErrorToCliError(error: unknown): CliError {
     return error;
   }
 
-  if (error instanceof ServerError) {
-    if (error.statusCode === 400 || error.statusCode === 422) {
-      return new CliError(EXIT_USAGE, error.code, error.message);
-    }
-
-    if (
-      error.statusCode === 409 ||
-      error.statusCode === 502 ||
-      error.statusCode === 503 ||
-      error.statusCode === 504
-    ) {
-      return new CliError(EXIT_SERVER, error.code, error.message);
-    }
-
-    return new CliError(EXIT_ERROR, error.code, error.message);
+  const { statusCode, code, message } = toServerError(error);
+  if (statusCode === 400 || statusCode === 422) {
+    return new CliError(EXIT_USAGE, code, message);
   }
 
-  const message = errorMessage(error);
-  if (isValidationError(error)) {
-    return new CliError(EXIT_USAGE, "validation-error", message);
+  if ([409, 502, 503, 504].includes(statusCode)) {
+    return new CliError(EXIT_SERVER, code, message);
   }
 
-  return new CliError(EXIT_ERROR, "error", message);
+  return new CliError(EXIT_ERROR, code, message);
 }

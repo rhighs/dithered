@@ -1,11 +1,15 @@
 import type { DesignResult, FileResult, HtmlResult, MediaKind } from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
-  RandomizeDesignInput,
+  LoadImageInput,
+  LoadLogoInput,
+  RandomizeInput,
+  RenderImageInput,
+  RenderVideoInput,
   SetDesignInput,
-  StudioOptions,
   UndoInput,
-} from "../core/studio-state.ts";
+} from "../core/studio-inputs.ts";
+import type { StudioOptions } from "../core/studio-state.ts";
 import {
   DEFAULT_SERVER_URL,
   type HealthResponse,
@@ -15,11 +19,7 @@ import {
 } from "./backend-http.ts";
 import {
   DitheredEngine,
-  type LoadImageInput,
-  type LoadLogoInput,
   type MediaDesignResult,
-  type RenderImageInput,
-  type RenderVideoInput,
   type StateResult,
   type StatusResult,
 } from "./engine.ts";
@@ -38,12 +38,12 @@ export interface DitheredBackend {
   getState(): Promise<StateResult>;
   describeOptions(): Promise<StudioOptions>;
   getDesign(): Promise<DesignResult>;
-  setDesign(input: SetDesignInput & { note?: string }): Promise<DesignResult>;
-  randomize(input?: RandomizeDesignInput & { note?: string }): Promise<DesignResult>;
+  setDesign(input: SetDesignInput): Promise<DesignResult>;
+  randomize(input?: RandomizeInput): Promise<DesignResult>;
   loadImage(input: LoadImageInput): Promise<MediaDesignResult>;
   loadLogo(input: LoadLogoInput): Promise<MediaDesignResult>;
   clearMedia(what: MediaKind, note?: string): Promise<DesignResult>;
-  undo(input?: UndoInput & { note?: string }): Promise<DesignResult>;
+  undo(input?: UndoInput): Promise<DesignResult>;
   exportHtml(input?: ExportHtmlInput): Promise<HtmlResult>;
   renderImage(input?: RenderImageInput): Promise<FileResult>;
   renderVideo(input?: RenderVideoInput): Promise<FileResult>;
@@ -85,12 +85,12 @@ export class EngineBackend implements DitheredBackend {
     return this.engine.getDesign();
   }
 
-  async setDesign(input: SetDesignInput & { note?: string }): Promise<DesignResult> {
+  async setDesign(input: SetDesignInput): Promise<DesignResult> {
     await this.syncIfNeeded();
     return await this.engine.setDesign(input);
   }
 
-  async randomize(input?: RandomizeDesignInput & { note?: string }): Promise<DesignResult> {
+  async randomize(input?: RandomizeInput): Promise<DesignResult> {
     await this.syncIfNeeded();
     return await this.engine.randomize(input);
   }
@@ -110,7 +110,7 @@ export class EngineBackend implements DitheredBackend {
     return await this.engine.clearMedia(what, note);
   }
 
-  async undo(input?: UndoInput & { note?: string }): Promise<DesignResult> {
+  async undo(input?: UndoInput): Promise<DesignResult> {
     await this.syncIfNeeded();
     return await this.engine.undo(input);
   }
@@ -192,11 +192,11 @@ export class AutoBackend implements DitheredBackend {
     return await (await this.target()).getDesign();
   }
 
-  async setDesign(input: SetDesignInput & { note?: string }): Promise<DesignResult> {
+  async setDesign(input: SetDesignInput): Promise<DesignResult> {
     return await (await this.target()).setDesign(input);
   }
 
-  async randomize(input?: RandomizeDesignInput & { note?: string }): Promise<DesignResult> {
+  async randomize(input?: RandomizeInput): Promise<DesignResult> {
     return await (await this.target()).randomize(input);
   }
 
@@ -212,7 +212,7 @@ export class AutoBackend implements DitheredBackend {
     return await (await this.target()).clearMedia(what, note);
   }
 
-  async undo(input?: UndoInput & { note?: string }): Promise<DesignResult> {
+  async undo(input?: UndoInput): Promise<DesignResult> {
     return await (await this.target()).undo(input);
   }
 

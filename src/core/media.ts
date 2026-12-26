@@ -1,3 +1,4 @@
+import { MediaError } from "./errors.ts";
 import {
   isIpLiteral,
   isPrivateOrReservedHost,
@@ -66,7 +67,7 @@ async function resolveHopTarget(
 
   if (!options.resolveHost) {
     if (!isIpLiteral(url.hostname)) {
-      throw new Error("Image downloads require DNS host validation.");
+      throw new MediaError({ message: "Image downloads require DNS host validation." });
     }
 
     return undefined;
@@ -76,16 +77,16 @@ async function resolveHopTarget(
 
   try {
     addresses = await options.resolveHost(unbracketHostname(url.hostname));
-  } catch {
-    throw new Error(NETWORK_ERROR);
+  } catch (cause) {
+    throw new MediaError({ message: NETWORK_ERROR, cause });
   }
 
   if (addresses.length === 0) {
-    throw new Error(NETWORK_ERROR);
+    throw new MediaError({ message: NETWORK_ERROR });
   }
 
   if (addresses.some((entry) => isPrivateOrReservedHost(entry.address))) {
-    throw new Error(PRIVATE_HOST_ERROR);
+    throw new MediaError({ message: PRIVATE_HOST_ERROR });
   }
 
   return addresses[0];
@@ -103,12 +104,12 @@ async function fetchWithValidatedRedirects(
 
     try {
       response = await fetch(initialUrl, { mode: "cors", credentials: "omit", signal });
-    } catch {
-      throw new Error(signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR);
+    } catch (cause) {
+      throw new MediaError({ message: signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR, cause });
     }
 
     if (response.type === "opaque" || response.type === "opaqueredirect") {
-      throw new Error(NETWORK_ERROR);
+      throw new MediaError({ message: NETWORK_ERROR });
     }
 
     const finalUrl = response.url ? validateImageUrl(response.url, options) : initialUrl;
@@ -131,12 +132,12 @@ async function fetchWithValidatedRedirects(
             redirect: "manual",
             signal,
           });
-    } catch {
-      throw new Error(signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR);
+    } catch (cause) {
+      throw new MediaError({ message: signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR, cause });
     }
 
     if (response.type === "opaque" || response.type === "opaqueredirect") {
-      throw new Error(NETWORK_ERROR);
+      throw new MediaError({ message: NETWORK_ERROR });
     }
 
     if (REDIRECT_STATUSES.has(response.status)) {
@@ -144,14 +145,16 @@ async function fetchWithValidatedRedirects(
       await response.body?.cancel();
 
       if (!location || hop === maxRedirects) {
-        throw new Error("Image download followed too many redirects or missed a Location header.");
+        throw new MediaError({
+          message: "Image download followed too many redirects or missed a Location header.",
+        });
       }
 
       let nextUrl: URL;
       try {
         nextUrl = new URL(location, currentUrl);
       } catch {
-        throw new Error("Image redirect returned an invalid URL.");
+        throw new MediaError({ message: "Image redirect returned an invalid URL." });
       }
 
       currentUrl = validateImageUrl(nextUrl.href, options);
@@ -161,7 +164,7 @@ async function fetchWithValidatedRedirects(
     return { response, finalUrl: currentUrl };
   }
 
-  throw new Error("Image download followed too many redirects.");
+  throw new MediaError({ message: "Image download followed too many redirects." });
 }
 
 export async function fetchImageSource(
@@ -185,7 +188,7 @@ export async function fetchImageSource(
   const tooLarge = `Image is too large. Choose an image under ${limit}.`;
   const controller = new AbortController();
   const timer = setTimeout(() => {
-    controller.abort(new Error(TIMEOUT_ERROR));
+    controller.abort(new MediaError({ message: TIMEOUT_ERROR }));
   }, timeoutMs);
 
   try {
@@ -198,9 +201,9 @@ export async function fetchImageSource(
     if (!response.ok) {
       await response.body?.cancel();
       const statusSuffix = response.statusText ? ` ${response.statusText}` : "";
-      throw new Error(
-        `Image download failed: HTTP ${response.status}${statusSuffix}. Check that the URL points to a public image.`,
-      );
+      throw new MediaError({
+        message: `Image download failed: HTTP ${response.status}${statusSuffix}. Check that the URL points to a public image.`,
+      });
     }
 
     const contentType = response.headers.get("content-type") ?? "";
@@ -208,19 +211,19 @@ export async function fetchImageSource(
 
     if (!/^image\/[a-z0-9.+-]+$/.test(mime)) {
       await response.body?.cancel();
-      throw new Error(
-        `The URL did not return an image (${mime || "missing Content-Type"}). Use a direct image URL, not a page or share link.`,
-      );
+      throw new MediaError({
+        message: `The URL did not return an image (${mime || "missing Content-Type"}). Use a direct image URL, not a page or share link.`,
+      });
     }
 
     const declaredSize = response.headers.get("content-length");
     if (declaredSize && /^\d+$/.test(declaredSize) && Number(declaredSize) > maxBytes) {
       await response.body?.cancel();
-      throw new Error(tooLarge);
+      throw new MediaError({ message: tooLarge });
     }
 
     if (!response.body) {
-      throw new Error("The image response was empty. Choose another image URL.");
+      throw new MediaError({ message: "The image response was empty. Choose another image URL." });
     }
 
     const reader = response.body.getReader();
@@ -235,15 +238,18 @@ export async function fetchImageSource(
       while (true) {
         if (controller.signal.aborted) {
           await reader.cancel();
-          throw new Error(TIMEOUT_ERROR);
+          throw new MediaError({ message: TIMEOUT_ERROR });
         }
 
         let chunk: Awaited<ReturnType<typeof reader.read>>;
 
         try {
           chunk = await reader.read();
-        } catch {
-          throw new Error(controller.signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR);
+        } catch (cause) {
+          throw new MediaError({
+            message: controller.signal.aborted ? TIMEOUT_ERROR : NETWORK_ERROR,
+            cause,
+          });
         }
 
         if (chunk.done) {
@@ -253,7 +259,7 @@ export async function fetchImageSource(
         size += chunk.value.byteLength;
         if (size > maxBytes) {
           await reader.cancel();
-          throw new Error(tooLarge);
+          throw new MediaError({ message: tooLarge });
         }
 
         chunks.push(chunk.value);
@@ -264,7 +270,7 @@ export async function fetchImageSource(
     }
 
     if (!size) {
-      throw new Error("The image response was empty. Choose another image URL.");
+      throw new MediaError({ message: "The image response was empty. Choose another image URL." });
     }
 
     const rawName = finalUrl.pathname.split("/").pop() || "image";

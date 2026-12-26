@@ -1,6 +1,7 @@
+import { errorMessage } from "../core/errors.ts";
 import { type DitheredBackend, probeServerHealth } from "../server/backend.ts";
 import { cleanupCaptureResources } from "../server/capture-process.ts";
-import { errnoCode, errorMessage } from "../server/errors.ts";
+import { errnoCode } from "../server/errors.ts";
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,

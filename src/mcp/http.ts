@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
+import { errorMessage } from "../core/errors.ts";
 import type { DitheredBackend } from "../server/backend.ts";
-import { errorMessage } from "../server/errors.ts";
 import type { McpRequestHandler } from "../server/http.ts";
 import { type CreateMcpServerOptions, createMcpServer } from "./tools.ts";
 
 type ActiveSession = {
-  readonly server: McpServer;
+  readonly server: Server;
   readonly transport: StreamableHTTPServerTransport;
 };
 

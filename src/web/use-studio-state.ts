@@ -13,12 +13,11 @@ import {
   randomize,
   sanitize,
 } from "../core/params.ts";
-import type { Request, StateSyncMessage } from "../core/protocol.ts";
+import type { RenderVideoRequest, StateSyncMessage } from "../core/protocol.ts";
 import { advancePhase } from "../core/shader-uniforms.ts";
 import { pushHistory } from "../core/studio-model.ts";
 import { createStudioState, type MediaAsset, type StudioState } from "../core/studio-state.ts";
 import { type Job, useBridge } from "./bridge.ts";
-import { describeRequest } from "./bridge-describe.ts";
 import { handleBridgeRequest } from "./bridge-request.ts";
 import { VIDEO_DEFAULTS, type VideoOptions } from "./export.ts";
 import {
@@ -301,25 +300,12 @@ export function useStudioState() {
   );
 
   const handleRequest = useCallback(
-    (req: Request, job: Job) =>
-      handleBridgeRequest(req, job, {
-        getState,
-        applyNextState: (next) => {
-          updateState(next);
-          clearDesignRedo();
-        },
-        outputSize,
-        baseUrl: () => `${location.origin}${location.pathname}`,
-        acceptImageBlob: mediaActions.acceptImageBlob,
-        acceptLogoBlob: mediaActions.acceptLogoBlob,
-        clearImage: mediaActions.clearImage,
-        clearLogo: mediaActions.clearLogo,
-        whenMediaReady: media.whenMediaReady,
-      }),
-    [getState, updateState, clearDesignRedo, outputSize, media, mediaActions],
+    (req: RenderVideoRequest, job: Job) =>
+      handleBridgeRequest(req, job, { getState, whenMediaReady: media.whenMediaReady }),
+    [getState, media],
   );
 
-  const bridge = useBridge(handleRequest, describeRequest, { onStateSync });
+  const bridge = useBridge(handleRequest, { onStateSync });
   bindPushFn(bridge.pushState);
 
   const exports = useStudioExports({

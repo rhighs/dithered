@@ -3,7 +3,10 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from "node:net";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as Schema from "effect/Schema";
+import { decodeOrNull } from "../core/decode.ts";
 import type { FetchImageOptions } from "../core/media.ts";
+import { bestEffort } from "../core/safety.ts";
 import { createMcpHttpHandler } from "../mcp/http.ts";
 import { EngineBackend } from "./backend.ts";
 import { StudioBridge } from "./bridge.ts";
@@ -54,14 +57,13 @@ export function resolvePackageRoot(): string {
   return resolve(currentDir, "..", "..");
 }
 
+const ManifestSchema = Schema.fromJsonString(Schema.Struct({ version: Schema.String }));
+
 export function readPackageVersion(): string {
-  try {
-    const manifestPath = resolve(resolvePackageRoot(), "package.json");
-    const parsed = JSON.parse(readFileSync(manifestPath, "utf8")) as { version?: unknown };
-    return typeof parsed.version === "string" ? parsed.version : "0.1.0";
-  } catch {
-    return "0.1.0";
-  }
+  const manifest = bestEffort("the package manifest may be missing", () =>
+    readFileSync(resolve(resolvePackageRoot(), "package.json"), "utf8"),
+  );
+  return decodeOrNull(ManifestSchema, manifest)?.version ?? "0.1.0";
 }
 
 export function formatPublicUrl(host: string, port: number): string {

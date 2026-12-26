@@ -1,3 +1,4 @@
+import { RenderError } from "../core/errors.ts";
 import type { Params } from "../core/params.ts";
 import { FRAG, VERT } from "../core/shader-source.ts";
 import {
@@ -56,7 +57,7 @@ function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
     ] as const) {
       const shader = gl.createShader(type);
       if (!shader) {
-        throw new Error("shader: cannot allocate");
+        throw new RenderError({ message: "shader: cannot allocate" });
       }
 
       shaders.push(shader);
@@ -64,7 +65,9 @@ function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
       gl.compileShader(shader);
 
       if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS) && !gl.isContextLost()) {
-        throw new Error(`shader: ${gl.getShaderInfoLog(shader) || "compile failed"}`);
+        throw new RenderError({
+          message: `shader: ${gl.getShaderInfoLog(shader) || "compile failed"}`,
+        });
       }
 
       gl.attachShader(program, shader);
@@ -73,7 +76,9 @@ function linkProgram(gl: WebGL2RenderingContext): WebGLProgram {
     gl.linkProgram(program);
 
     if (!gl.getProgramParameter(program, gl.LINK_STATUS) && !gl.isContextLost()) {
-      throw new Error(`shader: ${gl.getProgramInfoLog(program) || "link failed"}`);
+      throw new RenderError({
+        message: `shader: ${gl.getProgramInfoLog(program) || "link failed"}`,
+      });
     }
 
     return program;
@@ -144,9 +149,9 @@ function syncTextures(gl: WebGL2RenderingContext, gpu: GpuState): void {
 
     const limit: number = gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if (bitmap && Math.max(bitmap.width, bitmap.height) > limit) {
-      throw new Error(
-        `This image is ${bitmap.width}×${bitmap.height}, but this GPU accepts images up to ${limit}×${limit}. Use a smaller image.`,
-      );
+      throw new RenderError({
+        message: `This image is ${bitmap.width}×${bitmap.height}, but this GPU accepts images up to ${limit}×${limit}. Use a smaller image.`,
+      });
     }
 
     gl.deleteTexture(slot.texture);
@@ -170,7 +175,7 @@ export class Renderer {
     });
 
     if (!gl) {
-      throw new Error("WebGL2 is not available in this browser");
+      throw new RenderError({ message: "WebGL2 is not available in this browser" });
     }
 
     this.gl = gl;
@@ -305,7 +310,9 @@ export class Renderer {
     this.render(params, width, height, phase);
 
     if (this.lost) {
-      throw new Error("The browser lost the graphics context. Try again in a moment.");
+      throw new RenderError({
+        message: "The browser lost the graphics context. Try again in a moment.",
+      });
     }
 
     const [viewportWidth, viewportHeight]: Int32Array = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
@@ -313,9 +320,9 @@ export class Renderer {
     const tallest = Math.min(gl.drawingBufferHeight, viewportHeight ?? 0);
 
     if (widest < width || tallest < height) {
-      throw new Error(
-        `This GPU draws at most ${widest}×${tallest} pixels here, not ${width}×${height}. Choose a smaller size.`,
-      );
+      throw new RenderError({
+        message: `This GPU draws at most ${widest}×${tallest} pixels here, not ${width}×${height}. Choose a smaller size.`,
+      });
     }
   }
 }

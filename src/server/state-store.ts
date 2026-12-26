@@ -1,16 +1,10 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join, resolve } from "node:path";
-import {
-  BACKGROUND_DEFAULTS,
-  DEFAULT_DESIGN,
-  DEFAULTS,
-  type Design,
-  FORMATS,
-  formatOf,
-  sanitize,
-} from "../core/params.ts";
+import { isAbsolute, join, resolve } from "node:path";
+import * as Schema from "effect/Schema";
+import { decodeOrNull, tolerant } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
+import { type Design, designFrom } from "../core/params.ts";
+import { bestEffort } from "../core/safety.ts";
 import {
   createStudioState,
   MAX_HISTORY,
@@ -20,6 +14,7 @@ import {
   type StudioState,
 } from "../core/studio-model.ts";
 import { errnoCode, ServerError } from "./errors.ts";
+import { readBytes, replaceFile } from "./files.ts";
 
 export type StateChangeSource = "api" | "ui" | "reload";
 
@@ -65,54 +60,32 @@ export function resolveStateFilePath(override?: string): string {
   return join(base, "dithered", "state.json");
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
+const name = tolerant(Schema.String);
 
-function hydrateDesign(raw: unknown): Design {
-  if (!isObject(raw)) {
-    return DEFAULT_DESIGN;
-  }
+const SavedAsset = Schema.Union([
+  Schema.Struct({ dataUrl: Schema.String, name }),
+  Schema.Struct({ data: Schema.String, mime: Schema.String, name }),
+]);
 
-  const rawFormat = isObject(raw["format"]) ? raw["format"] : undefined;
-  const formatId = typeof rawFormat?.["id"] === "string" ? rawFormat["id"] : undefined;
-  const matchedFormat = FORMATS.find((entry) => entry.id === formatId);
-  const format = matchedFormat
-    ? formatOf(matchedFormat.id, {
-        width: typeof rawFormat?.["width"] === "number" ? rawFormat["width"] : matchedFormat.width,
-        height:
-          typeof rawFormat?.["height"] === "number" ? rawFormat["height"] : matchedFormat.height,
-      })
-    : DEFAULT_DESIGN.format;
+const StateFile = Schema.Struct({
+  design: Schema.optionalKey(Schema.Unknown),
+  media: tolerant(Schema.Struct({ image: tolerant(SavedAsset), logo: tolerant(SavedAsset) })),
+  history: tolerant(Schema.Struct({ design: tolerant(Schema.Array(Schema.Unknown)) })),
+  revision: tolerant(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+});
 
-  return {
-    mode: raw["mode"] === "background" ? "background" : "avatar",
-    avatar: sanitize(isObject(raw["avatar"]) ? raw["avatar"] : {}, DEFAULTS),
-    background: sanitize(isObject(raw["background"]) ? raw["background"] : {}, BACKGROUND_DEFAULTS),
-    format,
-  };
-}
-
-function hydrateMediaAsset(raw: unknown): MediaAsset | null {
-  if (!isObject(raw)) {
-    return null;
-  }
-
-  const name = typeof raw["name"] === "string" ? raw["name"] : "image";
-
-  if (typeof raw["dataUrl"] === "string") {
-    return normalizeMediaAsset({ dataUrl: raw["dataUrl"], name });
-  }
-
-  if (typeof raw["data"] === "string" && typeof raw["mime"] === "string") {
-    return normalizeMediaAsset({ data: raw["data"], mime: raw["mime"], name });
-  }
-
-  return null;
+function hydrateAsset(saved: typeof SavedAsset.Type | undefined): MediaAsset | null {
+  const asset =
+    saved &&
+    bestEffort("a saved image may be malformed", () =>
+      normalizeMediaAsset({ ...saved, name: saved.name ?? "image" }),
+    );
+  return asset ?? null;
 }
 
 function hydrateState(raw: unknown, filePath: string): StudioState {
-  if (!isObject(raw)) {
+  const saved = decodeOrNull(StateFile, raw);
+  if (!saved) {
     throw new ServerError(
       500,
       "invalid-state-file",
@@ -120,28 +93,16 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
     );
   }
 
-  const design = hydrateDesign(raw["design"]);
-  const rawMedia = isObject(raw["media"]) ? raw["media"] : {};
-  const media = {
-    image: hydrateMediaAsset(rawMedia["image"]),
-    logo: hydrateMediaAsset(rawMedia["logo"]),
-  };
-
-  const rawHistory = isObject(raw["history"]) ? raw["history"] : {};
-  const designHistory = Array.isArray(rawHistory["design"])
-    ? rawHistory["design"].slice(-MAX_HISTORY).map(hydrateDesign)
-    : [];
-
-  const revision =
-    typeof raw["revision"] === "number" && Number.isInteger(raw["revision"]) && raw["revision"] >= 0
-      ? raw["revision"]
-      : 0;
-
   return {
-    design,
-    media,
-    history: { design: designHistory },
-    revision,
+    design: designFrom(saved.design),
+    media: {
+      image: hydrateAsset(saved.media?.image),
+      logo: hydrateAsset(saved.media?.logo),
+    },
+    history: {
+      design: (saved.history?.design ?? []).slice(-MAX_HISTORY).map((entry) => designFrom(entry)),
+    },
+    revision: saved.revision ?? 0,
   };
 }
 
@@ -159,7 +120,7 @@ async function readStateFile(filePath: string): Promise<StudioState> {
   let raw: string;
 
   try {
-    raw = await readFile(filePath, "utf8");
+    raw = (await readBytes(filePath)).toString("utf8");
   } catch (error) {
     if (errnoCode(error) === "ENOENT") {
       return createStudioState();
@@ -173,26 +134,19 @@ async function readStateFile(filePath: string): Promise<StudioState> {
   try {
     parsed = JSON.parse(raw);
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    throw new ServerError(500, "corrupt-state-file", `Could not parse ${filePath}: ${detail}`);
+    throw new ServerError(
+      500,
+      "corrupt-state-file",
+      `Could not parse ${filePath}: ${errorMessage(error)}`,
+      error,
+    );
   }
 
   return hydrateState(parsed, filePath);
 }
 
-async function writeStateFileAtomically(filePath: string, state: StudioState): Promise<void> {
-  const dir = dirname(filePath);
-  await mkdir(dir, { recursive: true });
-  const tempPath = join(dir, `.dithered-state.${process.pid}.${randomUUID()}.tmp`);
-  const payload = `${JSON.stringify(serializeState(state), null, 2)}\n`;
-
-  try {
-    await writeFile(tempPath, payload, "utf8");
-    await rename(tempPath, filePath);
-  } catch (error) {
-    await rm(tempPath, { force: true }).catch(() => undefined);
-    throw error;
-  }
+async function writeStateFile(filePath: string, state: StudioState): Promise<void> {
+  await replaceFile(filePath, `${JSON.stringify(serializeState(state), null, 2)}\n`);
 }
 
 export class StudioStateStore {
@@ -252,7 +206,7 @@ export class StudioStateStore {
   ): Promise<T> {
     return await this.enqueue(async () => {
       const output = await updater(this.state);
-      await writeStateFileAtomically(this.filePath, output.state);
+      await writeStateFile(this.filePath, output.state);
       this.state = output.state;
       this.emit({
         state: output.state,
@@ -268,7 +222,7 @@ export class StudioStateStore {
     meta: { note?: string; source?: StateChangeSource } = {},
   ): Promise<StudioState> {
     return await this.enqueue(async () => {
-      await writeStateFileAtomically(this.filePath, nextState);
+      await writeStateFile(this.filePath, nextState);
       this.state = nextState;
       this.emit({
         state: nextState,

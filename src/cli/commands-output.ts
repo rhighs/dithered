@@ -11,15 +11,14 @@ import {
   parseIntFlag,
   parseNumberFlag,
   stringFlag,
-  writeBinaryOutput,
-  writeTextOutput,
+  writeOutput,
 } from "./config.ts";
 
 const MODES = ["avatar", "background"] as const;
 
 const VIDEO_FORMATS = ["mp4", "webm"] as const;
 
-const PLACEMENT_IDS = PLACEMENTS.map((entry) => entry.id) as readonly Placement[];
+const PLACEMENT_IDS = PLACEMENTS.map((entry) => entry.id);
 
 function requireOutFlag(flags: CliFlags, usage: string): string {
   const out = stringFlag(flags, "out");
@@ -56,7 +55,7 @@ export async function handleRenderCommand(
       ...(scale !== undefined ? { scale } : {}),
     });
 
-    const savedPath = await writeBinaryOutput(out, Buffer.from(file.data, "base64"));
+    const savedPath = await writeOutput(out, Buffer.from(file.data, "base64"));
     const payload = {
       out: savedPath,
       mime: file.mime,
@@ -96,7 +95,7 @@ export async function handleRenderCommand(
       ...(note !== undefined ? { note } : {}),
     });
 
-    const savedPath = await writeBinaryOutput(out, Buffer.from(file.data, "base64"));
+    const savedPath = await writeOutput(out, Buffer.from(file.data, "base64"));
     const payload = {
       out: savedPath,
       mime: file.mime,
@@ -140,7 +139,7 @@ export async function handleExportCommand(
     });
 
     if (out !== undefined) {
-      const savedPath = await writeTextOutput(out, result.html);
+      const savedPath = await writeOutput(out, result.html);
       const bytes = Buffer.byteLength(result.html, "utf8");
       return new CliOutput(
         {

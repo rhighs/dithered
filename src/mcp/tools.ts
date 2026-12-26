@@ -1,7 +1,13 @@
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  CallToolRequestSchema,
+  type CallToolResult,
+  ListToolsRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { errorMessage } from "../core/errors.ts";
 import type { DitheredBackend } from "../server/backend.ts";
 import { defaultOutDir } from "./schemas.ts";
-import { registerDesignTools } from "./tools-design.ts";
+import { createDesignTools } from "./tools-design.ts";
 
 export const MCP_TOOL_NAMES = [
   "describe_options",
@@ -35,18 +41,41 @@ export type CreateMcpServerOptions = {
   confineSavesToOutDir?: boolean;
 };
 
+const toolFailure = (message: string): CallToolResult => ({
+  content: [{ type: "text", text: message }],
+  isError: true,
+});
+
 export function createMcpServer(
   backend: DitheredBackend,
   options: CreateMcpServerOptions = {},
-): McpServer {
-  const server = new McpServer(
+): Server {
+  const server = new Server(
     { name: "dithered", version: options.version ?? "0.1.0" },
-    { instructions: MCP_INSTRUCTIONS },
+    { capabilities: { tools: {} }, instructions: MCP_INSTRUCTIONS },
+  );
+  const tools = createDesignTools(
+    backend,
+    defaultOutDir(options.outDir),
+    options.confineSavesToOutDir === true,
   );
 
-  const outDir = defaultOutDir(options.outDir);
-  const confineToOutDir = options.confineSavesToOutDir === true;
-  registerDesignTools(server, backend, outDir, { confineToOutDir });
+  server.setRequestHandler(ListToolsRequestSchema, () => ({
+    tools: tools.map((tool) => tool.definition),
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    const tool = tools.find((entry) => entry.definition.name === params.name);
+    if (!tool) {
+      return toolFailure(`Tool ${params.name} not found`);
+    }
+
+    try {
+      return await tool.call(params.arguments ?? {});
+    } catch (error) {
+      return toolFailure(errorMessage(error));
+    }
+  });
 
   return server;
 }

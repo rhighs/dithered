@@ -1,11 +1,17 @@
+import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useRef, useState } from "react";
-import type {
-  Reply,
-  Request,
-  Result,
-  ServerToTabMessage,
-  StatePushMessage,
-  StateSyncMessage,
+import { decodeInput, decodeOrNull } from "../core/decode.ts";
+import { errorMessage } from "../core/errors.ts";
+import {
+  type FileResult,
+  HealthSchema,
+  type Hello,
+  type RenderVideoRequest,
+  type Reply,
+  ServerMessageSchema,
+  type ServerToTabMessage,
+  type StatePushMessage,
+  type StateSyncMessage,
 } from "../core/protocol.ts";
 
 export type BridgeStatus = "offline" | "connected" | "busy";
@@ -29,6 +35,8 @@ export type Job = {
 export type BridgeOptions = {
   onStateSync?: (message: StateSyncMessage) => void;
 };
+
+const ServerFrame = Schema.fromJsonString(ServerMessageSchema);
 
 const INITIAL_RETRY_MS = 2000;
 
@@ -54,12 +62,7 @@ export function bridgeWebSocketUrl(loc: { protocol: string; host: string }): str
 }
 
 export function isDitheredHealthPayload(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
-    return false;
-  }
-
-  const record = value as Record<string, unknown>;
-  return record["app"] === "dithered" && record["ok"] === true;
+  return decodeOrNull(HealthSchema, value) !== null;
 }
 
 export async function probeSameOriginBridge(
@@ -92,8 +95,7 @@ export async function probeSameOriginBridge(
 }
 
 export function useBridge(
-  handle: (request: Request, job: Job) => Promise<Result>,
-  describe: (request: Request) => string,
+  handle: (request: RenderVideoRequest, job: Job) => Promise<FileResult>,
   options: BridgeOptions = {},
 ): {
   status: BridgeStatus;
@@ -103,8 +105,8 @@ export function useBridge(
   const [status, setStatus] = useState<BridgeStatus>("offline");
   const [log, setLog] = useState<Activity[]>([]);
   const socketRef = useRef<WebSocket | null>(null);
-  const latest = useRef({ handle, describe, onStateSync: options.onStateSync });
-  latest.current = { handle, describe, onStateSync: options.onStateSync };
+  const latest = useRef({ handle, onStateSync: options.onStateSync });
+  latest.current = { handle, onStateSync: options.onStateSync };
 
   const pushState = useCallback((payload: Omit<StatePushMessage, "type">) => {
     const socket = socketRef.current;
@@ -177,7 +179,7 @@ export function useBridge(
           JSON.stringify({
             hello: "dither",
             url: window.location.origin + window.location.pathname,
-          }),
+          } satisfies Hello),
         );
       };
 
@@ -206,8 +208,16 @@ export function useBridge(
 
         let msg: ServerToTabMessage;
         try {
-          msg = JSON.parse(String(event.data)) as ServerToTabMessage;
-        } catch {
+          msg = decodeInput(ServerFrame, event.data);
+        } catch (error) {
+          pushActivity({
+            id: noticeId--,
+            title: "Refused an invalid server message",
+            detail: errorMessage(error),
+            state: "error",
+            started: Date.now(),
+            ms: 0,
+          });
           return;
         }
 
@@ -241,7 +251,7 @@ export function useBridge(
         const started = Date.now();
         pushActivity({
           id,
-          title: latest.current.describe(request),
+          title: `Encoding ${request.format.toUpperCase()} (${request.mode})`,
           note,
           state: "running",
           started,
@@ -259,7 +269,7 @@ export function useBridge(
           reply = { id, ok: true, result: await latest.current.handle(request, job) };
           patchActivity(id, { state: "ok", ms: Date.now() - started, progress: undefined });
         } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
+          const message = errorMessage(error);
           reply = { id, ok: false, error: message };
           patchActivity(id, {
             state: "error",

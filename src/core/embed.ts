@@ -1,5 +1,5 @@
-import type { Params } from "./params.ts";
-import { ValidationError } from "./safety.ts";
+import { InvalidInput } from "./errors.ts";
+import { choiceOf, type Params } from "./params.ts";
 import { FRAG, VERT } from "./shader-source.ts";
 import { designUniforms, stepPhase } from "./shader-uniforms.ts";
 
@@ -13,7 +13,9 @@ export const PLACEMENTS = [
   { id: "inline", label: "Inline", hint: "A block at the export aspect ratio" },
 ] as const;
 
-export type Placement = (typeof PLACEMENTS)[number]["id"];
+export const PlacementSchema = choiceOf(PLACEMENTS);
+
+export type Placement = typeof PlacementSchema.Type;
 
 export type EmbedOptions = {
   placement: Placement;
@@ -140,7 +142,7 @@ function escapeInlineJson(value: unknown): string {
 
 function pixelSize(name: "width" | "height", size: number): number {
   if (!Number.isFinite(size)) {
-    throw new ValidationError(`${name} must be a finite number.`);
+    throw new InvalidInput({ message: `${name} must be a finite number.` });
   }
 
   return Math.max(1, Math.round(size));

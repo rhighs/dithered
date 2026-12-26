@@ -1,7 +1,11 @@
+import * as Schema from "effect/Schema";
 import { useCallback, useEffect, useState } from "react";
+import { decodeOrNull } from "../core/decode.ts";
 import { bestEffort } from "../core/safety.ts";
 
-export type ThemePreference = "system" | "light" | "dark";
+const ThemePreferenceSchema = Schema.Literals(["system", "light", "dark"]);
+
+export type ThemePreference = typeof ThemePreferenceSchema.Type;
 
 export type ResolvedTheme = "light" | "dark";
 
@@ -16,11 +20,7 @@ function readStoredPreference(): ThemePreference {
     return localStorage.getItem(THEME_KEY) ?? localStorage.getItem(LEGACY_THEME_KEY);
   });
 
-  if (stored === "light" || stored === "dark" || stored === "system") {
-    return stored;
-  }
-
-  return "system";
+  return decodeOrNull(ThemePreferenceSchema, stored) ?? "system";
 }
 
 function resolveTheme(preference: ThemePreference): ResolvedTheme {

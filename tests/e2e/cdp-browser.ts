@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { cdpRecord } from "../../src/server/capture-cdp.ts";
+import { decodeInput, JsonObject } from "../../src/core/decode.ts";
 import {
   findChromeBinary,
   spawnChrome,
@@ -84,6 +84,10 @@ function formatRemoteArg(arg: unknown): string {
     return JSON.stringify(record["value"]);
   }
   return String(record["type"] ?? "unknown");
+}
+
+export function cdpRecord(value: unknown): typeof JsonObject.Type {
+  return decodeInput(JsonObject, value);
 }
 
 function formatExceptionDetails(raw: unknown): string {
