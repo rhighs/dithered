@@ -17,7 +17,6 @@ import { type Job, useBridge } from "./bridge.ts";
 import { describeRequest } from "./bridge-describe.ts";
 import { handleBridgeRequest } from "./bridge-request.ts";
 import { VIDEO_DEFAULTS, type VideoOptions } from "./export.ts";
-import type { DeviceId } from "./stage/landing-preview.tsx";
 import {
   type AvatarSize,
   hasInitialDesignHash,
@@ -25,9 +24,7 @@ import {
   isDeepEqual,
   outputSizeFor,
   persistDesign,
-  savedLanding,
 } from "./studio-persistence.ts";
-import { useLandingActions } from "./use-landing-actions.ts";
 import { useMediaActions } from "./use-media-actions.ts";
 import { useServerPush } from "./use-server-push.ts";
 import { useStudioExports } from "./use-studio-exports.ts";
@@ -35,7 +32,7 @@ import { useStudioMedia } from "./use-studio-media.ts";
 
 export function useStudioState() {
   const [state, setState] = useState<StudioState>(() =>
-    createStudioState({ design: initialDesign(), landing: savedLanding() }),
+    createStudioState({ design: initialDesign() }),
   );
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -50,9 +47,6 @@ export function useStudioState() {
     avatar: "inline",
     background: "page",
   });
-  const [device, setDevice] = useState<DeviceId>(() =>
-    window.matchMedia("(max-width: 860px)").matches ? "mobile" : "desktop",
-  );
   const [variationSeed, setVariationSeed] = useState(1);
   const [focus, setFocus] = useState(false);
   const [watching, setWatching] = useState(false);
@@ -61,10 +55,6 @@ export function useStudioState() {
   const lastDesignEditRef = useRef(0);
   const hasInitialHashRef = useRef(hasInitialDesignHash());
   const syncedFromServerRef = useRef(false);
-  const recordLandingDesignEditRef = useRef<(prev: StudioState, pushSnap: boolean) => void>(
-    () => {},
-  );
-  const contextKeyRef = useRef("");
   const { queueServerPush, cancelPendingPush, pushDirect, bindPushFn } = useServerPush();
 
   const notify = useCallback((message: string) => {
@@ -74,7 +64,6 @@ export function useStudioState() {
 
   const getState = useCallback(() => stateRef.current, []);
   const isSyncedFromServer = useCallback(() => syncedFromServerRef.current, []);
-  const getContextKey = useCallback(() => contextKeyRef.current, []);
 
   const updateState = useCallback((next: StudioState) => {
     stateRef.current = next;
@@ -113,8 +102,6 @@ export function useStudioState() {
       if (pushSnap) {
         clearDesignRedo();
       }
-
-      recordLandingDesignEditRef.current(prev, pushSnap);
 
       updateState({
         ...prev,
@@ -155,7 +142,6 @@ export function useStudioState() {
       const prev = stateRef.current;
       const nextDesign: Design = { ...prev.design, format };
       clearDesignRedo();
-      recordLandingDesignEditRef.current(prev, true);
       updateState({
         ...prev,
         design: nextDesign,
@@ -232,32 +218,9 @@ export function useStudioState() {
     });
   }, [commitDesign]);
 
-  const landingActions = useLandingActions({
-    state,
-    getState,
-    updateState,
-    clearDesignRedo,
-    queueServerPush,
-    isSyncedFromServer,
-    watching,
-    notify,
-  });
-  recordLandingDesignEditRef.current = landingActions.recordLandingDesignEdit;
-
-  contextKeyRef.current = `${state.design.mode}:${landingActions.landingOn}`;
-
-  const showTab = useCallback(
-    (tab: Mode | "landing") => {
-      landingActions.setLandingOn(tab === "landing");
-      setMode(tab === "landing" ? "background" : tab);
-    },
-    [landingActions, setMode],
-  );
-
   const mediaActions = useMediaActions({
     media,
     getState,
-    getContextKey,
     updateState,
     clearDesignRedo,
     queueServerPush,
@@ -278,51 +241,26 @@ export function useStudioState() {
 
       hasInitialHashRef.current = false;
       syncedFromServerRef.current = true;
-      landingActions.markLandingTouched();
-      landingActions.resetLastLandingEdit();
       lastDesignEditRef.current = 0;
       clearDesignRedo();
-      landingActions.clearLandingRedo();
 
       const prev = stateRef.current;
       const designChanged = !isDeepEqual(message.design, prev.design);
-      const landingChanged = !isDeepEqual(message.landing, prev.landing);
-
-      if (message.revision > 0) {
-        if (landingChanged) {
-          landingActions.setLandingOn(true);
-        } else if (message.design.mode === "avatar" && prev.design.mode !== "avatar") {
-          landingActions.setLandingOn(false);
-        }
-
-        if (landingChanged || (designChanged && landingActions.isLandingOn())) {
-          landingActions.recordSyncedSnapshot(prev);
-        }
-      }
-
       const nextHistory =
-        message.revision > 0
-          ? {
-              design: designChanged
-                ? pushHistory(prev.history.design, prev.design)
-                : prev.history.design,
-              landing: landingChanged
-                ? pushHistory(prev.history.landing, prev.landing)
-                : prev.history.landing,
-            }
+        message.revision > 0 && designChanged
+          ? { ...prev.history, design: pushHistory(prev.history.design, prev.design) }
           : prev.history;
 
       updateState({
         ...prev,
         design: message.design,
-        landing: message.landing,
         media: message.media,
         history: nextHistory,
         revision: message.revision,
       });
       media.syncFromMediaSnapshot(message.media);
     },
-    [cancelPendingPush, clearDesignRedo, pushDirect, updateState, media, landingActions],
+    [cancelPendingPush, clearDesignRedo, pushDirect, updateState, media],
   );
 
   const outputSize = useCallback(
@@ -334,14 +272,9 @@ export function useStudioState() {
     (req: Request, job: Job) =>
       handleBridgeRequest(req, job, {
         getState,
-        applyNextState: (next, clearRedo) => {
+        applyNextState: (next) => {
           updateState(next);
-          if (clearRedo === "design" || clearRedo === "both") {
-            clearDesignRedo();
-          }
-          if (clearRedo === "landing" || clearRedo === "both") {
-            landingActions.clearLandingRedo();
-          }
+          clearDesignRedo();
         },
         outputSize,
         baseUrl: () => `${location.origin}${location.pathname}`,
@@ -349,12 +282,9 @@ export function useStudioState() {
         acceptLogoBlob: mediaActions.acceptLogoBlob,
         clearImage: mediaActions.clearImage,
         clearLogo: mediaActions.clearLogo,
-        setLandingOn: landingActions.setLandingOn,
-        setSelectedSection: landingActions.setSelectedSection,
-        clearSelectedElement: landingActions.clearSelectedElement,
         whenMediaReady: media.whenMediaReady,
       }),
-    [getState, updateState, clearDesignRedo, outputSize, media, mediaActions, landingActions],
+    [getState, updateState, clearDesignRedo, outputSize, media, mediaActions],
   );
 
   const bridge = useBridge(handleRequest, describeRequest, { onStateSync });
@@ -376,7 +306,6 @@ export function useStudioState() {
   return {
     state,
     design: state.design,
-    landing: state.landing,
     mode: state.design.mode,
     params: state.design[state.design.mode],
     designHistoryCount: state.history.design.length,
@@ -387,8 +316,6 @@ export function useStudioState() {
     setVideo,
     placement,
     setPlacement,
-    device,
-    setDevice,
     variationSeed,
     rerollVariations: () => setVariationSeed((seed) => seed + 1),
     focus,
@@ -406,12 +333,10 @@ export function useStudioState() {
     setParam,
     setMode,
     setFormat,
-    showTab,
     shuffle,
     resetDesign,
     undoDesign,
     redoDesign,
-    ...landingActions,
     ...mediaActions,
   };
 }

@@ -1,29 +1,18 @@
-import type {
-  DesignResult,
-  FileResult,
-  HtmlResult,
-  LandingResult,
-  LandingRootResult,
-  MediaKind,
-} from "../core/protocol.ts";
+import type { DesignResult, FileResult, HtmlResult, MediaKind } from "../core/protocol.ts";
 import type {
   ExportHtmlInput,
-  GetLandingInput,
   RandomizeDesignInput,
   SetDesignInput,
-  SetLandingInput,
   StudioOptions,
   UndoInput,
 } from "../core/studio-state.ts";
-import { inlineLandingUpdateInput, resolveLocalSourcePath } from "./assets.ts";
+import { resolveLocalSourcePath } from "./assets.ts";
 import type { DitheredBackend } from "./backend.ts";
 import type {
   LoadImageInput,
   LoadLogoInput,
   MediaDesignResult,
-  RenderedLandingImage,
   RenderImageInput,
-  RenderLandingInput,
   RenderVideoInput,
   StateResult,
   StatusResult,
@@ -193,37 +182,12 @@ export class HttpBackend implements DitheredBackend {
     return await this.request<DesignResult>("DELETE", `/api/v1/media/${what}${query}`);
   }
 
-  async getLanding(input: GetLandingInput = {}): Promise<LandingResult | LandingRootResult> {
-    const query = new URLSearchParams();
-    if (input.section !== undefined) {
-      query.set("section", input.section);
-    }
-    if (input.editor) {
-      query.set("editor", "true");
-    }
-    const suffix = query.size > 0 ? `?${query.toString()}` : "";
-    return await this.request<LandingResult | LandingRootResult>("GET", `/api/v1/landing${suffix}`);
-  }
-
-  async setLanding(input: SetLandingInput & { note?: string }): Promise<LandingResult> {
-    const { note, ...rawLandingInput } = input;
-    const inlined = await inlineLandingUpdateInput(rawLandingInput);
-    return await this.request<LandingResult>("POST", "/api/v1/landing", {
-      ...inlined,
-      ...(note !== undefined ? { note } : {}),
-    });
-  }
-
-  async undo(input: UndoInput & { note?: string }): Promise<DesignResult | LandingResult> {
-    return await this.request<DesignResult | LandingResult>("POST", "/api/v1/undo", input);
+  async undo(input: UndoInput & { note?: string } = {}): Promise<DesignResult> {
+    return await this.request<DesignResult>("POST", "/api/v1/undo", input);
   }
 
   async exportHtml(input: ExportHtmlInput = {}): Promise<HtmlResult> {
     return await this.request<HtmlResult>("POST", "/api/v1/export/html", input);
-  }
-
-  async exportLanding(input: { editor?: boolean } = {}): Promise<LandingResult> {
-    return await this.request<LandingResult>("POST", "/api/v1/export/landing", input);
   }
 
   async renderImage(input: RenderImageInput = {}): Promise<FileResult> {
@@ -232,15 +196,6 @@ export class HttpBackend implements DitheredBackend {
 
   async renderVideo(input: RenderVideoInput = {}): Promise<FileResult> {
     return await this.request<FileResult>("POST", "/api/v1/render/video", input);
-  }
-
-  async renderLanding(input: RenderLandingInput = {}): Promise<RenderedLandingImage[]> {
-    const response = await this.request<{ images: RenderedLandingImage[] }>(
-      "POST",
-      "/api/v1/render/landing",
-      input,
-    );
-    return response.images;
   }
 
   notify(message: string, level: "ok" | "error" = "ok"): void {

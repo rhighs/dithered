@@ -1,12 +1,5 @@
 import type { Placement } from "./embed.ts";
 import {
-  LANDING_DEFAULTS,
-  type Landing,
-  type LandingPatch,
-  type LandingUpdateInput,
-  patchLanding,
-} from "./landing/index.ts";
-import {
   BACKGROUND_DEFAULTS,
   type ColorMapId,
   DEFAULT_DESIGN,
@@ -21,7 +14,6 @@ import {
   type Params,
   sanitize,
 } from "./params.ts";
-import type { UndoTarget } from "./protocol.ts";
 import { defined } from "./safety.ts";
 
 export const MAX_HISTORY = 50;
@@ -42,12 +34,10 @@ export type StudioMedia = {
 
 export type StudioHistory = {
   readonly design: readonly Design[];
-  readonly landing: readonly Landing[];
 };
 
 export type StudioState = {
   readonly design: Design;
-  readonly landing: Landing;
   readonly media: StudioMedia;
   readonly history: StudioHistory;
   readonly revision: number;
@@ -55,13 +45,11 @@ export type StudioState = {
 
 export type CreateStudioStateInput = {
   design?: Partial<Design>;
-  landing?: LandingPatch;
   media?: Partial<StudioMedia>;
 };
 
 export type OperationContext = {
   baseUrl?: string;
-  editor?: boolean;
 };
 
 export type OperationOutput<T> = {
@@ -101,13 +89,6 @@ export type SetMediaInput =
       patch?: Partial<Params>;
     } & MediaSourceInput);
 
-export type GetLandingInput = {
-  section?: string;
-  editor?: boolean;
-};
-
-export type SetLandingInput = LandingUpdateInput;
-
 export type ExportHtmlInput = {
   mode?: Mode;
   placement?: Placement;
@@ -117,7 +98,6 @@ export type ExportHtmlInput = {
 };
 
 export type UndoInput = {
-  target: UndoTarget;
   steps?: number;
 };
 
@@ -191,15 +171,11 @@ function sanitizeInitialDesign(raw?: Partial<Design>): Design {
 export function createStudioState(initial: CreateStudioStateInput = {}): StudioState {
   return {
     design: sanitizeInitialDesign(initial.design),
-    landing: initial.landing ? patchLanding(LANDING_DEFAULTS, initial.landing) : LANDING_DEFAULTS,
     media: {
       image: initial.media?.image ?? null,
       logo: initial.media?.logo ?? null,
     },
-    history: {
-      design: [],
-      landing: [],
-    },
+    history: { design: [] },
     revision: 0,
   };
 }

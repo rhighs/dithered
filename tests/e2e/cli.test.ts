@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, test } from "vitest";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
-  test("exercises help, options, status, design, landing, export, and real PNG renders against dithered serve", async () => {
+  test("exercises help, options, status, design, export, and real PNG renders against dithered serve", async () => {
     const dir = await makeTempDir("dithered-e2e-cli-");
     tempDirs.push(dir);
     const stateFile = join(dir, "state.json");
@@ -38,19 +38,16 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
     expect(help.exitCode).toBe(0);
     expect(help.stdout).toContain("dithered serve");
     expect(help.stdout).toContain("dithered mcp");
-    expect(help.stdout).toContain("dithered render landing");
-    expect(help.stdout).not.toMatch(/\bdeck\b/i);
+    expect(help.stdout).not.toMatch(/\b(deck|landing)\b/i);
 
     const options = await runBuiltCli(["options", "--url", serve.url, "--json"]);
     expect(options.exitCode).toBe(0);
     const optionsJson = JSON.parse(options.stdout) as {
       patterns: { id: string }[];
       presets: { id: string }[];
-      landing: { layouts: { id: string }[] };
     };
     expect(optionsJson.patterns.length).toBeGreaterThan(15);
     expect(optionsJson.presets.some((preset) => preset.id === "paper-folds")).toBe(true);
-    expect(optionsJson.landing.layouts.length).toBeGreaterThan(2);
 
     const status = await runBuiltCli(["status", "--url", serve.url, "--json"]);
     expect(status.exitCode).toBe(0);
@@ -118,39 +115,6 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
     expect(undoneJson.design.background.seed).toBe(21);
     expect(randomizedAJson.design.background).not.toEqual(undoneJson.design.background);
 
-    const initialLanding = await runBuiltCli(["landing", "get", "--url", serve.url]);
-    expect(initialLanding.exitCode).toBe(0);
-    const initialLandingJson = JSON.parse(initialLanding.stdout) as {
-      landing: { layout: string };
-    };
-    expect(typeof initialLandingJson.landing.layout).toBe("string");
-
-    const landingPatchPath = join(dir, "landing-patch.json");
-    await writeFile(
-      landingPatchPath,
-      JSON.stringify({
-        patch: { headline: "CLI E2E Headline" },
-        sections: [{ op: "add", layout: "text", patch: { headline: "CLI E2E Section" } }],
-      }),
-    );
-
-    const setLanding = await runBuiltCli([
-      "landing",
-      "set",
-      "--url",
-      serve.url,
-      "--preset",
-      "editorial",
-      "--file",
-      landingPatchPath,
-    ]);
-    expect(setLanding.exitCode).toBe(0);
-    const setLandingJson = JSON.parse(setLanding.stdout) as {
-      landing: { headline: string; sections: { id: string }[] };
-    };
-    expect(setLandingJson.landing.headline).toBe("CLI E2E Headline");
-    expect(setLandingJson.landing.sections).toHaveLength(1);
-
     const exportedHtml = await runBuiltCli([
       "export",
       "html",
@@ -165,12 +129,6 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
     const exportedHtmlJson = JSON.parse(exportedHtml.stdout) as { html: string };
     expect(exportedHtmlJson.html).toContain("<canvas");
     expect(exportedHtmlJson.html).toContain("<script");
-
-    const exportedLanding = await runBuiltCli(["export", "landing", "--url", serve.url]);
-    expect(exportedLanding.exitCode).toBe(0);
-    const exportedLandingJson = JSON.parse(exportedLanding.stdout) as { html: string };
-    expect(exportedLandingJson.html).toContain("<!doctype html>");
-    expect(exportedLandingJson.html).toContain("CLI E2E Headline");
 
     if (findChromeBinary() !== null) {
       const imageOut = join(dir, "out", "design.png");
@@ -193,23 +151,23 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
       expect(imageBytes.byteLength).toBeGreaterThan(500);
       expect(parsePngDimensions(imageBytes)).toEqual({ width: 256, height: 256 });
 
-      const landingOut = join(dir, "out", "landing-desktop.png");
-      const renderedLanding = await runBuiltCli([
+      const avatarOut = join(dir, "out", "avatar.png");
+      const renderedAvatar = await runBuiltCli([
         "render",
-        "landing",
+        "image",
         "--url",
         serve.url,
-        "--device",
-        "desktop",
+        "--mode",
+        "avatar",
+        "--width",
+        "320",
         "--out",
-        landingOut,
+        avatarOut,
       ]);
-      expect(renderedLanding.exitCode).toBe(0);
-      const landingBytes = await readFile(landingOut);
-      expect(landingBytes.byteLength).toBeGreaterThan(1000);
-      const landingDims = parsePngDimensions(landingBytes);
-      expect(landingDims.width).toBe(1440);
-      expect(landingDims.height).toBeGreaterThanOrEqual(900);
+      expect(renderedAvatar.exitCode).toBe(0);
+      const avatarBytes = await readFile(avatarOut);
+      expect(avatarBytes.byteLength).toBeGreaterThan(500);
+      expect(parsePngDimensions(avatarBytes)).toEqual({ width: 320, height: 320 });
     }
   }, 90_000);
 });

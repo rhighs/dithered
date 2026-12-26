@@ -1,4 +1,4 @@
-export const CLI_HELP = `dithered - Dithered art and landing studio CLI
+export const CLI_HELP = `dithered - Dithered art studio CLI
 
 Environment:
   DITHERED_URL         Server base URL (default http://127.0.0.1:5199)
@@ -32,21 +32,12 @@ Media:
                            [--size N] [--tone N] [--note <text>]
   dithered media clear <image|logo> [--note <text>]
 
-Landing:
-  dithered landing get [--section <id>] [--include-html]
-  dithered landing set [--preset <id>] [--reset] [--randomize N]
-                       [--tokens-from-palette] [--file <path|->] [--note <text>]
-  dithered landing undo [--steps N] [--note <text>]
-
 Render and export:
   dithered render image [--mode avatar|background] [--width N] [--height N] [--scale N] --out <file.png>
   dithered render video [--mode avatar|background] [--width N] [--height N]
                         [--format mp4|webm] [--seconds N] [--fps N] [--cycles N] --out <file>
-  dithered render landing [--device desktop|laptop|mobile] [--width N] [--height N]
-                          [--scale N] [--section <id>] [--full-page|--viewport] --out <file.png>
   dithered export html [--mode avatar|background] [--placement page|fill|inline]
                        [--page] [--width N] [--height N] [--out <file.html>]
-  dithered export landing [--out <file.html>]
 
 Global flags:
   --json               Emit machine-readable JSON

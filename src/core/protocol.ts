@@ -1,5 +1,4 @@
 import type { Placement } from "./embed.ts";
-import type { Landing, LandingPatch, SectionOperation, VariantOperation } from "./landing/index.ts";
 import type { ColorMapId, Design, FitId, FormatId, Mode, Params } from "./params.ts";
 
 export type VideoFormat = "mp4" | "webm";
@@ -19,8 +18,6 @@ export const VIDEO_DEFAULTS: VideoOptions = {
 };
 
 export type MediaKind = "image" | "logo";
-
-export type UndoTarget = "design" | "landing";
 
 export type MediaSnapshot = {
   readonly data: string;
@@ -64,20 +61,8 @@ export type Request =
       patch?: Partial<Params>;
     }
   | { type: "export_html"; mode?: Mode; placement?: Placement; page?: boolean }
-  | { type: "undo"; target: UndoTarget; steps?: number }
+  | { type: "undo"; steps?: number }
   | { type: "clear_media"; what: MediaKind }
-  | { type: "get_landing"; section?: string }
-  | {
-      type: "set_landing";
-      patch?: LandingPatch;
-      reset?: boolean;
-      preset?: string;
-      randomize?: number;
-      tokensFromPalette?: boolean;
-      variants?: VariantOperation[];
-      sections?: SectionOperation[];
-    }
-  | { type: "export_landing" }
   | { type: "render_image"; mode?: Mode; width?: number; height?: number }
   | {
       type: "render_video";
@@ -110,17 +95,7 @@ export type HtmlResult = {
   height: number;
 };
 
-export type LandingResult = {
-  landing: Landing;
-  html: string;
-  background: { pattern: string; width: number; height: number };
-};
-
-export type LandingRootResult = {
-  section: { id: string; html: string; css: string; revision: string; generated: boolean };
-};
-
-export type Result = DesignResult | FileResult | HtmlResult | LandingResult | LandingRootResult;
+export type Result = DesignResult | FileResult | HtmlResult;
 
 export type Envelope = {
   id: number;
@@ -137,7 +112,6 @@ export type StateSyncMessage = {
   type: "state_sync";
   revision: number;
   design: Design;
-  landing: Landing;
   media: StudioMediaSnapshot;
   note?: string;
 };
@@ -145,7 +119,6 @@ export type StateSyncMessage = {
 export type StatePushMessage = {
   type: "state_push";
   design?: Design;
-  landing?: Landing;
   media?: {
     image?: MediaSnapshot | null;
     logo?: MediaSnapshot | null;

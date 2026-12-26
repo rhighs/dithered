@@ -77,7 +77,7 @@ afterEach(async () => {
 });
 
 describe("Streamable HTTP MCP server (/mcp)", () => {
-  test("exposes exact 15 tools and executes full design, media, landing, render, and export flow", async () => {
+  test("exposes every registered tool and executes full design, media, render, and export flow", async () => {
     const dir = await makeTempDir();
     const imagePath = join(dir, "fixture.png");
     await writeFile(imagePath, Buffer.from(PNG_1X1_BASE64, "base64"));
@@ -99,7 +99,8 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
       const listed = await client.listTools();
       const names = listed.tools.map((tool) => tool.name).sort();
       expect(names).toEqual([...MCP_TOOL_NAMES].sort());
-      expect(names.some((name) => name.includes("deck"))).toBe(false);
+      const undoTool = listed.tools.find((tool) => tool.name === "undo");
+      expect(Object.keys(undoTool?.inputSchema.properties ?? {}).sort()).toEqual(["note", "steps"]);
 
       const optionsResult = await client.callTool({ name: "describe_options", arguments: {} });
       expect(optionsResult.isError).not.toBe(true);
@@ -131,7 +132,7 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
         await client.callTool({ name: "randomize", arguments: { mode: "background", seed: 7 } });
         await tab.nextMessage();
 
-        await client.callTool({ name: "undo", arguments: { target: "design" } });
+        await client.callTool({ name: "undo", arguments: {} });
         await tab.nextMessage();
         expect(server.engine.getDesign().design.background.cells).toBe(16);
 
@@ -211,39 +212,6 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
           arguments: { mode: "background", placement: "inline", save_to: htmlOut },
         });
         expect(await readFile(htmlOut, "utf8")).toContain("<canvas");
-
-        await client.callTool({
-          name: "set_landing",
-          arguments: {
-            patch: { headline: "MCP Landing Headline" },
-            sections: [{ op: "add", layout: "text", patch: { headline: "Block One" } }],
-          },
-        });
-
-        const heroRoot = await client.callTool({
-          name: "get_landing",
-          arguments: { section: "page:hero" },
-        });
-        expect((heroRoot.content as { type: string; text?: string }[])[0]?.text ?? "").toContain(
-          "page:hero",
-        );
-
-        const landingShotPrefix = join(dir, "out", "landing");
-        const landingRender = await client.callTool({
-          name: "render_landing",
-          arguments: { devices: ["desktop"], save_to: landingShotPrefix },
-        });
-        expect(
-          (landingRender.content as { type: string }[]).some((item) => item.type === "image"),
-        ).toBe(true);
-        expect((await readFile(`${landingShotPrefix}-desktop.png`)).byteLength).toBeGreaterThan(0);
-
-        const landingHtmlOut = join(dir, "out", "landing.html");
-        await client.callTool({
-          name: "export_landing",
-          arguments: { save_to: landingHtmlOut },
-        });
-        expect(await readFile(landingHtmlOut, "utf8")).toContain("MCP Landing Headline");
       } finally {
         tab.ws.close();
       }

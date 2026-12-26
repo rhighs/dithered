@@ -7,7 +7,6 @@ import {
   validateImageUrl,
 } from "../../src/core/media.ts";
 import { pinnedNodeFetchHop } from "../../src/server/net-fetch.ts";
-import { imageSourceFromFile, imageSourceFromUrl } from "../../src/web/image.ts";
 
 const pixel = Uint8Array.from(
   atob(
@@ -300,36 +299,5 @@ describe("HTTP image import boundary", () => {
     const address = new URL("/image", closedUrl).href;
     await closeServer(closed);
     await expect(fetchImageSource(address, 4096, ALLOW_LOOPBACK)).rejects.toThrow(/CORS.*upload/i);
-  });
-});
-
-describe("portable document image sources", () => {
-  test("rejects non-image data and non-HTTP source schemes", async () => {
-    for (const source of [
-      "data:text/html,<h1>Not an image</h1>",
-      "file:///tmp/image.png",
-      "javascript:alert(1)",
-    ]) {
-      await expect(imageSourceFromUrl(source)).rejects.toThrow(/HTTP\(S\).*image data/i);
-    }
-  });
-
-  test("rejects malformed base64 image data before decoding", async () => {
-    await expect(imageSourceFromUrl("data:image/png;base64,%%%")).rejects.toThrow(
-      /invalid image data/i,
-    );
-  });
-
-  test("rejects source strings that document recipes cannot retain", async () => {
-    await expect(
-      imageSourceFromUrl(`data:image/png;base64,${"A".repeat(4_000_000)}`),
-    ).rejects.toThrow(/too large.*document/i);
-  });
-
-  test("rejects SVG files whose portable encoding would exceed document limits", async () => {
-    const file = new File([new Uint8Array(3_000_000)], "oversized.svg", {
-      type: "image/svg+xml",
-    });
-    await expect(imageSourceFromFile(file)).rejects.toThrow(/too large.*document/i);
   });
 });

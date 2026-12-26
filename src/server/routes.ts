@@ -5,14 +5,12 @@ import type {
   ExportHtmlInput,
   RandomizeDesignInput,
   SetDesignInput,
-  SetLandingInput,
   UndoInput,
 } from "../core/studio-state.ts";
 import {
   validateExportHtmlInput,
   validateRandomizeDesignInput,
   validateSetDesignInput,
-  validateSetLandingInput,
   validateUndoInput,
 } from "../core/studio-validation.ts";
 import type {
@@ -20,7 +18,6 @@ import type {
   LoadImageInput,
   LoadLogoInput,
   RenderImageInput,
-  RenderLandingInput,
   RenderVideoInput,
 } from "./engine.ts";
 import { errorMessage, ServerError } from "./errors.ts";
@@ -210,28 +207,6 @@ export async function handleApiRequest(
       return true;
     }
 
-    if (pathname === "/api/v1/landing") {
-      if (method === "GET") {
-        const section = url.searchParams.get("section") ?? undefined;
-        const editor = url.searchParams.get("editor") === "true";
-        sendJson(
-          res,
-          200,
-          engine.getLanding({
-            ...(section !== undefined ? { section } : {}),
-            ...(editor ? { editor: true } : {}),
-          }),
-        );
-        return true;
-      }
-
-      assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      validateSetLandingInput(body);
-      sendJson(res, 200, await engine.setLanding(body as SetLandingInput & { note?: string }));
-      return true;
-    }
-
     if (pathname === "/api/v1/undo") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
@@ -254,27 +229,11 @@ export async function handleApiRequest(
       return true;
     }
 
-    if (pathname === "/api/v1/render/landing") {
-      assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      const images = await engine.renderLanding(body as RenderLandingInput);
-      sendJson(res, 200, { images });
-      return true;
-    }
-
     if (pathname === "/api/v1/export/html") {
       assertMethod(req, "POST");
       const body = await readJsonBody(req);
       validateExportHtmlInput(body);
       sendJson(res, 200, engine.exportHtml(body as ExportHtmlInput));
-      return true;
-    }
-
-    if (pathname === "/api/v1/export/landing") {
-      assertMethod(req, "POST");
-      const body = await readJsonBody(req);
-      const editor = body["editor"] === true;
-      sendJson(res, 200, engine.exportLanding(editor ? { editor: true } : {}));
       return true;
     }
 

@@ -52,11 +52,15 @@ describe("dithered CLI commands", () => {
     const missingOut = await runCli(["render", "image"], { isTTY: false });
     expect(missingOut.exitCode).toBe(EXIT_USAGE);
 
-    const conflictLanding = await runCli(
-      ["render", "landing", "--full-page", "--viewport", "--out", "/tmp/x.png"],
-      { isTTY: false },
-    );
-    expect(conflictLanding.exitCode).toBe(EXIT_USAGE);
+    for (const removed of [
+      ["landing", "get"],
+      ["render", "landing", "--out", "x.png"],
+      ["export", "landing"],
+    ]) {
+      const result = await runCli(removed, { isTTY: false });
+      expect(result.exitCode).toBe(EXIT_USAGE);
+      expect(result.stdout).toBe("");
+    }
 
     const unreachable = await runCli(["design", "get", "--url", "http://127.0.0.1:1"], {
       isTTY: false,
@@ -64,7 +68,7 @@ describe("dithered CLI commands", () => {
     expect(unreachable.exitCode).toBe(EXIT_SERVER);
   });
 
-  test("executes complete headless design, media, landing, render, export, open, and serve flows", async () => {
+  test("executes complete headless design, media, render, export, open, and serve flows", async () => {
     const dir = await makeTempDir();
     const stateFile = join(dir, "state.json");
     const imageFile = join(dir, "fixture.png");
@@ -187,37 +191,6 @@ describe("dithered CLI commands", () => {
       (await runCli(["media", "clear", "logo", "--state", stateFile], mockOpts)).exitCode,
     ).toBe(EXIT_OK);
 
-    const landingUpdateFile = join(dir, "landing.json");
-    await writeFile(
-      landingUpdateFile,
-      JSON.stringify({
-        patch: { headline: "CLI Landing Headline" },
-        sections: [{ op: "add", layout: "text", patch: { headline: "Section Alpha" } }],
-      }),
-    );
-
-    const setLanding = await runCli(
-      [
-        "landing",
-        "set",
-        "--state",
-        stateFile,
-        "--file",
-        landingUpdateFile,
-        "--tokens-from-palette",
-      ],
-      mockOpts,
-    );
-    expect(setLanding.exitCode).toBe(EXIT_OK);
-    expect(JSON.parse(setLanding.stdout).landing.headline).toBe("CLI Landing Headline");
-
-    const getSection = await runCli(
-      ["landing", "get", "--state", stateFile, "--section", "page:hero"],
-      mockOpts,
-    );
-    expect(getSection.exitCode).toBe(EXIT_OK);
-    expect(JSON.parse(getSection.stdout).section.id).toBe("page:hero");
-
     const imgOut = join(dir, "out", "art.png");
     const renderImg = await runCli(
       ["render", "image", "--state", stateFile, "--width", "64", "--height", "64", "--out", imgOut],
@@ -225,25 +198,6 @@ describe("dithered CLI commands", () => {
     );
     expect(renderImg.exitCode).toBe(EXIT_OK);
     expect((await readFile(imgOut)).byteLength).toBeGreaterThan(0);
-
-    const landingOut = join(dir, "out", "landing.png");
-    const renderLanding = await runCli(
-      [
-        "render",
-        "landing",
-        "--state",
-        stateFile,
-        "--device",
-        "mobile",
-        "--viewport",
-        "--out",
-        landingOut,
-      ],
-      mockOpts,
-    );
-    expect(renderLanding.exitCode).toBe(EXIT_OK);
-    expect(JSON.parse(renderLanding.stdout).width).toBe(390);
-    expect((await readFile(landingOut)).byteLength).toBeGreaterThan(0);
 
     const videoFail = await runCli(
       ["render", "video", "--state", stateFile, "--out", join(dir, "out", "v.mp4")],
@@ -258,18 +212,6 @@ describe("dithered CLI commands", () => {
     );
     expect(exportHtml.exitCode).toBe(EXIT_OK);
     expect(await readFile(htmlOut, "utf8")).toContain("<canvas");
-
-    const landingHtmlOut = join(dir, "out", "landing.html");
-    const exportLanding = await runCli(
-      ["export", "landing", "--state", stateFile, "--out", landingHtmlOut],
-      mockOpts,
-    );
-    expect(exportLanding.exitCode).toBe(EXIT_OK);
-    expect(await readFile(landingHtmlOut, "utf8")).toContain("CLI Landing Headline");
-
-    const undoLanding = await runCli(["landing", "undo", "--state", stateFile], mockOpts);
-    expect(undoLanding.exitCode).toBe(EXIT_OK);
-    expect(JSON.parse(undoLanding.stdout).landing.headline).not.toBe("CLI Landing Headline");
 
     const openedUrls: string[] = [];
     const openRes = await runCli(["open", "--url", "http://127.0.0.1:5199"], {

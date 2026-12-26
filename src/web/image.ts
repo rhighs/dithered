@@ -1,6 +1,4 @@
-import { fetchImageSource } from "../core/media.ts";
 import { extractPalette } from "../core/params.ts";
-import { defined } from "../core/safety.ts";
 import { type MediaAsset, normalizeMediaAsset } from "../core/studio-model.ts";
 
 export type LoadedImage = {
@@ -13,11 +11,6 @@ export type LoadedImage = {
 const MAX_SIDE = 2048;
 
 const SVG_SIDE = 1024;
-
-const MAX_DOCUMENT_IMAGE = 4_000_000;
-
-const DOCUMENT_IMAGE_ERROR =
-  "Image is too large for this document. Choose a smaller image or simplify the SVG (embedded sources must be under 4 million characters).";
 
 const IMAGE_EXT = /\.(png|jpe?g|webp|gif|avif|bmp|svg|ico|tiff?)$/i;
 
@@ -116,7 +109,7 @@ export function firstImage(files: FileList | null | undefined): File | null {
   return [...(files ?? [])].find((file) => isImage(file, file.name)) ?? null;
 }
 
-export async function imageDataUrl(bitmap: ImageBitmap, max = 1024): Promise<string> {
+async function imageDataUrl(bitmap: ImageBitmap, max = 1024): Promise<string> {
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(bitmap.width * scale));
@@ -132,116 +125,6 @@ export async function mediaAssetFromBitmap(
 ): Promise<MediaAsset> {
   const dataUrl = await imageDataUrl(bitmap, max);
   return normalizeMediaAsset({ dataUrl, name });
-}
-
-export async function imageSourceFromFile(file: File, max = 1024): Promise<string> {
-  const mimeType = file.type.toLowerCase().split(";", 1)[0];
-  if (mimeType === "image/svg+xml" || /\.svg$/i.test(file.name)) {
-    const prefix = "data:image/svg+xml;base64,";
-    if (prefix.length + 4 * Math.ceil(file.size / 3) >= MAX_DOCUMENT_IMAGE) {
-      throw new Error(DOCUMENT_IMAGE_ERROR);
-    }
-
-    const blob = new Blob([file], { type: "image/svg+xml" });
-    await decodeViaElement(blob, file.name);
-
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const source = reader.result;
-        if (typeof source !== "string") {
-          reject(new Error("Could not embed this SVG image."));
-        } else if (source.length >= MAX_DOCUMENT_IMAGE) {
-          reject(new Error(DOCUMENT_IMAGE_ERROR));
-        } else {
-          resolve(source);
-        }
-      };
-
-      reader.onerror = () => {
-        reject(new Error("Could not read this SVG image. Choose the file again."));
-      };
-
-      reader.readAsDataURL(blob);
-    });
-  }
-
-  const loaded = await loadImage(file, file.name);
-  try {
-    const source = await imageDataUrl(loaded.bitmap, max);
-    if (source.length >= MAX_DOCUMENT_IMAGE) {
-      throw new Error(DOCUMENT_IMAGE_ERROR);
-    }
-
-    if (!source.startsWith("data:image/")) {
-      throw new Error("Could not embed this image. Choose another image.");
-    }
-
-    return source;
-  } finally {
-    loaded.bitmap.close();
-  }
-}
-
-export async function imageSourceFromUrl(source: string, max = 1024): Promise<string> {
-  const value = source.trim();
-  if (/^data:image\//i.test(value)) {
-    if (value.length >= MAX_DOCUMENT_IMAGE) {
-      throw new Error(DOCUMENT_IMAGE_ERROR);
-    }
-
-    const match = /^data:(image\/[a-z0-9.+-]+)((?:;[^,]*)?),/i.exec(value);
-    if (!match) {
-      throw new Error("Invalid image data URL. Choose another image or upload a file.");
-    }
-
-    const mime = defined(match[1], "image data URL mime").toLowerCase();
-    const meta = match[2] ?? "";
-    const payload = value.slice(match[0].length);
-    let bytes: Uint8Array<ArrayBuffer>;
-
-    try {
-      if (/;base64$/i.test(meta)) {
-        bytes = Uint8Array.from(atob(decodeURIComponent(payload)), (char) => char.charCodeAt(0));
-      } else {
-        const encoded = new TextEncoder().encode(payload);
-        let length = 0;
-
-        for (let index = 0; index < encoded.length; index++) {
-          const byte = encoded[index] ?? 0;
-          if (byte === 37) {
-            const hex = String.fromCharCode(encoded[index + 1] ?? 0, encoded[index + 2] ?? 0);
-            if (!/^[a-f0-9]{2}$/i.test(hex)) {
-              throw new Error("Invalid percent encoding");
-            }
-
-            encoded[length++] = Number.parseInt(hex, 16);
-            index += 2;
-          } else {
-            encoded[length++] = byte;
-          }
-        }
-
-        bytes = encoded.subarray(0, length);
-      }
-    } catch {
-      throw new Error("Invalid image data URL. Choose another image or upload a file.");
-    }
-
-    if (bytes.length === 0) {
-      throw new Error("The image data URL is empty. Choose another image.");
-    }
-
-    const fileName = mime === "image/svg+xml" ? "image.svg" : "image";
-    return imageSourceFromFile(new File([bytes], fileName, { type: mime }), max);
-  }
-
-  if (!/^https?:\/\//i.test(value)) {
-    throw new Error("Enter a complete HTTP(S) URL or an image data URL.");
-  }
-
-  const { blob, name } = await fetchImageSource(value);
-  return imageSourceFromFile(new File([blob], name, { type: blob.type }), max);
 }
 
 export async function logoFromImage(loaded: LoadedImage): Promise<LoadedImage> {

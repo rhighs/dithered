@@ -16,7 +16,7 @@ import {
   PATTERNS,
   SHAPES,
 } from "../core/params.ts";
-import type { DesignResult, FileResult, LandingResult } from "../core/protocol.ts";
+import type { DesignResult, FileResult } from "../core/protocol.ts";
 
 export function ids<T extends readonly { id: string }[]>(
   list: T,
@@ -24,7 +24,7 @@ export function ids<T extends readonly { id: string }[]>(
   return list.map((item) => item.id) as [T[number]["id"], ...T[number]["id"][]];
 }
 
-export function exactPartial<S extends Record<string, z.ZodType>>(
+function exactPartial<S extends Record<string, z.ZodType>>(
   shape: S,
 ): z.ZodObject<{ [K in keyof S]: z.ZodExactOptional<S[K]> }> {
   const entries = Object.entries(shape).map(([key, schema]) => [key, z.exactOptional(schema)]);
@@ -62,7 +62,7 @@ export const noteSchema = z
     "One short line on what you are going for, shown live in connected browser tabs beside this step.",
   );
 
-export const hexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
+const hexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
 
 export const paramsSchema = exactPartial({
   pattern: z.enum(ids(PATTERNS)),
@@ -230,28 +230,4 @@ export function designSummary(result: DesignResult): string {
       : "";
 
   return `${result.design.mode}${where}: ${params.pattern}, seed ${params.seed}, ${params.cells} cells, ${params.ditherMode}, palette ${params.palette.join(" ")}\nOpen: ${result.url}`;
-}
-
-export function landingSummary(result: LandingResult): string {
-  const landing = result.landing;
-  const roots = [
-    "page:header",
-    "page:hero",
-    "page:footer",
-    "page:wordmark",
-    "page:corner1",
-    "page:corner2",
-    ...landing.sections.map((section) => section.id),
-  ];
-
-  return [
-    `Landing page: ${landing.layout} layout over the ${result.background.pattern} background (${result.background.width}x${result.background.height}).`,
-    `Headline: ${JSON.stringify(landing.headline)} | fonts ${landing.fonts.display} / ${landing.fonts.body} / ${landing.fonts.mono} | accent ${landing.tokens.accent} | buttons ${landing.tokens.buttonStyle} | shade ${landing.tokens.shade} ${landing.tokens.shadeStrength}`,
-    ...landing.sections.map(
-      (section, index) =>
-        `Section ${index}: ${section.id} | ${section.layout}${section.composition !== undefined ? " | custom composition" : ""}${section.variant ? ` | variant ${section.variant}` : ""} | ${JSON.stringify(section.headline)}`,
-    ),
-    `Editable roots: ${roots.join(", ")}. Use get_landing section:<id> for canonical HTML/CSS/revision and node IDs.`,
-    `Reusable variants: ${landing.sectionVariants.length > 0 ? landing.sectionVariants.map((variant) => variant.id).join(", ") : "none"}.`,
-  ].join("\n");
 }

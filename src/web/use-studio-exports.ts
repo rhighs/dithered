@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from "react";
 import { buildPage, type Placement } from "../core/embed.ts";
 import type { Mode } from "../core/params.ts";
 import type { HtmlResult, VideoOptions } from "../core/protocol.ts";
-import { exportHtml, exportLanding, type StudioState } from "../core/studio-state.ts";
+import { exportHtml, type StudioState } from "../core/studio-state.ts";
 import { copyPng as clipboardPng, copyText } from "./clipboard.ts";
 import { download, exclusive, exportRenderer, fileName, renderPng, renderVideo } from "./export.ts";
 import { type AvatarSize, outputSizeFor, shareUrl } from "./studio-persistence.ts";
@@ -16,33 +16,8 @@ export type StudioExportActions = {
   copyHtml: () => Promise<void>;
   downloadHtml: () => Promise<void>;
   copyLink: () => void;
-  downloadLanding: () => Promise<void>;
-  copyLanding: () => Promise<void>;
-  openLanding: () => Promise<void>;
   buildEmbedResult: (where: Placement, mode?: Mode) => HtmlResult;
 };
-
-function escapeHtmlAttribute(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
-}
-
-export function buildIsolatedPreviewDocument(html: string, title: string): string {
-  const safeTitle = escapeHtmlAttribute(title || "Landing preview");
-  const safeSrcDoc = escapeHtmlAttribute(html);
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${safeTitle}</title>
-<style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;border:0;display:block;overflow:hidden;background:#000}</style>
-</head>
-<body>
-<iframe title="${safeTitle}" sandbox="allow-scripts allow-popups" srcdoc="${safeSrcDoc}"></iframe>
-</body>
-</html>`;
-}
 
 export function useStudioExports(options: {
   getState: () => StudioState;
@@ -148,41 +123,6 @@ export function useStudioExports(options: {
     );
   }, [getState, notify]);
 
-  const downloadLanding = useCallback(async () => {
-    const state = getState();
-    const { html } = exportLanding(state);
-    const slug =
-      state.landing.brand
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "") || "landing";
-    if (await download(new Blob([html], { type: "text/html" }), `${slug}.html`)) {
-      notify(`Saved ${slug}.html`);
-    }
-  }, [getState, notify]);
-
-  const copyLanding = useCallback(async () => {
-    const { html } = exportLanding(getState());
-    copyText(html).then(
-      () => notify("HTML copied"),
-      () => notify("Clipboard unavailable"),
-    );
-  }, [getState, notify]);
-
-  const openLanding = useCallback(async () => {
-    const state = getState();
-    const { html } = exportLanding(state);
-    const wrapped = buildIsolatedPreviewDocument(
-      html,
-      state.landing.title || state.landing.brand || "Landing preview",
-    );
-    const url = URL.createObjectURL(new Blob([wrapped], { type: "text/html" }));
-    window.open(url, "_blank", "noopener,noreferrer");
-    window.setTimeout(() => {
-      URL.revokeObjectURL(url);
-    }, 60_000);
-  }, [getState]);
-
   return {
     progress,
     savePng,
@@ -192,9 +132,6 @@ export function useStudioExports(options: {
     copyHtml,
     downloadHtml,
     copyLink,
-    downloadLanding,
-    copyLanding,
-    openLanding,
     buildEmbedResult,
   };
 }

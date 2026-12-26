@@ -4,7 +4,7 @@
   "license": "MIT",
   "type": "module",
   "repository": "https://github.com/rhighs/dithered",
-  "description": "Browser-based dithered art and landing studio with a CLI and MCP server",
+  "description": "Browser-based dithered art studio with a CLI and MCP server",
   "bin": {
     "dithered": "./dist-node/cli/index.js"
   },
@@ -37,9 +37,7 @@
     "@hugeicons/core-free-icons": "^4.4.0",
     "@hugeicons/react": "^1.1.10",
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "css-tree": "^3.2.1",
     "mediabunny": "^1.65.0",
-    "parse5": "^8.1.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "ws": "^8.18.3",
@@ -47,7 +45,6 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.5",
-    "@types/css-tree": "^3.2.0",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",

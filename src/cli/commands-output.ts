@@ -2,7 +2,6 @@ import { PLACEMENTS, type Placement } from "../core/embed.ts";
 import type { Mode } from "../core/params.ts";
 import type { VideoFormat } from "../core/protocol.ts";
 import type { DitheredBackend } from "../server/backend.ts";
-import { LANDING_DEVICES, type LandingDevice } from "../server/engine.ts";
 import {
   CliError,
   type CliFlags,
@@ -19,8 +18,6 @@ import {
 const MODES = ["avatar", "background"] as const;
 
 const VIDEO_FORMATS = ["mp4", "webm"] as const;
-
-const DEVICES = Object.keys(LANDING_DEVICES) as readonly LandingDevice[];
 
 const PLACEMENT_IDS = PLACEMENTS.map((entry) => entry.id) as readonly Placement[];
 
@@ -114,64 +111,10 @@ export async function handleRenderCommand(
     );
   }
 
-  if (sub === "landing") {
-    const out = requireOutFlag(
-      flags,
-      "dithered render landing [--device desktop|laptop|mobile] [--width N] [--height N] [--scale N] [--section <id>] [--full-page|--viewport] --out <file.png>",
-    );
-
-    if (flags["full-page"] === true && flags["viewport"] === true) {
-      throw new CliError(
-        EXIT_USAGE,
-        "conflicting-flags",
-        "Cannot pass both --full-page and --viewport.",
-      );
-    }
-
-    const device = parseEnumFlag<LandingDevice>(flags, "device", DEVICES);
-    const width = parseIntFlag(flags, "width", { min: 8, max: 4096 });
-    const height = parseIntFlag(flags, "height", { min: 8, max: 4096 });
-    const scale = parseNumberFlag(flags, "scale", { positive: true, max: 4 });
-    const section = stringFlag(flags, "section");
-    const fullPage =
-      flags["full-page"] === true ? true : flags["viewport"] === true ? false : undefined;
-
-    const images = await backend.renderLanding({
-      ...(device !== undefined ? { device } : {}),
-      ...(width !== undefined ? { width } : {}),
-      ...(height !== undefined ? { height } : {}),
-      ...(scale !== undefined ? { scale } : {}),
-      ...(section !== undefined ? { section } : {}),
-      ...(fullPage !== undefined ? { fullPage } : {}),
-    });
-
-    const first = images[0];
-    if (!first) {
-      throw new CliError(EXIT_USAGE, "empty-render", "Landing render produced no images.");
-    }
-
-    const savedPath = await writeBinaryOutput(out, Buffer.from(first.data, "base64"));
-    const payload = {
-      out: savedPath,
-      ...(first.device !== undefined ? { device: first.device } : {}),
-      width: first.width,
-      height: first.height,
-      scale: first.scale,
-      fullPage: first.fullPage,
-      ...(first.section !== undefined ? { section: first.section } : {}),
-      bytes: first.bytes,
-    };
-
-    return new CliOutput(
-      payload,
-      `Saved ${first.width}x${first.height} landing PNG (${(first.bytes / 1024).toFixed(1)} KB) to ${savedPath}`,
-    );
-  }
-
   throw new CliError(
     EXIT_USAGE,
     "unknown-subcommand",
-    `Unknown render subcommand "${sub ?? ""}". Expected image, video, or landing.`,
+    `Unknown render subcommand "${sub ?? ""}". Expected image or video.`,
   );
 }
 
@@ -214,29 +157,9 @@ export async function handleExportCommand(
     return new CliOutput(result, result.html);
   }
 
-  if (sub === "landing") {
-    const out = stringFlag(flags, "out");
-    const result = await backend.exportLanding();
-
-    if (out !== undefined) {
-      const savedPath = await writeTextOutput(out, result.html);
-      const bytes = Buffer.byteLength(result.html, "utf8");
-      return new CliOutput(
-        {
-          out: savedPath,
-          bytes,
-          background: result.background,
-        },
-        `Saved landing HTML (${(bytes / 1024).toFixed(1)} KB) to ${savedPath}`,
-      );
-    }
-
-    return new CliOutput(result, result.html);
-  }
-
   throw new CliError(
     EXIT_USAGE,
     "unknown-subcommand",
-    `Unknown export subcommand "${sub ?? ""}". Expected html or landing.`,
+    `Unknown export subcommand "${sub ?? ""}". Expected html.`,
   );
 }

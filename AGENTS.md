@@ -19,7 +19,7 @@ Follow these repository constraints:
   `as unknown as`, non-null assertions (`!`), or empty `catch` blocks anywhere, including tests;
   use explicit type guards or named helpers (`defined`, `bestEffort` in `src/core/safety.ts`).
 - Preserve full surface parity across the CLI (`src/cli/`), MCP (`src/mcp/`), REST (`src/server/`),
-  and the browser studio (`src/web/`, three modes only: Avatar, Background, and Landing).
+  and the browser studio (`src/web/`, two modes only: Avatar and Background).
 - Keep prose factual and plain: no em dashes, no exclamation marks, no marketing vocabulary, no
   inline `#` comments in README code blocks, and no private organization references.
 - Use single-line conventional commits (`type(scope): subject`) with no trailers, and stage

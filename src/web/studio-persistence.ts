@@ -1,10 +1,4 @@
 import {
-  LANDING_DEFAULTS,
-  type Landing,
-  type LandingPatch,
-  patchLanding,
-} from "../core/landing/index.ts";
-import {
   DEFAULT_DESIGN,
   type Design,
   decode,
@@ -19,8 +13,6 @@ import {
 import { bestEffort } from "../core/safety.ts";
 
 export const DESIGN_KEY = "dither.design";
-
-export const LANDING_KEY = "dither.landing";
 
 export const LOGO_KEY = "dither.logo";
 
@@ -44,19 +36,6 @@ export function initialDesign(): Design {
     localStorage.getItem(DESIGN_KEY),
   );
   return (stored ? decode(stored) : null) ?? DEFAULT_DESIGN;
-}
-
-export function savedLanding(): Landing {
-  const parsed = bestEffort("landing storage may be blocked or corrupt", () => {
-    const raw = localStorage.getItem(LANDING_KEY);
-    return raw ? (JSON.parse(raw) as LandingPatch) : null;
-  });
-
-  if (parsed && typeof parsed === "object") {
-    return patchLanding(LANDING_DEFAULTS, parsed);
-  }
-
-  return LANDING_DEFAULTS;
 }
 
 export function persistDesign(design: Design): void {

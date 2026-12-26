@@ -1,5 +1,3 @@
-import type { Landing } from "../core/landing/index.ts";
-import { applyEdit } from "../core/landing/index.ts";
 import {
   type Design,
   encode,
@@ -14,7 +12,6 @@ import type { MenuItem } from "./components/context-menu.tsx";
 import type { LoadedImage } from "./image.ts";
 
 export type ContextMenuDeps = {
-  landingOn: boolean;
   mode: Mode;
   design: Design;
   params: Params;
@@ -24,22 +21,16 @@ export type ContextMenuDeps = {
   hasHistory: boolean;
   isExportingVideo: boolean;
   focus: boolean;
-  showTab: (tab: Mode | "landing") => void;
-  getLanding: () => Landing;
-  commitLanding: (next: Landing) => void;
+  setMode: (mode: Mode) => void;
   commitDesign: (next: Design) => void;
   setParam: <K extends keyof Params>(key: K, value: Params[K]) => void;
   shuffle: () => void;
-  shuffleLanding: () => void;
   undo: () => void;
   savePng: () => Promise<void>;
   copyPng: () => Promise<void>;
   saveVideo: () => Promise<void>;
   copyHtml: () => Promise<void>;
   copyLink: () => void;
-  openLanding: () => Promise<void>;
-  copyLanding: () => Promise<void>;
-  downloadLanding: () => Promise<void>;
   pickImage: () => void;
   pickLogo: () => void;
   clearLogo: () => void;
@@ -48,61 +39,21 @@ export type ContextMenuDeps = {
   toggleFocus: () => void;
 };
 
-export function buildContextMenuItems(
-  deps: ContextMenuDeps,
-  target: Element | null,
-  from?: "landing",
-  hit = "",
-  act: (action: string) => void = () => {},
-): MenuItem[] {
-  const tab = deps.landingOn ? "landing" : deps.mode;
+export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | null): MenuItem[] {
   const goItem: MenuItem = {
     label: "Go to",
     items: (
       [
         ["avatar", "Avatar", "1"],
         ["background", "Background", "2"],
-        ["landing", "Landing", "3"],
       ] as const
     ).map(([id, label, hint]) => ({
       label,
       hint,
-      checked: tab === id,
-      run: () => deps.showTab(id),
+      checked: deps.mode === id,
+      run: () => deps.setMode(id),
     })),
   };
-
-  if (deps.landingOn || from === "landing") {
-    const landingPrefix: MenuItem[] =
-      hit === "element"
-        ? [
-            { label: "Select parent", run: () => act("parent") },
-            { label: "Delete element", danger: true, run: () => act("delete") },
-            "-",
-          ]
-        : hit
-          ? [
-              {
-                label: "Delete",
-                danger: true,
-                run: () =>
-                  deps.commitLanding(applyEdit(deps.getLanding(), { dither: "remove", id: hit })),
-              },
-              "-",
-            ]
-          : [];
-
-    return [
-      ...landingPrefix,
-      { label: "Randomize", hint: "R", run: deps.shuffleLanding },
-      "-",
-      { label: "Open page", run: () => void deps.openLanding() },
-      { label: "Copy page HTML", run: () => void deps.copyLanding() },
-      { label: "Download page HTML", run: () => void deps.downloadLanding() },
-      "-",
-      goItem,
-    ];
-  }
 
   const pattern = target?.closest<HTMLElement>("[data-pattern]")?.dataset["pattern"] as
     | PatternId

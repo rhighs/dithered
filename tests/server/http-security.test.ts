@@ -194,12 +194,13 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
     expect(server.engine.getDesign().design.mode).toBe("avatar");
     expect(server.engine.exportHtml().html).toContain("<canvas");
 
-    const badLanding = await fetch(`${server.url}/api/v1/landing`, {
+    const badUndo = await fetch(`${server.url}/api/v1/undo`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sections: "not-an-array" }),
+      body: JSON.stringify({ steps: 0 }),
     });
-    expect(badLanding.status).toBe(400);
+    expect(badUndo.status).toBe(400);
+    expect(await badUndo.text()).toContain("steps");
 
     const badPlacement = await fetch(`${server.url}/api/v1/export/html`, {
       method: "POST",
@@ -208,12 +209,12 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
     });
     expect(badPlacement.status).toBe(400);
 
-    const badDevice = await fetch(`${server.url}/api/v1/render/landing`, {
+    const badScale = await fetch(`${server.url}/api/v1/render/image`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ device: "bogus" }),
+      body: JSON.stringify({ scale: "bogus" }),
     });
-    expect(badDevice.status).toBe(400);
+    expect(badScale.status).toBe(400);
   });
 
   test("confines HTTP /mcp save_to targets inside outDir and blocks traversal and symlink escapes", async () => {
@@ -243,15 +244,15 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
         "link-out/symlink-escape.html",
       ]) {
         const res = await client.callTool({
-          name: "export_landing",
+          name: "export_html",
           arguments: { save_to: badTarget },
         });
         expect(res.isError).toBe(true);
       }
 
       const okRes = await client.callTool({
-        name: "export_landing",
-        arguments: { save_to: "safe-landing.html" },
+        name: "export_html",
+        arguments: { save_to: "safe-embed.html" },
       });
       expect(okRes.isError).not.toBe(true);
     } finally {
@@ -274,21 +275,23 @@ describe("HTTP server security, validation, race safety, and resilience", () => 
       mode: "background" as const,
       background: { ...current.design.background, seed: 777 },
     };
-    const nextLanding = {
-      ...current.landing,
-      headline: "Concurrent Landing Update",
+    const nextLogo = {
+      data: PNG_1X1_BASE64,
+      mime: "image/png",
+      name: "concurrent.png",
+      dataUrl: `data:image/png;base64,${PNG_1X1_BASE64}`,
     };
 
     const [first, second] = await Promise.all([
       server.engine.applyUiStatePush({ type: "state_push", design: nextDesign }),
-      server.engine.applyUiStatePush({ type: "state_push", landing: nextLanding }),
+      server.engine.applyUiStatePush({ type: "state_push", media: { logo: nextLogo } }),
     ]);
 
     expect(second.revision).toBe(first.revision + 1);
     const finalState = server.engine.getState();
     expect(finalState.design.mode).toBe("background");
     expect(finalState.design.background.seed).toBe(777);
-    expect(finalState.landing.headline).toBe("Concurrent Landing Update");
+    expect(finalState.media.logo).toEqual(nextLogo);
 
     const handshakeNonce = Buffer.from("0123456789abcdef").toString("base64");
 

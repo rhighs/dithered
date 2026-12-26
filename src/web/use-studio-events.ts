@@ -2,7 +2,6 @@ import { type RefObject, useEffect } from "react";
 import type { Mode, Params } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { firstImage } from "./image.ts";
-import { postElementAction } from "./stage/landing-editor.ts";
 import { isInteractiveTarget, isTypingTarget } from "./studio-persistence.ts";
 
 export function useDropAndPaste(options: {
@@ -84,18 +83,14 @@ export function useDropAndPaste(options: {
 }
 
 export function useStudioKeyboardShortcuts(options: {
-  landingOn: boolean;
   params: Params;
   isExportingVideo: boolean;
   shuffle: () => void;
-  shuffleLanding: () => void;
   undo: () => void;
   redo: () => void;
-  undoLanding: () => void;
-  redoLanding: () => void;
   savePng: () => Promise<void>;
   saveVideo: () => Promise<void>;
-  showTab: (tab: Mode | "landing") => void;
+  setMode: (mode: Mode) => void;
   stepPattern: (dir: number) => void;
   toggleAnimate: () => void;
   togglePointer: () => void;
@@ -104,18 +99,14 @@ export function useStudioKeyboardShortcuts(options: {
   setFocus: (next: boolean | ((prev: boolean) => boolean)) => void;
 }): void {
   const {
-    landingOn,
     params,
     isExportingVideo,
     shuffle,
-    shuffleLanding,
     undo,
     redo,
-    undoLanding,
-    redoLanding,
     savePng,
     saveVideo,
-    showTab,
+    setMode,
     stepPattern,
     toggleAnimate,
     togglePointer,
@@ -136,11 +127,7 @@ export function useStudioKeyboardShortcuts(options: {
       ) {
         event.preventDefault();
         const back = event.key.toLowerCase() === "z" && !event.shiftKey;
-        if (landingOn) {
-          (back ? undoLanding : redoLanding)();
-        } else {
-          (back ? undo : redo)();
-        }
+        (back ? undo : redo)();
         return;
       }
 
@@ -162,11 +149,7 @@ export function useStudioKeyboardShortcuts(options: {
 
       switch (event.key) {
         case "r":
-          if (landingOn) {
-            shuffleLanding();
-          } else {
-            shuffle();
-          }
+          shuffle();
           break;
         case "s":
           void savePng();
@@ -177,13 +160,10 @@ export function useStudioKeyboardShortcuts(options: {
           }
           break;
         case "1":
-          showTab("avatar");
+          setMode("avatar");
           break;
         case "2":
-          showTab("background");
-          break;
-        case "3":
-          showTab("landing");
+          setMode("background");
           break;
         case "p":
           togglePointer();
@@ -221,19 +201,15 @@ export function useStudioKeyboardShortcuts(options: {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
-    landingOn,
     params.invert,
     params.seed,
     isExportingVideo,
     shuffle,
-    shuffleLanding,
     undo,
     redo,
-    undoLanding,
-    redoLanding,
     savePng,
     saveVideo,
-    showTab,
+    setMode,
     stepPattern,
     toggleAnimate,
     togglePointer,
@@ -244,12 +220,7 @@ export function useStudioKeyboardShortcuts(options: {
 }
 
 export function useContextMenuListeners(options: {
-  getMenuItems: (
-    target: Element | null,
-    from?: "landing",
-    hit?: string,
-    act?: (action: string) => void,
-  ) => MenuItem[];
+  getMenuItems: (target: Element | null) => MenuItem[];
   onOpenMenu: (menu: MenuAt) => void;
 }): void {
   const { getMenuItems, onOpenMenu } = options;
@@ -265,51 +236,7 @@ export function useContextMenuListeners(options: {
       onOpenMenu({ x: event.clientX, y: event.clientY, items: getMenuItems(target) });
     };
 
-    const onFrameMessage = (event: MessageEvent): void => {
-      const msg = event.data as {
-        dither?: unknown;
-        x?: unknown;
-        y?: unknown;
-        from?: unknown;
-        hit?: unknown;
-      } | null;
-
-      if (
-        event.origin !== "null" ||
-        !msg ||
-        msg.dither !== "menu" ||
-        msg.from !== "landing" ||
-        typeof msg.x !== "number" ||
-        typeof msg.y !== "number"
-      ) {
-        return;
-      }
-
-      const frame = [...document.querySelectorAll("iframe")].find(
-        (iframe) => iframe.contentWindow === event.source,
-      );
-      if (!frame) {
-        return;
-      }
-
-      const rect = frame.getBoundingClientRect();
-      const scale = rect.width / (frame.offsetWidth || rect.width);
-      const act = (action: string): void => postElementAction(frame.contentWindow, action);
-      const hit = typeof msg.hit === "string" ? msg.hit : "";
-
-      onOpenMenu({
-        x: rect.left + msg.x * scale,
-        y: rect.top + msg.y * scale,
-        items: getMenuItems(frame, "landing", hit, act),
-      });
-    };
-
     window.addEventListener("contextmenu", onContextMenu);
-    window.addEventListener("message", onFrameMessage);
-
-    return () => {
-      window.removeEventListener("contextmenu", onContextMenu);
-      window.removeEventListener("message", onFrameMessage);
-    };
+    return () => window.removeEventListener("contextmenu", onContextMenu);
   }, [getMenuItems, onOpenMenu]);
 }

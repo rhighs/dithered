@@ -143,12 +143,10 @@ export async function handleDesignCommand(
     const steps = parseIntFlag(flags, "steps", { min: 1, max: 50 });
     const note = stringFlag(flags, "note");
     const result = await backend.undo({
-      target: "design",
       ...(steps !== undefined ? { steps } : {}),
       ...(note !== undefined ? { note } : {}),
     });
-    const plain = "design" in result ? formatDesignPlain(result) : "Undid design change.";
-    return new CliOutput(result, plain);
+    return new CliOutput(result, formatDesignPlain(result));
   }
 
   throw new CliError(

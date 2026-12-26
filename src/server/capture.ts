@@ -1,8 +1,6 @@
-import { cdpCoordinate, cdpRecord, withCdpPage } from "./capture-cdp.ts";
+import { cdpRecord, withCdpPage } from "./capture-cdp.ts";
 
 export type ScreenshotOptions = {
-  fullPage?: boolean;
-  section?: string;
   transparent?: boolean;
 };
 
@@ -20,7 +18,7 @@ function assertCaptureBounds(cssWidth: number, cssHeight: number, scale: number)
     pixelsWide * pixelsHigh > MAX_TOTAL_PIXELS
   ) {
     throw new Error(
-      `Screenshot is too large (${pixelsWide}x${pixelsHigh} pixels). Request a section, smaller viewport, or lower device scale; the limit is 40 million pixels and 32,768 pixels per edge.`,
+      `Screenshot is too large (${pixelsWide}x${pixelsHigh} pixels). Request smaller dimensions or a lower scale; the limit is 40 million pixels and 32,768 pixels per edge.`,
     );
   }
 }
@@ -78,67 +76,11 @@ export async function screenshot(
       );
     }
 
-    let clip = { x: 0, y: 0, width, height, scale: 1 };
-
-    if (options.section !== undefined) {
-      const section = await request("Runtime.evaluate", {
-        expression: `(() => {
-          const node = Array.from(document.querySelectorAll('[data-section-id]')).find(node => node.getAttribute('data-section-id') === ${JSON.stringify(options.section)});
-          if (!node) return null;
-          const rect = node.getBoundingClientRect();
-          return { x: rect.left + scrollX, y: rect.top + scrollY, width: rect.width, height: rect.height };
-        })()`,
-        returnByValue: true,
-      });
-
-      if (section["exceptionDetails"]) {
-        throw new Error(`Chrome could not measure section ${JSON.stringify(options.section)}.`);
-      }
-
-      const value = cdpRecord(section["result"])["value"];
-      if (!value) {
-        throw new Error(
-          `Landing section ${JSON.stringify(options.section)} was not found. Use get_landing to list the current section IDs.`,
-        );
-      }
-
-      const bounds = cdpRecord(value);
-      const x = Math.floor(cdpCoordinate(bounds["x"]));
-      const y = Math.floor(cdpCoordinate(bounds["y"]));
-      clip = {
-        x,
-        y,
-        width: Math.ceil(cdpCoordinate(bounds["x"]) + cdpCoordinate(bounds["width"])) - x,
-        height: Math.ceil(cdpCoordinate(bounds["y"]) + cdpCoordinate(bounds["height"])) - y,
-        scale: 1,
-      };
-    } else if (options.fullPage) {
-      const metrics = await request("Page.getLayoutMetrics");
-      const content = cdpRecord(metrics["cssContentSize"]);
-      clip = {
-        x: 0,
-        y: 0,
-        width: Math.ceil(Math.max(width, cdpCoordinate(content["width"]))),
-        height: Math.ceil(Math.max(height, cdpCoordinate(content["height"]))),
-        scale: 1,
-      };
-    }
-
-    if (
-      ![clip.x, clip.y, clip.width, clip.height].every(Number.isFinite) ||
-      clip.width <= 0 ||
-      clip.height <= 0
-    ) {
-      throw new Error("The requested screenshot area has no visible size.");
-    }
-
-    assertCaptureBounds(clip.width, clip.height, scale);
-
     const result = await request("Page.captureScreenshot", {
       format: "png",
       captureBeyondViewport: true,
       fromSurface: true,
-      clip,
+      clip: { x: 0, y: 0, width, height, scale: 1 },
     });
 
     if (typeof result["data"] !== "string" || !result["data"]) {
