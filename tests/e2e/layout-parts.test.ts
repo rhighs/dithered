@@ -99,19 +99,23 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
   }, 60_000);
 
   test("a thumbnail has its final height before it is painted", async () => {
-    await open(DEFAULT_DESIGN);
-    const heights = (): Promise<{ painted: boolean; height: number }[]> =>
-      browser.evaluate(`Array.from(document.querySelectorAll("#patterns canvas"), (el) => ({
-        painted: el.width !== 300, height: el.getBoundingClientRect().height,
-      }))`);
+    const reel: Design = { ...DEFAULT_DESIGN, mode: "background", format: formatOf("reel") };
+    const thumbs = (): Promise<{ painted: boolean; height: number }[]> =>
+      browser.evaluate(`Array.from(
+        document.querySelectorAll("#patterns canvas, [data-variation] canvas"),
+        (el) => ({ painted: el.width !== 300, height: el.getBoundingClientRect().height }),
+      )`);
 
-    const before = await heights();
-    expect(before.at(-1)?.painted).toBe(false);
-    await browser.evaluate<void>(
-      `document.querySelector("#patterns [data-pattern]:last-child canvas").scrollIntoView({ block: "end" })`,
-    );
-    await waitFor(async () => (await heights()).at(-1)?.painted);
-    expect((await heights()).map(({ height }) => height)).toEqual(
+    await openWith("window.requestAnimationFrame = () => 0;", reel);
+    const before = await thumbs();
+    expect(before.some(({ painted }) => painted)).toBe(false);
+
+    await open(reel);
+    await waitFor(async () => {
+      const seen = await thumbs();
+      return seen[0]?.painted && seen.at(-1)?.painted;
+    });
+    expect((await thumbs()).map(({ height }) => height)).toEqual(
       before.map(({ height }) => height),
     );
   }, 60_000);

@@ -69,7 +69,7 @@ export function createDesignTools(
         name: "describe_options",
         title: "Describe options",
         description:
-          "Discover art recipes, patterns, dithers, palettes, and formats, with component/export guidance and parameter descriptions.",
+          "Discover patterns, dithers, palettes, and formats, with component/export guidance and parameter descriptions.",
         annotations: { readOnlyHint: true },
       },
       JsonObject,
