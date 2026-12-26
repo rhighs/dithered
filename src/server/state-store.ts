@@ -1,10 +1,9 @@
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import * as Schema from "effect/Schema";
-import { decodeOrNull, tolerant } from "../core/decode.ts";
+import { decodeInput, decodeOrNull, tolerant } from "../core/decode.ts";
 import { errorMessage } from "../core/errors.ts";
 import { type Design, designFrom } from "../core/params.ts";
-import { bestEffort } from "../core/safety.ts";
 import {
   createStudioState,
   MAX_HISTORY,
@@ -67,23 +66,26 @@ const SavedAsset = Schema.Union([
   Schema.Struct({ data: Schema.String, mime: Schema.String, name }),
 ]);
 
+const SavedMedia = Schema.Struct({
+  image: Schema.optionalKey(Schema.Unknown),
+  logo: Schema.optionalKey(Schema.Unknown),
+});
+
 const StateFile = Schema.Struct({
   design: Schema.optionalKey(Schema.Unknown),
-  media: tolerant(Schema.Struct({ image: tolerant(SavedAsset), logo: tolerant(SavedAsset) })),
+  media: Schema.optionalKey(Schema.Unknown),
   history: tolerant(Schema.Struct({ design: tolerant(Schema.Array(Schema.Unknown)) })),
   revision: tolerant(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 
-function hydrateAsset(saved: typeof SavedAsset.Type | undefined): MediaAsset | null {
-  const asset =
-    saved &&
-    bestEffort("a saved image may be malformed", () =>
-      normalizeMediaAsset({ ...saved, name: saved.name ?? "image" }),
-    );
-  return asset ?? null;
+type LoadedState = { readonly state: StudioState; readonly warnings: readonly string[] };
+
+function hydrateAsset(saved: unknown): MediaAsset {
+  const asset = decodeInput(SavedAsset, saved);
+  return normalizeMediaAsset({ ...asset, name: asset.name ?? "image" });
 }
 
-function hydrateState(raw: unknown, filePath: string): StudioState {
+function hydrateState(raw: unknown, filePath: string): LoadedState {
   const saved = decodeOrNull(StateFile, raw);
   if (!saved) {
     throw new ServerError(
@@ -93,17 +95,37 @@ function hydrateState(raw: unknown, filePath: string): StudioState {
     );
   }
 
-  return {
+  const warnings: string[] = [];
+
+  const read = <T>(part: string, value: unknown, decode: (value: unknown) => T): T | null => {
+    if (value === undefined || value === null) {
+      return null;
+    }
+
+    try {
+      return decode(value);
+    } catch (error) {
+      warnings.push(
+        `State file ${filePath}: ignored the malformed ${part} (${errorMessage(error)}). The next change removes it from the file.`,
+      );
+      return null;
+    }
+  };
+
+  const media = read("media", saved.media, (value) => decodeInput(SavedMedia, value));
+  const state: StudioState = {
     design: designFrom(saved.design),
     media: {
-      image: hydrateAsset(saved.media?.image),
-      logo: hydrateAsset(saved.media?.logo),
+      image: read("image", media?.image, hydrateAsset),
+      logo: read("logo", media?.logo, hydrateAsset),
     },
     history: {
       design: (saved.history?.design ?? []).slice(-MAX_HISTORY).map((entry) => designFrom(entry)),
     },
     revision: saved.revision ?? 0,
   };
+
+  return { state, warnings };
 }
 
 function serializeState(state: StudioState): PersistedStateV1 {
@@ -116,14 +138,14 @@ function serializeState(state: StudioState): PersistedStateV1 {
   };
 }
 
-async function readStateFile(filePath: string): Promise<StudioState> {
+async function readStateFile(filePath: string): Promise<LoadedState> {
   let raw: string;
 
   try {
     raw = (await readBytes(filePath)).toString("utf8");
   } catch (error) {
     if (errnoCode(error) === "ENOENT") {
-      return createStudioState();
+      return { state: createStudioState(), warnings: [] };
     }
 
     throw error;
@@ -151,19 +173,19 @@ async function writeStateFile(filePath: string, state: StudioState): Promise<voi
 
 export class StudioStateStore {
   readonly filePath: string;
-  private state: StudioState;
+  private state = createStudioState();
+  private warnings: readonly string[] = [];
   private readonly listeners = new Set<StateListener>();
   private queue: Promise<void> = Promise.resolve();
 
-  private constructor(filePath: string, initialState: StudioState) {
+  private constructor(filePath: string) {
     this.filePath = filePath;
-    this.state = initialState;
   }
 
   static async open(filePath?: string): Promise<StudioStateStore> {
-    const resolved = resolveStateFilePath(filePath);
-    const state = await readStateFile(resolved);
-    return new StudioStateStore(resolved, state);
+    const store = new StudioStateStore(resolveStateFilePath(filePath));
+    await store.reload();
+    return store;
   }
 
   getState(): StudioState {
@@ -194,9 +216,17 @@ export class StudioStateStore {
 
   async reload(): Promise<StudioState> {
     return await this.enqueue(async () => {
-      const loaded = await readStateFile(this.filePath);
-      this.state = loaded;
-      return this.state;
+      const { state, warnings } = await readStateFile(this.filePath);
+
+      for (const warning of warnings) {
+        if (!this.warnings.includes(warning)) {
+          console.warn(warning);
+        }
+      }
+
+      this.warnings = warnings;
+      this.state = state;
+      return state;
     });
   }
 
@@ -208,28 +238,13 @@ export class StudioStateStore {
       const output = await updater(this.state);
       await writeStateFile(this.filePath, output.state);
       this.state = output.state;
+      this.warnings = [];
       this.emit({
         state: output.state,
         source: meta.source ?? "api",
         ...(meta.note !== undefined ? { note: meta.note } : {}),
       });
       return output.result;
-    });
-  }
-
-  async replace(
-    nextState: StudioState,
-    meta: { note?: string; source?: StateChangeSource } = {},
-  ): Promise<StudioState> {
-    return await this.enqueue(async () => {
-      await writeStateFile(this.filePath, nextState);
-      this.state = nextState;
-      this.emit({
-        state: nextState,
-        source: meta.source ?? "api",
-        ...(meta.note !== undefined ? { note: meta.note } : {}),
-      });
-      return nextState;
     });
   }
 }

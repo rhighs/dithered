@@ -169,6 +169,39 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
     }
   }, 30_000);
 
+  test("reports a malformed saved logo once on stderr and keeps stdout to the protocol", async () => {
+    const stateFile = join(await makeTempDir(), "state.json");
+    await writeFile(stateFile, JSON.stringify({ media: { logo: "broken" } }));
+
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [STDIO_ENTRY],
+      env: cleanEnv({ DITHERED_URL: "http://127.0.0.1:1", DITHERED_STATE_FILE: stateFile }),
+      stderr: "pipe",
+    });
+    let stderr = "";
+    transport.stderr?.on("data", (chunk) => {
+      stderr += String(chunk);
+    });
+
+    const client = new Client({ name: "stdio-warning-test", version: "1.0.0" });
+    const protocolErrors: Error[] = [];
+    client.onerror = (error) => protocolErrors.push(error);
+    await client.connect(transport);
+
+    try {
+      for (let call = 0; call < 2; call++) {
+        expect((await client.callTool({ name: "get_design" })).isError).not.toBe(true);
+      }
+      await expect
+        .poll(() => stderr.split(`State file ${stateFile}: ignored the malformed logo`).length)
+        .toBe(2);
+      expect(protocolErrors).toEqual([]);
+    } finally {
+      await client.close();
+    }
+  }, 30_000);
+
   test("resolves saves when the output directory is the filesystem root", () => {
     expect(resolveOutPath("nested/ok.html", "", "/")).toBe("/nested/ok.html");
     expect(resolveOutPath("ok.html", "", "/", { confineToOutDir: true })).toBe("/ok.html");
