@@ -9,6 +9,7 @@ import {
 } from "../../src/web/bridge.ts";
 import { describeDesignChanges, describeRequest } from "../../src/web/bridge-describe.ts";
 import { handleBridgeRequest } from "../../src/web/bridge-request.ts";
+import { historyKeyLabels } from "../../src/web/shortcuts.ts";
 import {
   buildPatternTiles,
   buildVariations,
@@ -88,6 +89,18 @@ describe("studio persistence and art derivation helpers", () => {
     expect(buildVariations(DEFAULTS, "avatar", 1)).toHaveLength(8);
   });
 
+  test("keeps the logo in every variation and the fit in variations of an image", () => {
+    const logo = { logo: true, logoSize: 0.8, logoTone: 0.2, logoX: 0.4 };
+    const image = { ...DEFAULTS, ...logo, pattern: "image" as const, fit: "contain" as const };
+    const variations = buildVariations(image, "avatar", 1);
+
+    expect(variations).toHaveLength(8);
+    for (const variation of variations) {
+      expect(variation).toMatchObject({ ...logo, fit: "contain" });
+    }
+    expect(variations.some((variation) => variation.pattern === "image")).toBe(true);
+  });
+
   test("awaits media readiness barrier in handleBridgeRequest before rendering", async () => {
     let mediaReadyAwaited = false;
     const state = createStudioState();
@@ -123,6 +136,18 @@ describe("studio persistence and art derivation helpers", () => {
     ).rejects.toThrow("media-barrier-reached");
 
     expect(mediaReadyAwaited).toBe(true);
+  });
+
+  test("names the undo and redo keys after the platform", () => {
+    for (const platform of ["MacIntel", "iPhone", "iPad"]) {
+      expect(historyKeyLabels(platform), platform).toEqual({ undo: "⌘Z", redo: "⇧⌘Z" });
+    }
+    for (const platform of ["Win32", "Linux x86_64", ""]) {
+      expect(historyKeyLabels(platform), platform).toEqual({
+        undo: "Ctrl+Z",
+        redo: "Ctrl+Shift+Z",
+      });
+    }
   });
 
   test("compares designs structurally independent of key order", () => {

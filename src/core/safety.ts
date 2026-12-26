@@ -16,6 +16,10 @@ export function isValidationError(error: unknown): boolean {
   return error instanceof Error && VALIDATION_ERROR_PATTERN.test(error.message);
 }
 
+export function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 export function defined<T>(value: T | null | undefined, reason: string): T {
   if (value === null || value === undefined) {
     throw new Error(`Expected defined value: ${reason}`);

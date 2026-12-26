@@ -1,10 +1,11 @@
 import type { ReactElement } from "react";
 import type { Placement } from "../../core/embed.ts";
-import type { Design, Format, Mode, Params } from "../../core/params.ts";
+import type { Design, Format, Mode, Params, PatternId } from "../../core/params.ts";
 import { applyPreset } from "../../core/presets.ts";
 import { logoReach } from "../../core/shader-uniforms.ts";
 import type { VideoOptions } from "../export.ts";
 import type { LoadedImage } from "../image.ts";
+import { HISTORY_KEYS } from "../shortcuts.ts";
 import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export.tsx";
 import { ImagePanel, LogoPanel } from "./media.tsx";
 import { ParamsPanel, type SetParam } from "./params.tsx";
@@ -22,6 +23,7 @@ export function InspectorSidebar({
   onResetDesign,
   onCommitDesign,
   onSetParam,
+  onSelectPattern,
   onSetFormat,
   onPickImage,
   onClearImage,
@@ -47,6 +49,7 @@ export function InspectorSidebar({
   onResetDesign: () => void;
   onCommitDesign: (next: Design) => void;
   onSetParam: SetParam;
+  onSelectPattern: (pattern: PatternId) => void;
   onSetFormat: (format: Format) => void;
   onPickImage: () => void;
   onClearImage: () => void;
@@ -71,16 +74,14 @@ export function InspectorSidebar({
         </button>
       </header>
       <div className="scroll">
-        {params.pattern === "image" ? (
-          <ImagePanel
-            image={image}
-            params={params}
-            set={onSetParam}
-            onPick={onPickImage}
-            onClear={onClearImage}
-            onImport={onImportImage}
-          />
-        ) : null}
+        <ImagePanel
+          image={image}
+          params={params}
+          set={onSetParam}
+          onPick={onPickImage}
+          onClear={onClearImage}
+          onImport={onImportImage}
+        />
         <LogoPanel
           logo={logo}
           params={params}
@@ -101,7 +102,9 @@ export function InspectorSidebar({
               format={design.format}
               current={params}
               version={imageVersion}
-              onApply={(preset) => onCommitDesign({ ...design, background: applyPreset(preset) })}
+              onApply={(preset) =>
+                onCommitDesign({ ...design, background: applyPreset(preset, params) })
+              }
             />
             <FormatPanel format={design.format} onChange={onSetFormat} />
           </>
@@ -110,6 +113,7 @@ export function InspectorSidebar({
           mode={mode}
           params={params}
           set={onSetParam}
+          onSelectPattern={onSelectPattern}
           {...(image ? { onExtract: onExtractPalette } : {})}
         />
         <InteractionPanel params={params} set={onSetParam} />
@@ -127,7 +131,8 @@ export function InspectorSidebar({
           <kbd>Space</kbd> animate, <kbd>←</kbd>
           <kbd>→</kbd> pattern, <kbd>[</kbd>
           <kbd>]</kbd> seed, <kbd>P</kbd> pointer, <kbd>D</kbd> dither, <kbd>I</kbd> invert,{" "}
-          <kbd>F</kbd> focus, <kbd>⌘Z</kbd> undo
+          <kbd>F</kbd> focus, <kbd>{HISTORY_KEYS.undo}</kbd> undo, <kbd>{HISTORY_KEYS.redo}</kbd>{" "}
+          redo
         </p>
       </div>
     </aside>

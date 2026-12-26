@@ -10,6 +10,7 @@ import {
   PALETTES,
   PATTERNS,
   type Params,
+  type PatternId,
   randomPalette,
   rng,
   SHAPES,
@@ -47,11 +48,13 @@ export function ParamsPanel({
   mode,
   params,
   set,
+  onSelectPattern,
   onExtract,
 }: {
   mode: Mode;
   params: Params;
   set: SetParam;
+  onSelectPattern: (pattern: PatternId) => void;
   onExtract?: () => void;
 }): ReactElement {
   const defaults = mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS;
@@ -68,7 +71,7 @@ export function ParamsPanel({
           label="Pattern"
           value={params.pattern}
           options={PATTERNS}
-          onChange={(value) => set("pattern", value)}
+          onChange={onSelectPattern}
         />
         <Slider
           label="Scale"

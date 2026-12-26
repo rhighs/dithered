@@ -1,7 +1,7 @@
 import {
+  carriedParams,
   type Design,
   encode,
-  LOGO_KEYS,
   type Mode,
   PATTERNS,
   type Params,
@@ -10,6 +10,7 @@ import {
 } from "../core/params.ts";
 import type { MenuItem } from "./components/context-menu.tsx";
 import type { LoadedImage } from "./image.ts";
+import { HISTORY_KEYS } from "./shortcuts.ts";
 
 export type ContextMenuDeps = {
   mode: Mode;
@@ -18,14 +19,17 @@ export type ContextMenuDeps = {
   variations: readonly Params[];
   image: LoadedImage | null;
   logo: LoadedImage | null;
-  hasHistory: boolean;
+  canUndo: boolean;
+  canRedo: boolean;
   isExportingVideo: boolean;
   focus: boolean;
   setMode: (mode: Mode) => void;
   commitDesign: (next: Design) => void;
+  selectPattern: (pattern: PatternId) => void;
   setParam: <K extends keyof Params>(key: K, value: Params[K]) => void;
   shuffle: () => void;
   undo: () => void;
+  redo: () => void;
   savePng: () => Promise<void>;
   copyPng: () => Promise<void>;
   saveVideo: () => Promise<void>;
@@ -64,16 +68,13 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       {
         label: `Use ${label}`,
         checked: deps.params.pattern === pattern,
-        run: () => deps.setParam("pattern", pattern),
+        run: () => deps.selectPattern(pattern),
       },
       {
         label: `Randomize with ${label}`,
+        disabled: pattern === "image" && !deps.image,
         run: () => {
-          const current = deps.design[deps.mode];
-          const keep = {
-            pattern,
-            ...Object.fromEntries(LOGO_KEYS.map((key) => [key, current[key]])),
-          } as Partial<Params>;
+          const keep = { pattern, ...carriedParams(deps.params) };
           deps.commitDesign({
             ...deps.design,
             [deps.mode]: randomize(Math.floor(Math.random() * 2 ** 31), keep, deps.mode),
@@ -117,7 +118,8 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
         ] as MenuItem[])
       : []),
     { label: "Randomize", hint: "R", run: deps.shuffle },
-    { label: "Undo", hint: "⌘Z", disabled: !deps.hasHistory, run: deps.undo },
+    { label: "Undo", hint: HISTORY_KEYS.undo, disabled: !deps.canUndo, run: deps.undo },
+    { label: "Redo", hint: HISTORY_KEYS.redo, disabled: !deps.canRedo, run: deps.redo },
     "-",
     { label: "Save PNG", hint: "S", run: () => void deps.savePng() },
     { label: "Copy PNG", run: () => void deps.copyPng() },
@@ -138,7 +140,7 @@ export function buildContextMenuItems(deps: ContextMenuDeps, target: Element | n
       items: PATTERNS.map((entry) => ({
         label: entry.label,
         checked: deps.params.pattern === entry.id,
-        run: () => deps.setParam("pattern", entry.id),
+        run: () => deps.selectPattern(entry.id),
       })),
     },
     {

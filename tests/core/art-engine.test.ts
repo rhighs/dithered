@@ -7,6 +7,7 @@ import {
   decode,
   encode,
   extractPalette,
+  type Format,
   formatOf,
   hexToRgb,
   randomize,
@@ -62,12 +63,38 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
     expect([clamped.logoX, clamped.logoY]).toEqual([4, -4]);
   });
 
+  test("sanitize lowercases colours and wraps the palette shift below the palette length", () => {
+    const mixed = sanitize({ palette: ["#ABCDEF", "#00FF7f"], background: "#ABCDEF" });
+    expect(mixed.palette).toEqual(["#abcdef", "#00ff7f"]);
+    expect(mixed.background).toBe("#abcdef");
+
+    expect(DEFAULTS.palette).toHaveLength(5);
+    expect(sanitize({ shift: 7 }).shift).toBe(2);
+    expect(sanitize({ shift: 4 }).shift).toBe(4);
+    expect(
+      sanitize({ palette: DEFAULTS.palette.slice(0, 4) }, { ...DEFAULTS, shift: 4 }).shift,
+    ).toBe(0);
+  });
+
   test("formatOf clamps custom dimensions and resolves known presets", () => {
     expect(formatOf("desktop-hd")).toEqual({ id: "desktop-hd", width: 1920, height: 1080 });
     expect(formatOf("custom", { width: 4, height: 9999 })).toEqual({
       id: "custom",
       width: 16,
       height: 4096,
+    });
+
+    const withoutSize: Partial<Format> = { id: "custom" };
+    expect(formatOf("custom", withoutSize)).toEqual({ id: "custom", width: 1600, height: 900 });
+    expect(formatOf("custom", { width: Number.NaN, height: 300 })).toEqual({
+      id: "custom",
+      width: 1600,
+      height: 300,
+    });
+    expect(formatOf("custom", { width: 300, height: Number.POSITIVE_INFINITY })).toEqual({
+      id: "custom",
+      width: 300,
+      height: 900,
     });
   });
 
@@ -82,6 +109,32 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
     expect(decodedLegacy?.avatar.cells).toBe(64);
 
     expect(decode("not-valid-base64!!!")).toBeNull();
+  });
+
+  test("encode writes URL-safe hashes and decode also reads the standard alphabet", () => {
+    const standard = (value: unknown): string =>
+      Buffer.from(JSON.stringify(value)).toString("base64");
+    const design = { ...DEFAULT_DESIGN, note: "~~~???>>>" };
+
+    expect(standard(design)).toMatch(/[+/]/);
+    expect(encode(design)).toMatch(/^[\w-]+$/);
+    expect(decode(encode(design))).toEqual(DEFAULT_DESIGN);
+    expect(decode(standard(design))).toEqual(DEFAULT_DESIGN);
+  });
+
+  test("decode accepts only plain objects and gives incomplete designs usable values", () => {
+    for (const value of [[], 123, "text", true, null]) {
+      expect(decode(encode(value)), JSON.stringify(value)).toBeNull();
+    }
+
+    const partial = decode(
+      encode({ mode: "background", avatar: "abc", background: [1, 2], format: { id: "custom" } }),
+    );
+    expect(partial).toEqual({
+      ...DEFAULT_DESIGN,
+      mode: "background",
+      format: { id: "custom", width: 1600, height: 900 },
+    });
   });
 
   test("randomize is deterministic per seed, avoids the image pattern, and preserves kept keys", () => {
@@ -124,6 +177,28 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(applied.pattern).toBe(preset.params.pattern);
     expect(applied.animate).toBe(true);
     expect(applied.drive).toBe(BACKGROUND_DEFAULTS.drive);
+  });
+
+  test("applyPreset keeps the logo of the current design, and its fit when it shows an image", () => {
+    const preset = defined(PRESETS[0], "first preset");
+    const logo = {
+      logo: true,
+      logoSize: 0.8,
+      logoTone: 0.2,
+      logoMix: 0.7,
+      logoHalo: 0.1,
+      logoColors: true,
+      logoX: 0.4,
+      logoY: -0.3,
+    };
+    const current = { ...DEFAULTS, ...logo, fit: "contain" as const };
+
+    expect(applyPreset(preset, current)).toEqual({ ...applyPreset(preset), ...logo });
+    expect(applyPreset(preset, { ...current, pattern: "image" })).toEqual({
+      ...applyPreset(preset),
+      ...logo,
+      fit: "contain",
+    });
   });
 
   test("shader source exports WebGL2 GLSL without comments", () => {

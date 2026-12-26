@@ -1,4 +1,4 @@
-import { BACKGROUND_DEFAULTS, type Params } from "./params.ts";
+import { BACKGROUND_DEFAULTS, carriedParams, type Params } from "./params.ts";
 
 export type Preset = {
   id: string;
@@ -361,6 +361,11 @@ export const PRESETS: Preset[] = [
   },
 ];
 
-export function applyPreset(preset: Preset): Params {
-  return { ...BACKGROUND_DEFAULTS, ...preset.params, animate: true };
+export function applyPreset(preset: Preset, current?: Params): Params {
+  return {
+    ...BACKGROUND_DEFAULTS,
+    ...preset.params,
+    animate: true,
+    ...(current ? carriedParams(current) : {}),
+  };
 }

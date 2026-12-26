@@ -2,7 +2,7 @@ import { type RefObject, useEffect } from "react";
 import type { Mode, Params } from "../core/params.ts";
 import type { MenuAt, MenuItem } from "./components/context-menu.tsx";
 import { firstImage } from "./image.ts";
-import { isInteractiveTarget, isTypingTarget } from "./studio-persistence.ts";
+import { controlUsesKey, isMenuOpen, isTypingTarget } from "./shortcuts.ts";
 
 export function useDropAndPaste(options: {
   logoZoneRef: RefObject<HTMLDivElement | null>;
@@ -117,37 +117,29 @@ export function useStudioKeyboardShortcuts(options: {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || isTypingTarget(event.target)) {
+      if (event.defaultPrevented || isTypingTarget(event.target) || isMenuOpen()) {
         return;
       }
 
-      if (
-        (event.metaKey || event.ctrlKey) &&
-        (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")
-      ) {
+      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+
+      if ((event.metaKey || event.ctrlKey) && (key === "z" || key === "y")) {
         event.preventDefault();
-        const back = event.key.toLowerCase() === "z" && !event.shiftKey;
+        const back = key === "z" && !event.shiftKey;
         (back ? undo : redo)();
         return;
       }
 
-      if (event.metaKey || event.ctrlKey || event.altKey) {
+      if (event.metaKey || event.ctrlKey || event.altKey || controlUsesKey(event.target, key)) {
         return;
       }
 
-      if (event.key === "Escape") {
-        if (document.querySelector(".ctxmenu") === null) {
-          setFocus(false);
-        }
-
+      if (key === "Escape") {
+        setFocus(false);
         return;
       }
 
-      if (isInteractiveTarget(event.target)) {
-        return;
-      }
-
-      switch (event.key) {
+      switch (key) {
         case "r":
           shuffle();
           break;
@@ -178,7 +170,6 @@ export function useStudioKeyboardShortcuts(options: {
           setFocus((current) => !current);
           break;
         case " ":
-          event.preventDefault();
           toggleAnimate();
           break;
         case "ArrowRight":
@@ -194,8 +185,10 @@ export function useStudioKeyboardShortcuts(options: {
           setParam("seed", (params.seed + 999) % 1000);
           break;
         default:
-          break;
+          return;
       }
+
+      event.preventDefault();
     };
 
     window.addEventListener("keydown", onKeyDown);

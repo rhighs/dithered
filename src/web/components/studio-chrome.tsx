@@ -1,7 +1,9 @@
 import type { ReactElement, RefObject } from "react";
 import { type Mode, PATTERNS, type Params, type PatternId } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
+import { HISTORY_KEYS } from "../shortcuts.ts";
 import type { ThemePreference } from "../theme.ts";
+import type { Toast } from "../use-studio-state.ts";
 import { AgentBadge, AgentView } from "./agent-view.tsx";
 import { ContextMenu, type MenuAt } from "./context-menu.tsx";
 import { Ic, QuickToggle, Segmented, ThemeToggle } from "./controls.tsx";
@@ -19,14 +21,12 @@ export function PatternRail({
   hasImage,
   imageVersion,
   onSelectPattern,
-  onPickImage,
 }: {
   tiles: readonly PatternTile[];
   activePattern: PatternId;
   hasImage: boolean;
   imageVersion: number;
   onSelectPattern: (pattern: PatternId) => void;
-  onPickImage: () => void;
 }): ReactElement {
   return (
     <aside className="pane left">
@@ -50,12 +50,7 @@ export function PatternRail({
               aria-selected={tile.id === activePattern}
               data-pattern={tile.id}
               className="tile"
-              onClick={() => {
-                onSelectPattern(tile.id);
-                if (tile.id === "image" && !hasImage) {
-                  onPickImage();
-                }
-              }}
+              onClick={() => onSelectPattern(tile.id)}
             >
               <span className="tthumb">
                 <Thumb params={tile.params} width={96} height={96} version={imageVersion} />
@@ -138,7 +133,7 @@ export function StudioToolbar({
         className="go ghost icon"
         onClick={onUndo}
         disabled={!canUndo}
-        data-tip="Undo (⌘Z)"
+        data-tip={`Undo (${HISTORY_KEYS.undo})`}
         aria-label="Undo"
       >
         <Ic name="undo" />
@@ -148,7 +143,7 @@ export function StudioToolbar({
         className="go ghost icon redo"
         onClick={onRedo}
         disabled={!canRedo}
-        data-tip="Redo (⇧⌘Z)"
+        data-tip={`Redo (${HISTORY_KEYS.redo})`}
         aria-label="Redo"
       >
         <Ic name="undo" />
@@ -223,6 +218,7 @@ export function StudioOverlays({
   menu,
   onCloseMenu,
   toast,
+  onUndo,
 }: {
   dragging: boolean;
   logoZoneRef: RefObject<HTMLDivElement | null>;
@@ -236,7 +232,8 @@ export function StudioOverlays({
   onStopWatching: () => void;
   menu: MenuAt | null;
   onCloseMenu: () => void;
-  toast: string | null;
+  toast: Toast | null;
+  onUndo: () => void;
 }): ReactElement {
   return (
     <>
@@ -270,7 +267,12 @@ export function StudioOverlays({
 
       {toast ? (
         <div className="toast" role="status">
-          {toast}
+          {toast.message}
+          {toast.undoable ? (
+            <button type="button" onClick={onUndo}>
+              Undo
+            </button>
+          ) : null}
         </div>
       ) : null}
     </>

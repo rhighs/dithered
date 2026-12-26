@@ -1,4 +1,5 @@
 import {
+  carriedParams,
   DEFAULT_DESIGN,
   type Design,
   decode,
@@ -98,24 +99,6 @@ export function shareUrl(design: Design): string {
   return `${location.origin}${location.pathname}#${encode(design)}`;
 }
 
-const INTERACTIVE_TARGET_SELECTOR =
-  'button, a[href], summary, [role="switch"], [role="option"], [role="menuitem"], [role="tab"], [role="radio"], [role="checkbox"], [role="slider"], .ctxmenu';
-
-export function isTypingTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLElement &&
-    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
-  );
-}
-
-export function isInteractiveTarget(target: EventTarget | null): boolean {
-  if (typeof document !== "undefined" && document.querySelector(".ctxmenu") !== null) {
-    return true;
-  }
-
-  return target instanceof Element && target.closest(INTERACTIVE_TARGET_SELECTOR) !== null;
-}
-
 const VARIATION_COUNT = 8;
 
 export function buildPatternTiles(
@@ -179,6 +162,7 @@ export function buildVariations(params: Params, mode: Mode, variationSeed: numbe
         transparent: params.transparent,
         cells: params.cells,
         ...(random() < 0.5 ? { pattern: params.pattern } : {}),
+        ...carriedParams(params),
       },
       mode,
     ),

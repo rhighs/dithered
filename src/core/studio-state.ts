@@ -86,7 +86,7 @@ export function setDesign(
   }
 
   const base = preset
-    ? applyPreset(preset)
+    ? applyPreset(preset, input.reset ? undefined : state.design[targetMode])
     : input.reset
       ? targetMode === "avatar"
         ? DEFAULTS
