@@ -175,7 +175,7 @@ function MenuPanel({
             popoverTarget={item.items ? `${menuId}-${index}` : undefined}
             popoverTargetAction={item.items ? "show" : undefined}
             className={`grid min-h-control w-full cursor-default grid-cols-[1rem_1fr_auto] items-center gap-1.5 rounded-sm py-1.5 pr-2 pl-1 text-left focus:bg-hover focus:outline-hidden aria-disabled:opacity-40 aria-expanded:bg-hover ${item.danger ? "text-danger-fg" : ""}`}
-            onMouseEnter={(event) => {
+            onMouseMove={(event) => {
               if (isUsableEntry(item)) {
                 event.currentTarget.focus({ preventScroll: true });
               }

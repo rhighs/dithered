@@ -158,6 +158,34 @@ describe.runIf(findChromeBinary() !== null)("studio menus (headless Chromium)", 
     expect((await studio.settled()).avatar.pattern).toBe(DEFAULT_DESIGN.avatar.pattern);
   }, 60_000);
 
+  test("a pointer at rest under a menu and its submenu leaves focus to the keyboard", async () => {
+    await open(375, 812);
+    await studio.rightClick(187, 406);
+    await menusOpen(1);
+    await overlay.settled();
+    const underPointer = (): Promise<string> =>
+      browser.evaluate(
+        `overlay.label(document.elementFromPoint(187, 406).closest('[role="menuitem"]'))`,
+      );
+    expect(["", "Randomize", "Pattern"]).not.toContain(await underPointer());
+    expect(await overlay.focused()).toBe("Randomize");
+
+    await studio.onElement(PATTERN_ITEM, "Pattern", "el.focus();");
+    for (const back of ["ArrowLeft", "Escape", "ArrowLeft", "Escape"]) {
+      await browser.press("ArrowRight");
+      await browser.press(back);
+      await studio.wait(200);
+      expect(await overlay.menus()).toBe(1);
+      expect(await overlay.focused()).toBe("Pattern");
+    }
+
+    await browser.press("ArrowRight");
+    await studio.wait(200);
+    expect(await overlay.menus()).toBe(2);
+    expect(["", "Linear", "Pattern"]).not.toContain(await underPointer());
+    expect(await overlay.focused()).toBe("Linear");
+  }, 60_000);
+
   test("a pointer opens a submenu, skips disabled items, and chooses from it", async () => {
     await open(1440, 900);
     await studio.rightClick(700, 300);
