@@ -17,14 +17,22 @@ export const FOCUS = `(() => {
   };
   const inside = (ring, el) =>
     ring.left >= el.left && ring.top >= el.top && ring.right <= el.right && ring.bottom <= el.bottom;
+  const reachOf = (at) => {
+    const { outlineWidth, outlineOffset } = getComputedStyle(at);
+    return Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
+  };
+  const ringBox = (at) => {
+    const reach = reachOf(at);
+    const { left, top, right, bottom } = at.getBoundingClientRect();
+    return { left: left - reach, top: top - reach, right: right + reach, bottom: bottom + reach };
+  };
   const problems = (el) => {
     const at = ringOf(el);
     if (!at) return ["no ring"];
     const found = [];
-    const { outlineColor, outlineWidth, outlineOffset } = getComputedStyle(at);
-    const reach = Number.parseFloat(outlineWidth) + Number.parseFloat(outlineOffset);
-    const { left, top, right, bottom } = at.getBoundingClientRect();
-    const ring = { left: left - reach, top: top - reach, right: right + reach, bottom: bottom + reach };
+    const { outlineColor } = getComputedStyle(at);
+    const reach = reachOf(at);
+    const ring = ringBox(at);
     if (colors.hex(outlineColor) !== token("--color-focus")) found.push("ring is " + colors.hex(outlineColor));
     const ratio = colors.contrast(outlineColor, at, reach > 0 ? at.parentElement : at);
     if (ratio < 3) found.push("ring contrast " + ratio.toFixed(2));
@@ -37,6 +45,29 @@ export const FOCUS = `(() => {
     const bar = document.querySelector('[data-region="toolbar"]');
     if (bar && !bar.contains(at) && at.closest("main") && bar.getBoundingClientRect().bottom > ring.top) found.push("ring under the toolbar");
     return found;
+  };
+  const clip = () => {
+    const { left, top, right, bottom } = ringBox(ringOf(document.activeElement));
+    const [x, y] = [Math.floor(left), Math.floor(top)];
+    return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y, scale: 1 };
+  };
+  const paintedSides = async (png) => {
+    const shot = new Image();
+    shot.src = "data:image/png;base64," + png;
+    await shot.decode();
+    const { width, height } = shot;
+    const ctx = new OffscreenCanvas(width, height).getContext("2d");
+    ctx.drawImage(shot, 0, 0);
+    const isRing = (x, y) =>
+      colors.hex("rgb(" + ctx.getImageData(x, y, 1, 1).data.slice(0, 3).join() + ")") === token("--color-focus");
+    const [midX, midY] = [Math.floor(width / 2), Math.floor(height / 2)];
+    const sides = {
+      top: (depth) => isRing(midX, depth),
+      right: (depth) => isRing(width - 1 - depth, midY),
+      bottom: (depth) => isRing(midX, height - 1 - depth),
+      left: (depth) => isRing(depth, midY),
+    };
+    return Object.keys(sides).filter((side) => [0, 1, 2].some(sides[side]));
   };
   const isShown = (selector) => {
     const el = selector ? document.querySelector(selector) : document.activeElement;
@@ -64,7 +95,7 @@ export const FOCUS = `(() => {
       problems: problems(el),
     };
   };
-  window.focusProbe = { stop, isShown, looseText };
+  window.focusProbe = { stop, clip, paintedSides, isShown, looseText };
 })()`;
 
 export type Stop = {

@@ -111,14 +111,65 @@ describe.runIf(findChromeBinary() !== null)("studio accessibility (headless Chro
     60_000,
   );
 
-  test("the toolbar never covers the focus while the canvas column scrolls", async () => {
-    await studio.resize(800, 500);
+  test("a pressed neighbour never covers the focus ring", async () => {
+    await open(still("background"));
+    await studio.click("#controls button", "QHD");
+    for (const [selector, text, name] of [
+      ['[aria-label="Animate"]', null, "Animate"],
+      ['[aria-label="Pointer"]', null, "Pointer"],
+      ["#controls button", "Full HD", "Full HD1920×1080"],
+    ] as const) {
+      await studio.onElement(selector, text, "el.focus();");
+      expect(await focused()).toBe(name);
+      const clip = await browser.evaluate("focusProbe.clip()");
+      const { data } = await browser.send("Page.captureScreenshot", { format: "png", clip });
+      expect(
+        await browser.evaluate(`focusProbe.paintedSides(${JSON.stringify(data)})`),
+        name,
+      ).toEqual(["top", "right", "bottom", "left"]);
+    }
+  }, 60_000);
+
+  test.each([
+    ["avatar", 800, 500],
+    ["background", 720, 450],
+  ] as const)(
+    "the canvas column scrolls each whole focus ring into view in %s at %ix%i",
+    async (mode, width, height) => {
+      await studio.resize(width, height);
+      await open(still(mode));
+      await studio.click("main h2 button");
+      for (const backwards of [false, true]) {
+        const stops = await tabThrough(backwards);
+        expect(stops.length).toBeGreaterThan(25);
+        expect(stops.filter(({ problems }) => problems.length > 0)).toEqual([]);
+      }
+    },
+    60_000,
+  );
+
+  test("a drawer header shows the whole focus ring of its buttons", async () => {
     await open(still("avatar"));
-    await studio.click("main h2 button");
-    for (const backwards of [false, true]) {
-      const stops = await tabThrough(backwards);
-      expect(stops.length).toBeGreaterThan(25);
-      expect(stops.filter(({ problems }) => problems.length > 0)).toEqual([]);
+    for (const [width, height] of [
+      [375, 812],
+      [768, 1024],
+    ] as const) {
+      await studio.resize(width, height);
+      for (const [id, names] of [
+        ["patterns", ["Close"]],
+        ["controls", ["Reset", "Close"]],
+      ] as const) {
+        await studio.onElement(`[popovertarget="${id}"]`, null, "el.focus();");
+        await browser.press("Enter");
+        await studio.frames(3);
+        for (const name of names) {
+          await browser.press("Tab");
+          const { name: reached, problems } = await browser.evaluate<Stop>("focusProbe.stop()");
+          expect(reached, `${id} ${width}`).toBe(name);
+          expect(problems, `${id} ${name} ${width}`).toEqual([]);
+        }
+        await browser.press("Escape");
+      }
     }
   }, 60_000);
 
