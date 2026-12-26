@@ -309,6 +309,7 @@ export function App(): ReactElement {
         menu={menu}
         onCloseMenu={closeMenu}
         toast={studio.toast}
+        onUndo={studio.undoDesign}
       />
     </div>
   );

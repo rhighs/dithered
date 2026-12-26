@@ -2,6 +2,7 @@ import type { ReactElement, RefObject } from "react";
 import { type Mode, PATTERNS, type Params, type PatternId } from "../../core/params.ts";
 import type { Activity, BridgeStatus } from "../bridge.ts";
 import type { ThemePreference } from "../theme.ts";
+import type { Toast } from "../use-studio-state.ts";
 import { AgentBadge, AgentView } from "./agent-view.tsx";
 import { ContextMenu, type MenuAt } from "./context-menu.tsx";
 import { Ic, QuickToggle, Segmented, ThemeToggle } from "./controls.tsx";
@@ -223,6 +224,7 @@ export function StudioOverlays({
   menu,
   onCloseMenu,
   toast,
+  onUndo,
 }: {
   dragging: boolean;
   logoZoneRef: RefObject<HTMLDivElement | null>;
@@ -236,7 +238,8 @@ export function StudioOverlays({
   onStopWatching: () => void;
   menu: MenuAt | null;
   onCloseMenu: () => void;
-  toast: string | null;
+  toast: Toast | null;
+  onUndo: () => void;
 }): ReactElement {
   return (
     <>
@@ -270,7 +273,12 @@ export function StudioOverlays({
 
       {toast ? (
         <div className="toast" role="status">
-          {toast}
+          {toast.message}
+          {toast.undoable ? (
+            <button type="button" onClick={onUndo}>
+              Undo
+            </button>
+          ) : null}
         </div>
       ) : null}
     </>

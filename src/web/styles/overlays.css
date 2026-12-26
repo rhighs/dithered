@@ -2,6 +2,9 @@
   position: fixed;
   bottom: var(--ca-space-6);
   left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--ca-space-3);
   transform: translateX(-50%);
   padding: var(--ca-space-2) var(--ca-space-3);
   border-radius: var(--ca-radius-md);
@@ -10,6 +13,27 @@
   box-shadow: var(--ca-shadow-md);
   font-weight: var(--ca-fw-medium);
   animation: toast-in var(--ca-dur) var(--ca-ease);
+}
+
+@supports (position-try-fallbacks: --viewport-bottom) {
+  .toast {
+    position-anchor: --frame;
+    bottom: calc(anchor(bottom) + var(--ca-space-2));
+    left: anchor(center);
+    position-try-fallbacks: --viewport-bottom;
+  }
+
+  @position-try --viewport-bottom {
+    bottom: var(--ca-space-6);
+    left: 50%;
+  }
+}
+
+.toast button {
+  color: inherit;
+  font-weight: var(--ca-fw-semibold);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .agent {

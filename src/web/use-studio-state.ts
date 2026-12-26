@@ -5,10 +5,13 @@ import {
   carriedParams,
   DEFAULTS,
   type Design,
+  decode,
   type Format,
+  IMAGE_NEUTRAL,
   type Mode,
   type Params,
   randomize,
+  sanitize,
 } from "../core/params.ts";
 import type { Request, StateSyncMessage } from "../core/protocol.ts";
 import { pushHistory } from "../core/studio-model.ts";
@@ -30,16 +33,22 @@ import { useServerPush } from "./use-server-push.ts";
 import { useStudioExports } from "./use-studio-exports.ts";
 import { useStudioMedia } from "./use-studio-media.ts";
 
+const COALESCE_MS = 700;
+
+const NOTICE_MS = 2200;
+
+const UNDO_NOTICE_MS = 10_000;
+
+export type Toast = { message: string; undoable: boolean };
+
 export function useStudioState() {
   const [state, setState] = useState<StudioState>(() =>
     createStudioState({ design: initialDesign() }),
   );
   const stateRef = useRef(state);
-  stateRef.current = state;
 
-  const [designFuture, setDesignFuture] = useState<Design[]>([]);
+  const [designFuture, setDesignFuture] = useState<readonly Design[]>([]);
   const designFutureRef = useRef(designFuture);
-  designFutureRef.current = designFuture;
 
   const [avatarSize, setAvatarSize] = useState<AvatarSize>("1024");
   const [video, setVideo] = useState<VideoOptions>(VIDEO_DEFAULTS);
@@ -50,17 +59,22 @@ export function useStudioState() {
   const [variationSeed, setVariationSeed] = useState(1);
   const [focus, setFocus] = useState(false);
   const [watching, setWatching] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<Toast | null>(null);
 
-  const lastDesignEditRef = useRef(0);
+  const lastEditRef = useRef<{ key: string; at: number } | null>(null);
   const hasInitialHashRef = useRef(hasInitialDesignHash());
   const syncedFromServerRef = useRef(false);
   const { queueServerPush, cancelPendingPush, pushDirect, bindPushFn } = useServerPush();
 
-  const notify = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => setToast((current) => (current === message ? null : current)), 2200);
+  const showToast = useCallback((next: Toast, duration: number) => {
+    setToast(next);
+    window.setTimeout(() => setToast((current) => (current === next ? null : current)), duration);
   }, []);
+
+  const notify = useCallback(
+    (message: string) => showToast({ message, undoable: false }, NOTICE_MS),
+    [showToast],
+  );
 
   const getState = useCallback(() => stateRef.current, []);
   const isSyncedFromServer = useCallback(() => syncedFromServerRef.current, []);
@@ -68,24 +82,28 @@ export function useStudioState() {
   const updateState = useCallback((next: StudioState) => {
     stateRef.current = next;
     setState(next);
+    setToast((current) => (current?.undoable ? null : current));
   }, []);
 
-  const clearDesignRedo = useCallback(() => {
-    designFutureRef.current = [];
-    setDesignFuture([]);
+  const updateFuture = useCallback((next: readonly Design[]) => {
+    designFutureRef.current = next;
+    setDesignFuture(next);
+    lastEditRef.current = null;
   }, []);
 
-  const applyRestoredLogo = useCallback((asset: MediaAsset) => {
-    if (syncedFromServerRef.current) {
-      return;
-    }
+  const clearDesignRedo = useCallback(() => updateFuture([]), [updateFuture]);
 
-    setState((current) => {
-      const next: StudioState = { ...current, media: { ...current.media, logo: asset } };
-      stateRef.current = next;
-      return next;
-    });
-  }, []);
+  const applyRestoredLogo = useCallback(
+    (asset: MediaAsset) => {
+      if (syncedFromServerRef.current) {
+        return;
+      }
+
+      const prev = stateRef.current;
+      updateState({ ...prev, media: { ...prev.media, logo: asset } });
+    },
+    [updateState],
+  );
 
   const media = useStudioMedia({
     onRestoredLogo: applyRestoredLogo,
@@ -93,25 +111,33 @@ export function useStudioState() {
   });
 
   const commitDesign = useCallback(
-    (nextDesign: Design, continuous = false) => {
+    (nextDesign: Design, editKey?: string): boolean => {
       const prev = stateRef.current;
-      const now = performance.now();
-      const pushSnap = !continuous || now - lastDesignEditRef.current > 700;
-      lastDesignEditRef.current = continuous ? now : 0;
+      if (isDeepEqual(nextDesign, prev.design)) {
+        return false;
+      }
 
-      if (pushSnap) {
+      const now = performance.now();
+      const last = lastEditRef.current;
+      const continues =
+        editKey !== undefined && last?.key === editKey && now - last.at <= COALESCE_MS;
+
+      if (!continues) {
         clearDesignRedo();
       }
+
+      lastEditRef.current = editKey === undefined ? null : { key: editKey, at: now };
 
       updateState({
         ...prev,
         design: nextDesign,
-        history: pushSnap
-          ? { ...prev.history, design: pushHistory(prev.history.design, prev.design) }
-          : prev.history,
+        history: continues
+          ? prev.history
+          : { ...prev.history, design: pushHistory(prev.history.design, prev.design) },
         revision: prev.revision + 1,
       });
-      queueServerPush({ design: nextDesign }, !continuous);
+      queueServerPush({ design: nextDesign }, editKey === undefined);
+      return true;
     },
     [updateState, queueServerPush, clearDesignRedo],
   );
@@ -119,9 +145,10 @@ export function useStudioState() {
   const setParam = useCallback(
     <K extends keyof Params>(key: K, value: Params[K]) => {
       const current = stateRef.current.design;
+      const active = current[current.mode];
       commitDesign(
-        { ...current, [current.mode]: { ...current[current.mode], [key]: value } },
-        true,
+        { ...current, [current.mode]: sanitize({ ...active, [key]: value }, active) },
+        `${current.mode}.${key}`,
       );
     },
     [commitDesign],
@@ -130,6 +157,10 @@ export function useStudioState() {
   const setMode = useCallback(
     (nextMode: Mode) => {
       const prev = stateRef.current;
+      if (prev.design.mode === nextMode) {
+        return;
+      }
+
       const nextDesign: Design = { ...prev.design, mode: nextMode };
       updateState({ ...prev, design: nextDesign, revision: prev.revision + 1 });
       queueServerPush({ design: nextDesign }, true);
@@ -139,18 +170,9 @@ export function useStudioState() {
 
   const setFormat = useCallback(
     (format: Format) => {
-      const prev = stateRef.current;
-      const nextDesign: Design = { ...prev.design, format };
-      clearDesignRedo();
-      updateState({
-        ...prev,
-        design: nextDesign,
-        history: { ...prev.history, design: pushHistory(prev.history.design, prev.design) },
-        revision: prev.revision + 1,
-      });
-      queueServerPush({ design: nextDesign }, true);
+      commitDesign({ ...stateRef.current.design, format });
     },
-    [updateState, queueServerPush, clearDesignRedo],
+    [commitDesign],
   );
 
   const undoDesign = useCallback(() => {
@@ -160,11 +182,7 @@ export function useStudioState() {
       return;
     }
 
-    const nextFuture = [...designFutureRef.current.slice(-49), prev.design];
-    designFutureRef.current = nextFuture;
-    setDesignFuture(nextFuture);
-    lastDesignEditRef.current = 0;
-
+    updateFuture(pushHistory(designFutureRef.current, prev.design));
     updateState({
       ...prev,
       design: restored,
@@ -172,7 +190,7 @@ export function useStudioState() {
       revision: prev.revision + 1,
     });
     queueServerPush({ design: restored }, true);
-  }, [updateState, queueServerPush]);
+  }, [updateState, updateFuture, queueServerPush]);
 
   const redoDesign = useCallback(() => {
     const restored = designFutureRef.current.at(-1);
@@ -181,11 +199,7 @@ export function useStudioState() {
     }
 
     const prev = stateRef.current;
-    const nextFuture = designFutureRef.current.slice(0, -1);
-    designFutureRef.current = nextFuture;
-    setDesignFuture(nextFuture);
-    lastDesignEditRef.current = 0;
-
+    updateFuture(designFutureRef.current.slice(0, -1));
     updateState({
       ...prev,
       design: restored,
@@ -193,7 +207,7 @@ export function useStudioState() {
       revision: prev.revision + 1,
     });
     queueServerPush({ design: restored }, true);
-  }, [updateState, queueServerPush]);
+  }, [updateState, updateFuture, queueServerPush]);
 
   const shuffle = useCallback(() => {
     const current = stateRef.current.design;
@@ -211,12 +225,20 @@ export function useStudioState() {
 
   const resetDesign = useCallback(() => {
     const current = stateRef.current.design;
-    const base = current.mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS;
-    commitDesign({
+    const active = current[current.mode];
+    const changed = commitDesign({
       ...current,
-      [current.mode]: { ...base, pattern: current[current.mode].pattern },
+      [current.mode]: {
+        ...(current.mode === "avatar" ? DEFAULTS : BACKGROUND_DEFAULTS),
+        ...(active.pattern === "image" ? IMAGE_NEUTRAL : { pattern: active.pattern }),
+        ...carriedParams(active),
+      },
     });
-  }, [commitDesign]);
+
+    if (changed) {
+      showToast({ message: "Design reset", undoable: true }, UNDO_NOTICE_MS);
+    }
+  }, [commitDesign, showToast]);
 
   const mediaActions = useMediaActions({
     media,
@@ -241,11 +263,13 @@ export function useStudioState() {
 
       hasInitialHashRef.current = false;
       syncedFromServerRef.current = true;
-      lastDesignEditRef.current = 0;
-      clearDesignRedo();
 
       const prev = stateRef.current;
       const designChanged = !isDeepEqual(message.design, prev.design);
+      if (designChanged) {
+        clearDesignRedo();
+      }
+
       const nextHistory =
         message.revision > 0 && designChanged
           ? { ...prev.history, design: pushHistory(prev.history.design, prev.design) }
@@ -302,6 +326,18 @@ export function useStudioState() {
     const id = window.setTimeout(() => persistDesign(state.design), 200);
     return () => window.clearTimeout(id);
   }, [state.design]);
+
+  useEffect(() => {
+    const onHashChange = (event: HashChangeEvent): void => {
+      const shared = decode(new URL(event.newURL).hash);
+      if (shared) {
+        commitDesign(shared);
+      }
+    };
+
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, [commitDesign]);
 
   return {
     state,
