@@ -37,6 +37,7 @@ describe.runIf(findChromeBinary() !== null)("studio controls (headless Chromium)
   });
 
   afterEach(async () => {
+    await browser.send("Emulation.setEmitTouchEventsForMouse", { enabled: false });
     await studio.touch(false);
     await browser.emulateMedia({});
     expect(browser.errors()).toEqual({ consoleErrors: [], pageErrors: [] });
@@ -114,6 +115,52 @@ describe.runIf(findChromeBinary() !== null)("studio controls (headless Chromium)
     await browser.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     await waitFor(async () => /copied/i.test((await studio.toast()) ?? ""));
     await expanded(false);
+  }, 60_000);
+
+  test("a long press opens its menu once the touch ends or is cancelled, and the menu stays", async () => {
+    await studio.touch(true);
+    await open(375, 812);
+    await browser.send("Emulation.setEmitTouchEventsForMouse", {
+      enabled: true,
+      configuration: "mobile",
+    });
+    const menusOpen = (count: number): Promise<boolean> =>
+      waitFor(async () => (await overlay.menus()) === count);
+
+    const longPress = async (selector: string, isCancelled = false): Promise<void> => {
+      const point = await studio.pointAt(selector);
+      const finger = (type: string): Promise<unknown> =>
+        browser.send("Input.emulateTouchFromMouseEvent", {
+          type,
+          x: Math.round(point.x),
+          y: Math.round(point.y),
+          button: "left",
+        });
+
+      await Promise.all([
+        browser.evaluate<void>(`new Promise((resolve) =>
+          window.addEventListener("contextmenu", () => resolve(), { once: true }))`),
+        finger("mousePressed"),
+      ]);
+      await studio.frames(2);
+      expect(await overlay.menus(), `${selector} while held`).toBe(0);
+      await (isCancelled
+        ? browser.send("Emulation.setEmitTouchEventsForMouse", { enabled: false })
+        : finger("mouseReleased"));
+      await menusOpen(1);
+      await studio.wait(200);
+      expect(await overlay.menus(), selector).toBe(1);
+      await browser.press("Escape");
+      await menusOpen(0);
+    };
+
+    await longPress(CANVAS);
+    await longPress('[data-region="output"]');
+    await studio.click('[popovertarget="patterns"]');
+    await overlay.settled();
+    await longPress('[data-pattern="rings"]');
+    await longPress('[data-pattern="rings"]', true);
+    expect(await overlay.holds("#patterns:popover-open")).toBe(true);
   }, 60_000);
 
   test("a changed slider offers a reset that restores its default and keeps the row still", async () => {

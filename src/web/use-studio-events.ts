@@ -235,6 +235,23 @@ export function useContextMenuListeners(options: {
   const { getMenuItems, onOpenMenu } = options;
 
   useEffect(() => {
+    const heldPointers = new Set<number>();
+    let openOnRelease: (() => void) | null = null;
+
+    const onPointerDown = ({ pointerId, pointerType }: PointerEvent): void => {
+      if (pointerType !== "mouse") {
+        heldPointers.add(pointerId);
+      }
+    };
+
+    const onPointerEnd = ({ pointerId }: PointerEvent): void => {
+      heldPointers.delete(pointerId);
+      if (openOnRelease && heldPointers.size === 0) {
+        window.setTimeout(openOnRelease);
+        openOnRelease = null;
+      }
+    };
+
     const onContextMenu = (event: MouseEvent): void => {
       if (event.defaultPrevented || isTypingTarget(event.target)) {
         return;
@@ -242,10 +259,26 @@ export function useContextMenuListeners(options: {
 
       event.preventDefault();
       const target = event.target instanceof Element ? event.target : null;
-      onOpenMenu({ x: event.clientX, y: event.clientY }, getMenuItems(target));
+      const open = (): void =>
+        onOpenMenu({ x: event.clientX, y: event.clientY }, getMenuItems(target));
+
+      if (heldPointers.size > 0) {
+        openOnRelease = open;
+      } else {
+        open();
+      }
     };
 
+    window.addEventListener("pointerdown", onPointerDown, true);
+    window.addEventListener("pointerup", onPointerEnd, true);
+    window.addEventListener("pointercancel", onPointerEnd, true);
     window.addEventListener("contextmenu", onContextMenu);
-    return () => window.removeEventListener("contextmenu", onContextMenu);
+
+    return () => {
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerEnd, true);
+      window.removeEventListener("pointercancel", onPointerEnd, true);
+      window.removeEventListener("contextmenu", onContextMenu);
+    };
   }, [getMenuItems, onOpenMenu]);
 }
