@@ -18,7 +18,7 @@ Server and status:
 
 Design:
   dithered design get
-  dithered design set [--mode avatar|background] [--preset <id>] [--reset]
+  dithered design set [--mode avatar|background] [--reset]
                       [--params <json>] [--file <path|->]
                       [--format <id>] [--width N] [--height N] [--note <text>]
   dithered design randomize [--mode avatar|background] [--seed N] [--keep k1,k2] [--note <text>]

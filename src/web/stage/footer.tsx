@@ -4,7 +4,7 @@ import { Button } from "../components/button.tsx";
 import { CHEVRON, Ic, Segmented } from "../components/controls.tsx";
 import { Thumb } from "../components/thumb.tsx";
 import type { VideoOptions } from "../export.ts";
-import { AspectGlyph } from "../panels/presets.tsx";
+import { AspectGlyph } from "../panels/format.tsx";
 import {
   AVATAR_SIZES,
   type AvatarSize,

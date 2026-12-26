@@ -114,9 +114,8 @@ describe("Streamable HTTP MCP server (/mcp)", () => {
           name: "set_design",
           arguments: {
             mode: "background",
-            preset: "badge-grid",
             format: { id: "custom", width: 128, height: 128 },
-            params: { cells: 16, transparent: true },
+            params: { pattern: "checker", cells: 16, transparent: true },
             note: "mcp badge update",
           },
         });

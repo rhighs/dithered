@@ -1,7 +1,6 @@
 import type { ReactElement } from "react";
 import type { Placement } from "../../core/embed.ts";
 import type { Design, Format, Mode, Params, PatternId } from "../../core/params.ts";
-import { applyPreset } from "../../core/presets.ts";
 import { logoReach } from "../../core/shader-uniforms.ts";
 import { Button } from "../components/button.tsx";
 import { Pane } from "../components/pane.tsx";
@@ -9,9 +8,9 @@ import type { VideoOptions } from "../export.ts";
 import type { LoadedImage } from "../image.ts";
 import { HISTORY_KEYS } from "../shortcuts.ts";
 import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export.tsx";
+import { FormatPanel } from "./format.tsx";
 import { ImagePanel, LogoPanel } from "./media.tsx";
 import { ParamsPanel, type SetParam } from "./params.tsx";
-import { FormatPanel, PresetsPanel } from "./presets.tsx";
 
 export function InspectorSidebar({
   mode,
@@ -19,12 +18,10 @@ export function InspectorSidebar({
   params,
   image,
   logo,
-  imageVersion,
   placement,
   video,
   focus,
   onResetDesign,
-  onCommitDesign,
   onSetParam,
   onSelectPattern,
   onSetFormat,
@@ -45,12 +42,10 @@ export function InspectorSidebar({
   params: Params;
   image: LoadedImage | null;
   logo: LoadedImage | null;
-  imageVersion: number;
   placement: Placement;
   video: VideoOptions;
   focus: boolean;
   onResetDesign: () => void;
-  onCommitDesign: (next: Design) => void;
   onSetParam: SetParam;
   onSelectPattern: (pattern: PatternId) => void;
   onSetFormat: (format: Format) => void;
@@ -100,19 +95,7 @@ export function InspectorSidebar({
         onClear={onClearLogo}
         onImport={onImportLogo}
       />
-      {mode === "background" ? (
-        <>
-          <PresetsPanel
-            format={design.format}
-            current={params}
-            version={imageVersion}
-            onApply={(preset) =>
-              onCommitDesign({ ...design, background: applyPreset(preset, params) })
-            }
-          />
-          <FormatPanel format={design.format} onChange={onSetFormat} />
-        </>
-      ) : null}
+      {mode === "background" ? <FormatPanel format={design.format} onChange={onSetFormat} /> : null}
       <ParamsPanel
         mode={mode}
         params={params}

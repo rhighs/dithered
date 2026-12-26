@@ -2,7 +2,6 @@ import { describe, expect, test } from "vitest";
 import { buildEmbed, buildPage, buildRenderPage } from "../../src/core/embed.ts";
 import { InvalidInput } from "../../src/core/errors.ts";
 import {
-  BACKGROUND_DEFAULTS,
   DEFAULT_DESIGN,
   DEFAULTS,
   decode,
@@ -14,7 +13,6 @@ import {
   randomize,
   sanitize,
 } from "../../src/core/params.ts";
-import { applyPreset, PRESETS } from "../../src/core/presets.ts";
 import { bestEffort, defined } from "../../src/core/safety.ts";
 import { FRAG, VERT } from "../../src/core/shader-source.ts";
 import {
@@ -77,7 +75,7 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
     ).toBe(0);
   });
 
-  test("formatOf clamps custom dimensions and resolves known presets", () => {
+  test("formatOf clamps custom dimensions and resolves known sizes", () => {
     expect(formatOf("desktop-hd")).toEqual({ id: "desktop-hd", width: 1920, height: 1080 });
     expect(formatOf("custom", { width: 4, height: 9999 })).toEqual({
       id: "custom",
@@ -198,38 +196,7 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
   });
 });
 
-describe("presets, shader uniforms, and embed builders", () => {
-  test("applyPreset overlays curated preset parameters over background defaults", () => {
-    const preset = defined(PRESETS[0], "first preset");
-    const applied = applyPreset(preset);
-
-    expect(applied.pattern).toBe(preset.params.pattern);
-    expect(applied.animate).toBe(true);
-    expect(applied.drive).toBe(BACKGROUND_DEFAULTS.drive);
-  });
-
-  test("applyPreset keeps the logo of the current design, and its fit when it shows an image", () => {
-    const preset = defined(PRESETS[0], "first preset");
-    const logo = {
-      logo: true,
-      logoSize: 0.8,
-      logoTone: 0.2,
-      logoMix: 0.7,
-      logoHalo: 0.1,
-      logoColors: true,
-      logoX: 0.4,
-      logoY: -0.3,
-    };
-    const current = { ...DEFAULTS, ...logo, fit: "contain" as const };
-
-    expect(applyPreset(preset, current)).toEqual({ ...applyPreset(preset), ...logo });
-    expect(applyPreset(preset, { ...current, pattern: "image" })).toEqual({
-      ...applyPreset(preset),
-      ...logo,
-      fit: "contain",
-    });
-  });
-
+describe("shader uniforms and embed builders", () => {
   test("shader source exports WebGL2 GLSL without comments", () => {
     expect(VERT).toContain("#version 300 es");
     expect(FRAG).toContain("#version 300 es");

@@ -38,16 +38,14 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
     expect(help.exitCode).toBe(0);
     expect(help.stdout).toContain("dithered serve");
     expect(help.stdout).toContain("dithered mcp");
-    expect(help.stdout).not.toMatch(/\b(deck|landing)\b/i);
+    expect(help.stdout).not.toMatch(/\b(deck|landing|preset)\b/i);
 
     const options = await runBuiltCli(["options", "--url", serve.url, "--json"]);
     expect(options.exitCode).toBe(0);
     const optionsJson = JSON.parse(options.stdout) as {
       patterns: { id: string }[];
-      presets: { id: string }[];
     };
     expect(optionsJson.patterns.length).toBeGreaterThan(15);
-    expect(optionsJson.presets.some((preset) => preset.id === "paper-folds")).toBe(true);
 
     const status = await runBuiltCli(["status", "--url", serve.url, "--json"]);
     expect(status.exitCode).toBe(0);
@@ -76,10 +74,8 @@ describe("built CLI end-to-end (dist-node/cli/index.js)", () => {
       serve.url,
       "--mode",
       "background",
-      "--preset",
-      "paper-folds",
       "--params",
-      '{"cells":64,"seed":21}',
+      '{"pattern":"folds","cells":64,"seed":21}',
     ]);
     expect(setDesign.exitCode).toBe(0);
     const setDesignJson = JSON.parse(setDesign.stdout) as {

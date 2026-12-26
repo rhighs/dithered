@@ -96,8 +96,6 @@ describe("dithered CLI commands", () => {
         stateFile,
         "--mode",
         "background",
-        "--preset",
-        "badge-grid",
         "--format",
         "custom",
         "--width",

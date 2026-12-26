@@ -103,7 +103,7 @@ afterEach(async () => {
 describe.runIf(findChromeBinary() !== null)(
   "browser studio regression coverage (headless Chromium)",
   () => {
-    test("preserves keyboard accessibility, toolbar bounds, preset undo, and AgentView transitions", async () => {
+    test("preserves keyboard accessibility, toolbar bounds, undo and redo, and AgentView transitions", async () => {
       const dir = await makeTempDir("dithered-e2e-regressions-");
       tempDirs.push(dir);
       const stateFile = join(dir, "state.json");
@@ -210,10 +210,8 @@ describe.runIf(findChromeBinary() !== null)(
       expect(afterKeyboardDesign.avatar.pattern).toBe(beforeKeyboardDesign.avatar.pattern);
       expect(afterKeyboardDesign.background.pattern).toBe(beforeKeyboardDesign.background.pattern);
 
-      const clickedPreset = await browser.evaluate<boolean>(`(() => {
-      const card = Array.from(document.querySelectorAll("aside button[aria-pressed]")).find(
-        (entry) => entry.textContent?.includes("Paper Folds"),
-      );
+      const clickedPattern = await browser.evaluate<boolean>(`(() => {
+      const card = document.querySelector('[data-pattern="folds"]');
       if (!(card instanceof HTMLButtonElement)) {
         return false;
       }
@@ -221,14 +219,14 @@ describe.runIf(findChromeBinary() !== null)(
       card.click();
       return true;
     })()`);
-      expect(clickedPreset).toBe(true);
+      expect(clickedPattern).toBe(true);
 
-      const afterPreset = await waitFor(async () => {
+      const afterPattern = await waitFor(async () => {
         const current = (await api.getDesign()).design;
         return current.background.pattern === "folds" ? current : null;
       });
-      expect(afterPreset.mode).toBe("background");
-      expect(afterPreset.avatar).toEqual(beforeKeyboardDesign.avatar);
+      expect(afterPattern.mode).toBe("background");
+      expect(afterPattern.avatar).toEqual(beforeKeyboardDesign.avatar);
 
       await clickButton(browser, 'button[aria-label="Undo"]');
       const afterUndo = await waitFor(async () => {
@@ -242,7 +240,7 @@ describe.runIf(findChromeBinary() !== null)(
         const current = (await api.getDesign()).design;
         return current.background.pattern === "folds" ? current : null;
       });
-      expect(afterRedo.background).toEqual(afterPreset.background);
+      expect(afterRedo.background).toEqual(afterPattern.background);
 
       await clickButton(browser, "[data-agent]");
       const watchedLabel = async (label: string): Promise<boolean> =>

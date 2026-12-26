@@ -59,17 +59,14 @@ async function exerciseMcpSurface(
   expect(optionsRes.isError).not.toBe(true);
   const optionsJson = JSON.parse(firstText(optionsRes)) as {
     patterns: { id: string }[];
-    presets: { id: string }[];
   };
   expect(optionsJson.patterns.length).toBeGreaterThan(15);
-  expect(optionsJson.presets.some((preset) => preset.id === "badge-grid")).toBe(true);
 
   const baselineRes = await client.callTool({
     name: "set_design",
     arguments: {
       mode: "background",
-      preset: "paper-folds",
-      params: { cells: 48, seed: 11 },
+      params: { pattern: "folds", cells: 48, seed: 11 },
       note: `${transportLabel} baseline`,
     },
   });
@@ -79,8 +76,7 @@ async function exerciseMcpSurface(
     name: "set_design",
     arguments: {
       mode: "background",
-      preset: "badge-grid",
-      params: { cells: 24, seed: 91 },
+      params: { pattern: "checker", cells: 24, seed: 91 },
       note: `${transportLabel} edit`,
     },
   });

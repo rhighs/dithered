@@ -2,8 +2,7 @@ import type { CallToolResult, Tool } from "@modelcontextprotocol/sdk/types.js";
 import * as Schema from "effect/Schema";
 import { decodeInput, JsonObject } from "../core/decode.ts";
 import { PlacementSchema } from "../core/embed.ts";
-import { choiceOf, PARAM_BOUNDS, ParamKeySchema, ParamsSchema } from "../core/params.ts";
-import { PRESETS } from "../core/presets.ts";
+import { PARAM_BOUNDS, ParamKeySchema, ParamsSchema } from "../core/params.ts";
 import {
   type FileResult,
   MediaKindSchema,
@@ -95,18 +94,12 @@ export function createDesignTools(
         name: "set_design",
         title: "Set design",
         description:
-          "Update the art recipe. Switches mode if given and patches its recipe with params, starting from a curated preset or defaults when requested.",
+          "Update the art recipe. Switches mode if given and patches its recipe with params, starting from the mode defaults when requested.",
       },
       Schema.Struct({
         mode: modeSchema,
         params: Schema.optionalKey(paramsSchema),
         reset: optionalFlag("Start from the mode defaults instead of the current recipe"),
-        preset: Schema.optionalKey(
-          choiceOf(PRESETS).annotate({
-            description:
-              "Start from a curated art recipe, keeping the logo settings unless reset is set",
-          }),
-        ),
         format: formatInputSchema,
         note: noteSchema,
       }),

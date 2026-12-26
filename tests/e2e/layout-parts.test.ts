@@ -99,16 +99,16 @@ describe.runIf(findChromeBinary() !== null)("studio parts (headless Chromium)", 
   }, 60_000);
 
   test("a thumbnail has its final height before it is painted", async () => {
-    await open({ ...DEFAULT_DESIGN, mode: "background", format: formatOf("reel") });
+    await open(DEFAULT_DESIGN);
     const heights = (): Promise<{ painted: boolean; height: number }[]> =>
-      browser.evaluate(`Array.from(document.querySelectorAll("#controls section canvas"), (el) => ({
+      browser.evaluate(`Array.from(document.querySelectorAll("#patterns canvas"), (el) => ({
         painted: el.width !== 300, height: el.getBoundingClientRect().height,
       }))`);
 
     const before = await heights();
     expect(before.some(({ painted }) => !painted)).toBe(true);
     await browser.evaluate<void>(
-      `document.querySelector("#controls section button:last-child canvas").scrollIntoView({ block: "end" })`,
+      `document.querySelector("#patterns [data-pattern]:last-child canvas").scrollIntoView({ block: "end" })`,
     );
     await waitFor(async () => (await heights()).every(({ painted }) => painted));
     expect((await heights()).map(({ height }) => height)).toEqual(

@@ -11,7 +11,6 @@ import {
   randomize,
   sanitize,
 } from "./params.ts";
-import { applyPreset, PRESETS } from "./presets.ts";
 import type { DesignResult, HtmlResult, MediaKind } from "./protocol.ts";
 import { defined } from "./safety.ts";
 import type {
@@ -67,21 +66,11 @@ export function setDesign(
   context: OperationContext = {},
 ): OperationOutput<DesignResult> {
   const targetMode = input.mode ?? state.design.mode;
-  const preset = input.preset ? PRESETS.find((entry) => entry.id === input.preset) : undefined;
-
-  if (input.preset && !preset) {
-    throw new InvalidInput({
-      message: `Unknown preset "${input.preset}". Known: ${PRESETS.map((entry) => entry.id).join(", ")}`,
-    });
-  }
-
-  const base = preset
-    ? applyPreset(preset, input.reset ? undefined : state.design[targetMode])
-    : input.reset
-      ? targetMode === "avatar"
-        ? DEFAULTS
-        : BACKGROUND_DEFAULTS
-      : state.design[targetMode];
+  const base = !input.reset
+    ? state.design[targetMode]
+    : targetMode === "avatar"
+      ? DEFAULTS
+      : BACKGROUND_DEFAULTS;
 
   const format = input.format
     ? formatOf(input.format.id, {

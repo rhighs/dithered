@@ -44,14 +44,14 @@ describe("StudioStateStore", () => {
     });
 
     await store.mutate(
-      (state) => setDesign(state, { mode: "background", preset: "synth-sunset" }),
-      { note: "switch to synth sunset" },
+      (state) => setDesign(state, { mode: "background", params: { pattern: "linear" } }),
+      { note: "switch to linear" },
     );
     await store.mutate((state) => setDesign(state, { params: { seed: 412 } }));
     unsubscribe();
 
     expect(events).toHaveLength(2);
-    expect(events[0]).toEqual({ revision: 1, source: "api", note: "switch to synth sunset" });
+    expect(events[0]).toEqual({ revision: 1, source: "api", note: "switch to linear" });
 
     const persisted = JSON.parse(await readFile(stateFile, "utf8")) as {
       version: number;

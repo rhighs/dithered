@@ -63,8 +63,8 @@ export function ParamsPanel({
   const palette = params.palette;
   const swatchKeys = useStableKeys(palette.length, "swatch");
   const setPalette = (next: string[]): void => set("palette", next);
-  const presetName = PALETTES.find((entry) => entry.colors.join() === palette.join())?.name;
-  const gridPresets = mode === "avatar" ? [16, 32, 48, 64, 128] : [96, 140, 180, 240, 320];
+  const paletteName = PALETTES.find((entry) => entry.colors.join() === palette.join())?.name;
+  const grids = mode === "avatar" ? [16, 32, 48, 64, 128] : [96, 140, 180, 240, 320];
 
   return (
     <>
@@ -138,7 +138,7 @@ export function ParamsPanel({
           onChange={(value) => set("cells", value)}
         />
         <Row>
-          {gridPresets.map((count) => (
+          {grids.map((count) => (
             <Chip
               key={count}
               aria-pressed={params.cells === count}
@@ -218,7 +218,7 @@ export function ParamsPanel({
         <Switch label="Invert" checked={params.invert} onChange={(value) => set("invert", value)} />
       </Section>
 
-      <Section title="Palette" count={presetName ?? "Custom"}>
+      <Section title="Palette" count={paletteName ?? "Custom"}>
         <div className="flex flex-wrap items-center gap-1">
           {palette.map((color, index) => (
             <ColorSwatch
@@ -282,7 +282,7 @@ export function ParamsPanel({
               key={entry.name}
               type="button"
               className="flex min-h-control-sm overflow-hidden rounded-xs ring ring-border aria-pressed:ring-[1.5px] aria-pressed:ring-inverse aria-pressed:ring-offset-2 aria-pressed:ring-offset-pane motion-safe:transition-[scale] motion-safe:ease-spring motion-safe:hover:scale-106"
-              aria-pressed={entry.name === presetName}
+              aria-pressed={entry.name === paletteName}
               onClick={() => setPalette(entry.colors)}
               data-tip={entry.name}
               aria-label={entry.name}

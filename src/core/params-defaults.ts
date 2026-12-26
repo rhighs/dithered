@@ -11,13 +11,13 @@ import {
   FormatSchema,
   ModeSchema,
   PARAM_BOUNDS,
-  type PalettePreset,
+  type Palette,
   type Params,
   ParamsSchema,
 } from "./params-schema.ts";
 import { bestEffort } from "./safety.ts";
 
-export const PALETTES: PalettePreset[] = [
+export const PALETTES: Palette[] = [
   { name: "Midnight", colors: ["#071a22", "#0c1885", "#840ded", "#f271de", "#f7d4dc"] },
   { name: "Pitch", colors: ["#000000", "#ffffff"] },
   { name: "Sunset", colors: ["#1a0b2e", "#5b1e5f", "#b5306b", "#f2665a", "#ffb35c", "#ffe9a8"] },
@@ -137,17 +137,17 @@ function clamp(value: number, bounds: Bounds, fallback: number): number {
 }
 
 export function formatOf(id: FormatId, custom?: { width?: number; height?: number }): Format {
-  const preset = FORMATS.find((entry) => entry.id === id) ?? FORMATS[0];
+  const known = FORMATS.find((entry) => entry.id === id) ?? FORMATS[0];
 
   if (id === "custom" && custom) {
     return {
       id,
-      width: clamp(custom.width ?? preset.width, FORMAT_SIDE, preset.width),
-      height: clamp(custom.height ?? preset.height, FORMAT_SIDE, preset.height),
+      width: clamp(custom.width ?? known.width, FORMAT_SIDE, known.width),
+      height: clamp(custom.height ?? known.height, FORMAT_SIDE, known.height),
     };
   }
 
-  return { id: preset.id, width: preset.width, height: preset.height };
+  return { id: known.id, width: known.width, height: known.height };
 }
 
 export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params {

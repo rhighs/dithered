@@ -67,10 +67,8 @@ describe("CLI, REST, and MCP surface parity", () => {
           server.url,
           "--mode",
           "background",
-          "--preset",
-          "synth-sunset",
           "--params",
-          '{"cells":96}',
+          '{"pattern":"linear","cells":96}',
         ],
         { isTTY: false },
       );

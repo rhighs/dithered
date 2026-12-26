@@ -178,8 +178,7 @@ describe.runIf(findChromeBinary() !== null)("browser studio end-to-end (headless
 
     await api.setDesign({
       mode: "background",
-      preset: "badge-grid",
-      params: { seed: 246 },
+      params: { pattern: "checker", seed: 246 },
       note: "server live sync",
     });
 

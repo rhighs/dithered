@@ -15,10 +15,8 @@ import {
   PATTERNS,
   ParamKeySchema,
   type Params,
-  ParamsPatchSchema,
   SHAPES,
 } from "./params.ts";
-import { PRESETS } from "./presets.ts";
 
 export const PARAM_DESCRIPTIONS: Readonly<Record<keyof Params, string>> = {
   pattern: "Procedural pattern or uploaded image source",
@@ -93,9 +91,6 @@ export const StudioOptionsSchema = Schema.Struct({
   dithers: ChoicesSchema,
   shapes: ChoicesSchema,
   fits: ChoicesSchema,
-  presets: Schema.Array(
-    Schema.Struct({ id: Schema.String, name: Schema.String, params: ParamsPatchSchema }),
-  ),
   interactions: ChoicesSchema,
   drives: ChoicesSchema,
   ditherMotions: ChoicesSchema,
@@ -152,9 +147,15 @@ const COMPONENT_WORKFLOW: StudioOptions["componentWorkflow"] = {
       arguments: {
         mode: "background",
         reset: true,
-        preset: "badge-grid",
         format: { id: "custom", width: 96, height: 96 },
-        params: { transparent: true, cells: 12 },
+        params: {
+          pattern: "checker",
+          palette: ["#253047", "#8eacc5", "#eef2ed"],
+          transparent: true,
+          cells: 12,
+          cellStyle: "round",
+          cellGap: 0.24,
+        },
         note: "compact neutral badge art",
       },
     },
@@ -163,9 +164,16 @@ const COMPONENT_WORKFLOW: StudioOptions["componentWorkflow"] = {
       arguments: {
         mode: "background",
         reset: true,
-        preset: "loading-loop",
         format: { id: "custom", width: 128, height: 128 },
-        params: { transparent: true, cells: 16 },
+        params: {
+          pattern: "rings",
+          palette: ["#182132", "#687eaa", "#ecf0f5"],
+          transparent: true,
+          cells: 16,
+          twist: 0.3,
+          steps: 12,
+          speed: 0.6,
+        },
         note: "abstract loading-loop artwork",
       },
     },
@@ -193,11 +201,6 @@ export function describeOptions(context: DescribeOptionsContext = {}): StudioOpt
     dithers: DITHERS,
     shapes: SHAPES,
     fits: FITS,
-    presets: PRESETS.map((preset) => ({
-      id: preset.id,
-      name: preset.name,
-      params: preset.params,
-    })),
     interactions: INTERACTIONS,
     drives: DRIVES,
     ditherMotions: DITHER_MOTIONS,
