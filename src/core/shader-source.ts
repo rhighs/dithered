@@ -269,7 +269,8 @@ void main() {
   } else if (uInteract == 5 && r < 1.0 && power > 0.0) rgb += wave * min(power, 1.5) * 0.24;
   rgb += (hash2(cell + 17.0).x - 0.5) * uGrain;
 
-  float n = float(uCount);
+  int count = max(uCount, 1);
+  float n = float(count);
   float t = ditherAt(cell) - 0.5;
   if (uCellStyle == 3 && !asciiInk(local, dot(rgb, vec3(0.2126, 0.7152, 0.0722)), t)) {
     outColor = uTransparent == 1 ? vec4(0.0) : vec4(uBg, 1.0);
@@ -281,7 +282,7 @@ void main() {
     float best = 1e9;
     idx = 0.0;
     for (int i = 0; i < 8; i++) {
-      if (i >= uCount) break;
+      if (i >= count) break;
       vec3 d = c - uPal[i];
       float e = dot(d * d, vec3(0.299, 0.587, 0.114));
       if (e < best) {
@@ -293,8 +294,7 @@ void main() {
     float v = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
     idx = clamp(floor(v * (n - 1.0) + t * uDither + 0.5), 0.0, n - 1.0);
   }
-  idx = mod(idx + uShift, n);
-  outColor = vec4(uPal[int(idx)], 1.0);
+  outColor = vec4(uPal[clamp(int(mod(idx + uShift, n)), 0, count - 1)], 1.0);
 }
 `;
 

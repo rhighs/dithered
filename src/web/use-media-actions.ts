@@ -219,8 +219,14 @@ export function useMediaActions(options: {
     }
 
     const active = getState().design[getState().design.mode];
-    setParam("palette", paletteFromImage(media.image.bitmap, active.palette.length));
-  }, [media.image, getState, setParam]);
+    const palette = paletteFromImage(media.image.bitmap, active.palette.length);
+    if (palette.length < 2) {
+      notify("Palette kept: this image has fewer than two colours");
+      return;
+    }
+
+    setParam("palette", palette);
+  }, [media.image, getState, setParam, notify]);
 
   return {
     acceptImageBlob,

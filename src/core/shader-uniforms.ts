@@ -78,7 +78,7 @@ export function designUniforms(params: Params): DesignUniforms {
       uPattern: indexOfId(PATTERNS, params.pattern),
       uDitherMode: indexOfId(DITHERS, params.ditherMode),
       uShape: indexOfId(SHAPES, params.shape),
-      uCount: colors.length,
+      uCount: Math.max(1, colors.length),
       uInvert: params.invert ? 1 : 0,
       uTransparent: params.transparent ? 1 : 0,
       uFit: indexOfId(FITS, params.fit),
