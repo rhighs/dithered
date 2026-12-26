@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import WebSocket from "ws";
 import type { Envelope, ServerToTabMessage, StateSyncMessage } from "../../src/core/protocol.ts";
 import { HttpBackend, probeServerHealth } from "../../src/server/backend.ts";
@@ -264,6 +264,55 @@ describe("unified HTTP server and WebSocket hub", () => {
     } finally {
       tabA.ws.close();
       tabB.ws.close();
+    }
+  });
+
+  test("ignores malformed frames and restarts the timeout when a request moves to another tab", async () => {
+    const dir = await makeTempDir();
+    const server = await startDitheredServer({ port: 0, stateFile: join(dir, "state.json") });
+    runningServers.push(server);
+
+    const wsUrl = `${server.url.replace("http://", "ws://")}/ws`;
+    const older = await openSocket(wsUrl);
+    const newer = await openSocket(wsUrl);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+
+    try {
+      newer.ws.send('{"id": 1, "ok":');
+      newer.ws.send(JSON.stringify({ hello: "dither", url: server.url }));
+      expect(await newer.nextMessage()).toMatchObject({ type: "state_sync" });
+      expect(server.bridge.tabCount()).toBe(2);
+
+      const request = {
+        type: "render_video",
+        format: "webm",
+        seconds: 2,
+        fps: 24,
+        cycles: 1,
+      } as const;
+      const result = { mime: "video/webm", data: "", width: 64, height: 64, bytes: 0 };
+      const pending = server.bridge.requestTab(request, { timeoutMs: 1000 });
+      const settled = expect(pending).resolves.toEqual(result);
+
+      const first = (await newer.nextMessage()) as Envelope;
+      vi.advanceTimersByTime(700);
+      newer.ws.terminate();
+      const moved = (await older.nextMessage()) as Envelope;
+      expect(moved).toEqual(first);
+
+      vi.advanceTimersByTime(700);
+      older.ws.send(JSON.stringify({ id: moved.id, ok: true, result }));
+      await settled;
+
+      const unanswered = expect(
+        server.bridge.requestTab(request, { timeoutMs: 1000 }),
+      ).rejects.toThrow("did not answer within 1s");
+      vi.advanceTimersByTime(1000);
+      await unanswered;
+    } finally {
+      vi.useRealTimers();
+      older.ws.close();
+      newer.ws.close();
     }
   });
 
