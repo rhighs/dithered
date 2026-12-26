@@ -111,6 +111,13 @@ export function pointerIn(
   };
 }
 
+export function logoReach(width: number, height: number): { x: number; y: number } {
+  const shorter = Math.min(width, height);
+  const reach = (side: number): number => Math.min(4, Math.ceil((side * 100) / shorter) / 100);
+
+  return { x: reach(width), y: reach(height) };
+}
+
 export function stepPhase(phase: number, steps: number): number {
   if (steps <= 0) {
     return phase;

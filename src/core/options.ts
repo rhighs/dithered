@@ -68,8 +68,8 @@ export const PARAM_DESCRIPTIONS: Readonly<Record<keyof Params, string>> = {
   logoMix: "How solid the logo is; below 1 the pattern dithers through it",
   logoHalo: "A ring of the opposite tone around the logo, for legibility",
   logoColors: "Keep the logo's own light and dark instead of one flat tone",
-  logoX: "Logo centre, frame units (short side = 2)",
-  logoY: "Logo vertical centre, frame units (short side = 2)",
+  logoX: "Logo centre, frame units from -4 to 4 (short side spans -1..1)",
+  logoY: "Logo vertical centre, frame units from -4 to 4 (short side spans -1..1)",
 };
 
 export type DescribeOptionsContext = {

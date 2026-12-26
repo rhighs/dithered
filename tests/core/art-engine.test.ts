@@ -15,7 +15,13 @@ import {
 import { applyPreset, PRESETS } from "../../src/core/presets.ts";
 import { bestEffort, defined } from "../../src/core/safety.ts";
 import { FRAG, VERT } from "../../src/core/shader-source.ts";
-import { designUniforms, phaseAt, pointerIn, stepPhase } from "../../src/core/shader-uniforms.ts";
+import {
+  designUniforms,
+  logoReach,
+  phaseAt,
+  pointerIn,
+  stepPhase,
+} from "../../src/core/shader-uniforms.ts";
 
 describe("safety helpers", () => {
   test("defined returns non-nullish values and throws with context when absent", () => {
@@ -49,6 +55,11 @@ describe("params defaults, sanitization, encoding, and randomization", () => {
     expect(cleaned.contrast).toBe(DEFAULTS.contrast);
     expect(cleaned.palette).toEqual(DEFAULTS.palette);
     expect(cleaned.background).toBe(DEFAULTS.background);
+
+    const reached = sanitize({ logoX: 4, logoY: -4 });
+    expect([reached.logoX, reached.logoY]).toEqual([4, -4]);
+    const clamped = sanitize({ logoX: 5, logoY: -5 });
+    expect([clamped.logoX, clamped.logoY]).toEqual([4, -4]);
   });
 
   test("formatOf clamps custom dimensions and resolves known presets", () => {
@@ -147,6 +158,14 @@ describe("presets, shader uniforms, and embed builders", () => {
     expect(phaseAt({ ...DEFAULTS, animate: false, drive: "time", speed: 2, phase: 0.5 }, 3)).toBe(
       0.5,
     );
+  });
+
+  test("logoReach follows the longer side up to four half-frames", () => {
+    expect(logoReach(1080, 1080)).toEqual({ x: 1, y: 1 });
+    expect(logoReach(1584, 396)).toEqual({ x: 4, y: 1 });
+    expect(logoReach(1179, 2556)).toEqual({ x: 1, y: 2.17 });
+    expect(logoReach(110, 100)).toEqual({ x: 1.1, y: 1 });
+    expect(logoReach(4096, 16)).toEqual({ x: 4, y: 1 });
   });
 
   test("buildEmbed, buildPage, and buildRenderPage produce clean standalone HTML", () => {

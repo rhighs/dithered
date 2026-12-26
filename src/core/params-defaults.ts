@@ -212,8 +212,8 @@ export function sanitize(raw: Partial<Params>, base: Params = DEFAULTS): Params 
     logoMix: clampNumber(merged.logoMix, 0, 1, base.logoMix),
     logoHalo: clampNumber(merged.logoHalo, 0, 1, base.logoHalo),
     logoColors: Boolean(merged.logoColors),
-    logoX: clampNumber(merged.logoX, -2, 2, base.logoX),
-    logoY: clampNumber(merged.logoY, -2, 2, base.logoY),
+    logoX: clampNumber(merged.logoX, -4, 4, base.logoX),
+    logoY: clampNumber(merged.logoY, -4, 4, base.logoY),
     background:
       typeof merged.background === "string" && HEX_COLOR.test(merged.background)
         ? merged.background

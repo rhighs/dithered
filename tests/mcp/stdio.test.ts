@@ -84,10 +84,15 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
         arguments: {
           mode: "background",
           preset: "terminal",
-          params: { cells: 64 },
+          params: { cells: 64, logoX: 3.5 },
           note: "headless stdio edit",
         },
       });
+      const outOfReach = await client.callTool({
+        name: "set_design",
+        arguments: { params: { logoX: 4.5 } },
+      });
+      expect(outOfReach.isError).toBe(true);
 
       const exported = await client.callTool({
         name: "export_html",
@@ -97,10 +102,11 @@ describe("Stdio MCP runner (src/mcp/stdio.ts)", () => {
       expect(html).toContain("<canvas");
 
       const persisted = JSON.parse(await readFile(stateFile, "utf8")) as {
-        design: { mode: string; background: { cells: number } };
+        design: { mode: string; background: { cells: number; logoX: number } };
       };
       expect(persisted.design.mode).toBe("background");
       expect(persisted.design.background.cells).toBe(64);
+      expect(persisted.design.background.logoX).toBe(3.5);
     } finally {
       await client.close();
     }

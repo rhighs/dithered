@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import type { Placement } from "../../core/embed.ts";
 import type { Design, Format, Mode, Params } from "../../core/params.ts";
 import { applyPreset } from "../../core/presets.ts";
+import { logoReach } from "../../core/shader-uniforms.ts";
 import type { VideoOptions } from "../export.ts";
 import type { LoadedImage } from "../image.ts";
 import { AdvancedPanel, EmbedPanel, InteractionPanel, VideoPanel } from "./export.tsx";
@@ -83,6 +84,11 @@ export function InspectorSidebar({
         <LogoPanel
           logo={logo}
           params={params}
+          reach={
+            mode === "avatar"
+              ? { x: 1, y: 1 }
+              : logoReach(design.format.width, design.format.height)
+          }
           set={onSetParam}
           onPick={onPickLogo}
           onDropFile={onDropLogo}
