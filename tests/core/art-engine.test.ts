@@ -193,7 +193,7 @@ describe("presets, shader uniforms, and embed builders", () => {
       height: 512,
       image: null,
     });
-    expect(snippet).toContain("<canvas");
+    expect(snippet).toMatch(/^<canvas data-dithered /);
     expect(snippet).toContain("<script>");
     expect(snippet).not.toContain("<!--");
 
