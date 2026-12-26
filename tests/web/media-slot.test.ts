@@ -48,7 +48,13 @@ function setup() {
     await Promise.resolve();
   };
 
-  return { slot, events, decoded, started, image, finish };
+  const fail = async (index: number): Promise<void> => {
+    started[index]?.reject(new Error("broken"));
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+
+  return { slot, events, decoded, image, finish, fail };
 }
 
 describe("media slot", () => {
@@ -154,6 +160,44 @@ describe("media slot", () => {
     expect(slot.current()?.name).toBe("A");
   });
 
+  test("decodes again after a failure and keeps the shown image until then", async () => {
+    const skipped = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    const { slot, decoded, finish, fail } = setup();
+    slot.sync(A);
+    await fail(0);
+    expect(slot.current()).toBeNull();
+
+    slot.sync(A);
+    await finish(1);
+    expect(slot.current()?.name).toBe("A");
+
+    slot.sync(B);
+    await fail(2);
+    expect(slot.current()?.name).toBe("A");
+
+    slot.sync(A);
+    expect(decoded).toEqual(["A", "A", "B"]);
+    slot.sync(B);
+    await finish(3);
+    expect(slot.current()?.name).toBe("B");
+    expect(skipped).toHaveBeenCalledTimes(2);
+    skipped.mockRestore();
+  });
+
+  test("a late failure leaves the newer request alone", async () => {
+    const skipped = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    const { slot, decoded, finish, fail } = setup();
+    slot.sync(A);
+    slot.sync(B);
+    await fail(0);
+    slot.sync(B);
+    expect(decoded).toEqual(["A", "B"]);
+
+    await finish(1);
+    expect(slot.current()?.name).toBe("B");
+    skipped.mockRestore();
+  });
+
   test("dispose clears the renderer, closes the bitmap, and leaves the slot usable", async () => {
     const { slot, events, finish } = setup();
     slot.dispose();
@@ -178,7 +222,7 @@ describe("media slot", () => {
 
   test("ready waits for the latest decode and survives a failed one", async () => {
     const skipped = vi.spyOn(console, "debug").mockImplementation(() => undefined);
-    const { slot, started, finish } = setup();
+    const { slot, finish, fail } = setup();
     let ready = false;
     slot.sync(A);
     const waiting = slot.ready().then(() => {
@@ -189,7 +233,7 @@ describe("media slot", () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(ready).toBe(false);
 
-    started[1]?.reject(new Error("broken"));
+    await fail(1);
     await waiting;
     expect(slot.current()).toBeNull();
     expect(skipped).toHaveBeenCalledOnce();
