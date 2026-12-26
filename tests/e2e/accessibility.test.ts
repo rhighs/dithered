@@ -56,10 +56,12 @@ describe.runIf(findChromeBinary() !== null)("studio accessibility (headless Chro
     for (;;) {
       await browser.press("Tab", { shift: backwards });
       const stop = await browser.evaluate<Stop | null>("focusProbe.stop()");
-      if (!stop || (stops.length > 0 && stop.isFirst)) {
+      if (stops.length > 0 && (!stop || stop.isFirst)) {
         return stops;
       }
-      stops.push(stop);
+      if (stop) {
+        stops.push(stop);
+      }
     }
   };
 
@@ -133,6 +135,7 @@ describe.runIf(findChromeBinary() !== null)("studio accessibility (headless Chro
   test.each([
     ["avatar", 800, 500],
     ["background", 720, 450],
+    ["avatar", 320, 568],
   ] as const)(
     "the canvas column scrolls each whole focus ring into view in %s at %ix%i",
     async (mode, width, height) => {

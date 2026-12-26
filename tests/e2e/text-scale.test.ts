@@ -10,6 +10,8 @@ const LONG_NAME = "a-very-long-logo-file-name-exported-from-a-design-tool-final-
 
 const DOUBLED = 32;
 
+type View = { readonly width: number; readonly height: number; readonly text: number };
+
 const VIEWS = [
   { width: 375, height: 812, text: DOUBLED },
   { width: 768, height: 1024, text: DOUBLED },
@@ -73,7 +75,7 @@ describe.runIf(findChromeBinary() !== null)("studio text size (headless Chromium
     );
   };
 
-  const show = async ({ width, height, text }: (typeof VIEWS)[number]): Promise<void> => {
+  const show = async ({ width, height, text }: View): Promise<void> => {
     await studio.textSize(text);
     await studio.resize(width, height);
     await studio.frames(4);
@@ -182,6 +184,49 @@ describe.runIf(findChromeBinary() !== null)("studio text size (headless Chromium
       await browser.evaluate<void>("document.activeElement.blur()");
     }
   }, 60_000);
+
+  test.each([
+    [320, 568, 16],
+    [375, 481, 16],
+    [375, 1000, DOUBLED],
+    [1024, 481, 16],
+  ])(
+    "using the sticky toolbar at %ix%i with %ipx text never scrolls the canvas column",
+    async (width, height, text) => {
+      await show({ width, height, text });
+      await open(design("avatar", { seed: 4, invert: false, animate: false }));
+      await studio.onElement('main [aria-expanded="false"]', "Variations", "el.click();");
+      const bottom = await studio.onElement<number>(
+        "[data-region=column]",
+        null,
+        "el.scrollTop = el.scrollHeight; return el.scrollTop;",
+      );
+      expect(bottom).toBeGreaterThan(0);
+      expect((await probe.box("[data-region=toolbar]")).top).toBe(0);
+
+      const click = async (control: string): Promise<void> => {
+        const at = await probe.box(`[data-region=toolbar] ${control}`);
+        await studio.tap({ x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 });
+      };
+      for (const [step, use] of [
+        ["click Seed", () => click("input")],
+        ["type in Seed", () => browser.send("Input.insertText", { text: "1" })],
+        ["tab to the next control", () => browser.press("Tab")],
+        ["click Invert", () => click('[aria-label="Invert"]')],
+        ["click Animate", () => click('[aria-label="Animate"]')],
+      ] as const) {
+        await use();
+        await studio.frames(2);
+        expect(
+          await studio.onElement("[data-region=column]", null, "return el.scrollTop;"),
+          step,
+        ).toBe(bottom);
+      }
+      const { seed, invert, animate } = (await studio.settled()).avatar;
+      expect({ seed, invert, animate }).toEqual({ seed: 41, invert: true, animate: true });
+    },
+    60_000,
+  );
 
   test("a toast stays in the window after a low window has scrolled the toolbar away", async () => {
     await show(VIEWS[4]);
