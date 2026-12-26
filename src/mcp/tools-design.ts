@@ -33,7 +33,7 @@ export function registerDesignTools(
     {
       title: "Describe options",
       description:
-        "Discover art recipes, patterns, dithers, formats, fonts and hero/section layouts, with component/export guidance and parameter descriptions.",
+        "Discover art recipes, patterns, dithers, palettes, and formats, with component/export guidance and parameter descriptions.",
       annotations: { readOnlyHint: true },
     },
     async () => jsonToolResult(await backend.describeOptions()),

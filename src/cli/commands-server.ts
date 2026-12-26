@@ -75,7 +75,6 @@ export async function handleOptionsCommand(backend: DitheredBackend): Promise<Cl
     `dithers (${options.dithers.length}): ${options.dithers.map((entry) => entry.id).join(", ")}`,
     `presets (${options.presets.length}): ${options.presets.map((entry) => entry.id).join(", ")}`,
     `formats (${options.formats.length}): ${options.formats.map((entry) => entry.id).join(", ")}`,
-    `landing layouts (${options.landing.layouts.length}): ${options.landing.layouts.map((entry) => entry.id).join(", ")}`,
   ].join("\n");
 
   return new CliOutput(options, plain);

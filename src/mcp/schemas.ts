@@ -24,7 +24,7 @@ export function ids<T extends readonly { id: string }[]>(
   return list.map((item) => item.id) as [T[number]["id"], ...T[number]["id"][]];
 }
 
-export function exactPartial<S extends Record<string, z.ZodType>>(
+function exactPartial<S extends Record<string, z.ZodType>>(
   shape: S,
 ): z.ZodObject<{ [K in keyof S]: z.ZodExactOptional<S[K]> }> {
   const entries = Object.entries(shape).map(([key, schema]) => [key, z.exactOptional(schema)]);
@@ -62,7 +62,7 @@ export const noteSchema = z
     "One short line on what you are going for, shown live in connected browser tabs beside this step.",
   );
 
-export const hexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
+const hexSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, "a #rrggbb colour");
 
 export const paramsSchema = exactPartial({
   pattern: z.enum(ids(PATTERNS)),

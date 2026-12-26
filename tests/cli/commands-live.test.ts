@@ -217,7 +217,7 @@ describe("dithered CLI live server, MCP parity, and validation", () => {
     }
   }, 30_000);
 
-  test("inlines relative local landing assets against client cwd over HttpBackend", async () => {
+  test("resolves relative local image paths against client cwd over HttpBackend", async () => {
     const dir = await makeTempDir();
     const clientDir = join(dir, "client-cwd");
     await mkdir(clientDir, { recursive: true });
@@ -234,16 +234,10 @@ describe("dithered CLI live server, MCP parity, and validation", () => {
 
     try {
       const client = new HttpBackend(server.url);
-      const updated = await client.setLanding({
-        sections: [
-          {
-            op: "add",
-            layout: "split",
-            patch: { headline: "Client Relative", image: "./local-asset.png" },
-          },
-        ],
-      });
-      expect(updated.landing.sections[0]?.image.startsWith("data:image/png;base64,")).toBe(true);
+      const updated = await client.loadImage({ path: "./local-asset.png", mode: "background" });
+      expect(updated.name).toBe("local-asset.png");
+      expect(updated.design.background.pattern).toBe("image");
+      expect(server.engine.getState().media.image?.data).toBe(PNG_1X1_BASE64);
     } finally {
       process.chdir(previousCwd);
     }

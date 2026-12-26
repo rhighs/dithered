@@ -4,7 +4,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, describe, expect, test } from "vitest";
-import { MCP_TOOL_NAMES } from "../../src/mcp/tools.ts";
 import { findChromeBinary } from "../../src/server/capture-process.ts";
 import {
   assertBuiltArtifacts,
@@ -42,9 +41,19 @@ async function exerciseMcpSurface(
 ): Promise<void> {
   const listed = await client.listTools();
   const names = listed.tools.map((tool) => tool.name).sort();
-  expect(names).toHaveLength(15);
-  expect(names).toEqual([...MCP_TOOL_NAMES].sort());
-  expect(names.some((name) => name.includes("deck"))).toBe(false);
+  expect(names).toEqual([
+    "clear_media",
+    "describe_options",
+    "export_html",
+    "get_design",
+    "load_image",
+    "load_logo",
+    "randomize",
+    "render_image",
+    "render_video",
+    "set_design",
+    "undo",
+  ]);
 
   const optionsRes = await client.callTool({ name: "describe_options", arguments: {} });
   expect(optionsRes.isError).not.toBe(true);
@@ -91,29 +100,6 @@ async function exerciseMcpSurface(
   const htmlText = firstText(htmlRes);
   expect(htmlText).toContain("<canvas");
   expect(htmlText).toContain("<script");
-
-  const landingBefore = await client.callTool({ name: "get_landing", arguments: {} });
-  expect(landingBefore.isError).not.toBe(true);
-  expect(firstText(landingBefore)).toContain('"layout"');
-
-  const landingSet = await client.callTool({
-    name: "set_landing",
-    arguments: {
-      patch: { headline: `MCP ${transportLabel} Headline` },
-      sections: [{ op: "add", layout: "text", patch: { headline: "MCP Added Section" } }],
-      note: `${transportLabel} landing`,
-    },
-  });
-  expect(landingSet.isError).not.toBe(true);
-
-  const landingHero = await client.callTool({
-    name: "get_landing",
-    arguments: { section: "page:hero" },
-  });
-  expect(landingHero.isError).not.toBe(true);
-  const heroText = firstText(landingHero);
-  expect(heroText).toContain("page:hero");
-  expect(heroText).toContain(`MCP ${transportLabel} Headline`);
 
   if (findChromeBinary() !== null) {
     const pngOut = join(outDir, `${transportLabel}-design.png`);

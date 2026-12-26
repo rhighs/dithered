@@ -9,7 +9,6 @@ import type { McpToolName } from "../mcp/tools.ts";
 import { readPackageVersion } from "../server/http.ts";
 import { type CliBackendOverrides, mapErrorToCliError, resolveCliBackend } from "./client.ts";
 import { handleDesignCommand, handleMediaCommand } from "./commands-design.ts";
-import { handleLandingCommand } from "./commands-landing.ts";
 import { handleExportCommand, handleRenderCommand } from "./commands-output.ts";
 import {
   handleOpenCommand,
@@ -38,11 +37,7 @@ export const CLI_MCP_PARITY: Readonly<Record<McpToolName, string>> = {
   render_image: "render image",
   render_video: "render video",
   export_html: "export html",
-  get_landing: "landing get",
-  set_landing: "landing set",
-  render_landing: "render landing",
-  export_landing: "export landing",
-  undo: "design undo / landing undo",
+  undo: "design undo",
 };
 
 const FLAG_OPTIONS = {
@@ -71,14 +66,7 @@ const FLAG_OPTIONS = {
   "color-map": { type: "string" },
   size: { type: "string" },
   tone: { type: "string" },
-  section: { type: "string" },
-  "include-html": { type: "boolean" },
-  randomize: { type: "string" },
-  "tokens-from-palette": { type: "boolean" },
-  device: { type: "string" },
   scale: { type: "string" },
-  "full-page": { type: "boolean" },
-  viewport: { type: "boolean" },
   seconds: { type: "string" },
   fps: { type: "string" },
   cycles: { type: "string" },
@@ -197,8 +185,6 @@ export async function runCli(
         output = await handleDesignCommand(sub, flags, resolved.backend);
       } else if (command === "media") {
         output = await handleMediaCommand(sub, rest, flags, resolved.backend);
-      } else if (command === "landing") {
-        output = await handleLandingCommand(sub, flags, resolved.backend);
       } else if (command === "render") {
         output = await handleRenderCommand(sub, flags, resolved.backend);
       } else if (command === "export") {

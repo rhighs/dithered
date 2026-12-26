@@ -40,14 +40,12 @@ describe("CLI, REST, and MCP surface parity", () => {
   test("maps every MCP tool to a documented CLI command", () => {
     expect(Object.keys(CLI_MCP_PARITY).sort()).toEqual([...MCP_TOOL_NAMES].sort());
 
-    for (const cliMapping of Object.values(CLI_MCP_PARITY)) {
-      for (const command of cliMapping.split(" / ")) {
-        expect(CLI_HELP).toContain(`dithered ${command}`);
-      }
+    for (const command of Object.values(CLI_MCP_PARITY)) {
+      expect(CLI_HELP).toContain(`dithered ${command}`);
     }
   });
 
-  test("produces identical design and landing state across CLI, HTTP REST, and Streamable HTTP MCP", async () => {
+  test("produces identical design state and exports across CLI, HTTP REST, and Streamable HTTP MCP", async () => {
     const dir = await makeTempDir();
     const server = await startDitheredServer({
       port: 0,
@@ -86,23 +84,6 @@ describe("CLI, REST, and MCP surface parity", () => {
       expect(JSON.parse(cliSet.stdout).design).toEqual(restDesign.design);
       expect(mcpDesignText).toContain('"cells": 96');
       expect(mcpDesignText).toContain('"pattern": "linear"');
-
-      await mcp.callTool({
-        name: "set_landing",
-        arguments: {
-          patch: { headline: "Shared Across Surfaces", layout: "center" },
-        },
-      });
-
-      const cliLanding = await runCli(["landing", "get", "--url", server.url], { isTTY: false });
-      expect(cliLanding.exitCode).toBe(0);
-      const restLanding = await rest.getLanding();
-      expect("landing" in restLanding).toBe(true);
-      if ("landing" in restLanding) {
-        expect(JSON.parse(cliLanding.stdout).landing).toEqual(restLanding.landing);
-        expect(restLanding.landing.headline).toBe("Shared Across Surfaces");
-        expect(restLanding.landing.layout).toBe("center");
-      }
 
       const cliHtml = await runCli(
         ["export", "html", "--url", server.url, "--mode", "background", "--placement", "inline"],
