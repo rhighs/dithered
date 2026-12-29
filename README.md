@@ -239,5 +239,8 @@ pnpm check
 The browser tests need Chrome or Chromium and are skipped when none is found. Set `DITHERED_CHROME`
 to its path if it is not in a standard location.
 
+I also work on [Superaligned](https://github.com/superaligned-to/superaligned), one memory for the
+coding agents you use. It's open source and runs on your own machine.
+
 Contributions are welcome; [AGENTS.md](AGENTS.md) has the conventions. Report problems on
 [GitHub Issues](https://github.com/rhighs/dithered/issues). MIT licensed; see [LICENSE](LICENSE).
