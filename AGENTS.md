@@ -1,9 +1,9 @@
 # Agent instructions
 
 Run `pnpm check` before finishing (requires `ast-grep` and `rumdl` on `PATH`). Code and config
-files carry zero comments of any kind, except parser-required `#!/usr/bin/env node` shebangs in
-executable entry files (`src/cli/index.ts`, `scripts/guards.ts`); put explanations in names, types,
-tests, or commit messages.
+files carry zero comments of any kind, except the shebang of an executable file
+(`src/cli/index.ts`, `scripts/guards.ts`, `install.sh`); put explanations in names, types, tests, or
+commit messages.
 
 The browser suites in `tests/e2e/` are skipped without a warning when no Chrome or Chromium is found.
 Set `DITHERED_CHROME` to its path, and do not count a run that skipped them as a passing check.
